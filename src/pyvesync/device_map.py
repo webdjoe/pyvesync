@@ -919,7 +919,7 @@ humidifier_modules = [
         setup_entry='LEH-S601S',
     ),
     HumidifierMap(
-        class_name='VeSyncSuperior6000S',
+        class_name='VeSyncSuperiorStudio450S',
         dev_types=['LEH-S451S-WUS', 'LEH-S451S-WUSR', 'LEH-S451S-WEU', 'LEH-S451S-WEUR'],
         # No AUTO_STOP: the status reports autoStopSwitch, but the firmware rejects
         # setAutoStopSwitch as an unknown method and no setter has been captured
