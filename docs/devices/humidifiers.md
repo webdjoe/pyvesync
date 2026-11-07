@@ -12,6 +12,7 @@
     - [VeSync 200S/300S Humidifiers][pyvesync.devices.vesynchumidifier.VeSyncHumid200300S] - Classic 300S, Dual 200S, LV600S (LUH-A602S), OasisMist 4.5L and OasisMist 600S
     - [VeSync Classic 200S Humidifier][pyvesync.devices.vesynchumidifier.VeSyncHumid200S] - The 200S/300S class with its own `toggle_display()`
     - [VeSync Superior 6000S Humidifiers][pyvesync.devices.vesynchumidifier.VeSyncSuperior6000S]
+    - [VeSync Superior Studio 450S Humidifiers][pyvesync.devices.vesynchumidifier.VeSyncSuperiorStudio450S] - The 6000S class that also reads live state from the device list
     - [VeSync OasisMist 1000S Humidifiers][pyvesync.devices.vesynchumidifier.VeSyncHumid1000S]
     - [VeSync Sprout Humidifiers][pyvesync.devices.vesynchumidifier.VeSyncSproutHumid]
     - [VeSync LV600S (LUH-A603S) Humidifiers][pyvesync.devices.vesynchumidifier.VeSyncLV600S]
@@ -136,6 +137,24 @@ A target outside the range returns `False` without a request.
         docstring_options:
             ignore_init_summary: true
         merge_init_into_class: false
+
+::: pyvesync.devices.vesynchumidifier.VeSyncSuperiorStudio450S
+    options:
+        toc_label: "VeSync Superior Studio 450S"
+        filters:
+            - "!^_.*"
+        summary:
+            functions: false
+        group_by_category: true
+        show_root_heading: true
+        show_root_toc_entry: true
+        show_category_heading: true
+        show_source: true
+        show_if_no_docstring: true
+        inherited_members: true
+        docstring_options:
+            ignore_init_summary: true
+        merge_init_into_class: true
 
 ::: pyvesync.devices.vesynchumidifier.VeSyncHumid1000S
     options:
