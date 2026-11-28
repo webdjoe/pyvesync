@@ -263,7 +263,7 @@ class PurifierCoreDetailsResult(InnerPurifierBaseResult):
     filter_life: int
     mode: str
     level: int
-    device_error_code: int
+    device_error_code: int | None = None
     levelNew: int | None = None
     air_quality: int | None = None
     display: bool | None = None

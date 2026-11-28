@@ -444,6 +444,27 @@ class PurifierTestHelpers:
         return device
 
 
+class TestCoreDetails(PurifierTestHelpers, TestBase):
+    """Core series status parsing not covered by the YAML tests."""
+
+    setup_entry = "Core200S"
+
+    def test_status_without_device_error_code(self):
+        """A Core200S status without `device_error_code` (issue #632) parses."""
+        device = self._update(call_json_purifiers.CORE200S_STATUS_NO_ERROR_CODE)
+        assert "Missing field" not in self.caplog.text
+        assert device.state.connection_status == const.ConnectionStatus.ONLINE
+        assert device.state.device_status == const.DeviceStatus.ON
+        assert device.state.filter_life == 100
+        assert device.state.mode == const.PurifierModes.MANUAL
+        assert device.state.fan_level == 1
+        assert device.state.display_status == const.DeviceStatus.ON
+        assert device.state.display_set_status == const.DeviceStatus.ON
+        assert device.state.display_forever is False
+        assert device.state.child_lock is False
+        assert device.state.nightlight_status == const.DeviceStatus.OFF
+
+
 class TestVitalPetPro(PurifierTestHelpers, TestBase):
     """Vital Pet Pro (LAP-P501S) behavior not covered by the YAML tests.
 
