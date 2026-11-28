@@ -243,6 +243,7 @@ pip install pyvesync
 10. Vital Pet Pro (LAP-P501S)
 11. Vital Pet (LAP-P201S-WUS)
 12. Core 300S MaxAQ / Eleva 300X (LAP-C341S)
+13. Eleva 500X (LAP-C511S)
 
 ### Etekcity / Valceno Bulbs
 

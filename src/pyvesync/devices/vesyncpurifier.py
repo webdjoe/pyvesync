@@ -1390,6 +1390,9 @@ class VeSyncAirVitalPetPro(VeSyncAirVitalPet):  # pylint: disable=too-many-ances
 class VeSyncAirEleva(VeSyncAirTimerV2):  # pylint: disable=too-many-ancestors
     """Class for the Levoit Core 300S MaxAQ / Eleva 300X (LAP-C341S).
 
+    Also the base of the Eleva 500X class
+    [VeSyncAirEleva500][pyvesync.devices.vesyncpurifier.VeSyncAirEleva500].
+
     Covers the US `LAP-C341S-WUSZ` and the EU `LAP-C341S-WEU`. Inherits from
     [VeSyncAirTimerV2][pyvesync.devices.vesyncpurifier.VeSyncAirTimerV2]:
     power, fan speed, child lock and the Auto and Sleep modes use the
@@ -1398,6 +1401,9 @@ class VeSyncAirEleva(VeSyncAirTimerV2):  # pylint: disable=too-many-ancestors
 
     Fan levels are 1 to 4. The VeSync app labels level 4 "Turbo"; it is a fan
     level, not a work mode. `set_turbo_mode()` sets it.
+
+    `state.voc` and `state.no2` are parsed when reported; the 300X does not
+    report them, so they stay None.
 
     The status (`getPurifierStatus`) can lag about 3 minutes behind a change
     while the VeSync app is closed (issues #545 and #570). Commands are
@@ -1420,7 +1426,7 @@ class VeSyncAirEleva(VeSyncAirTimerV2):  # pylint: disable=too-many-ancestors
 
     Not supported: auto preferences (the VeSync app's `setAutoPreference`
     request is not captured), filter reset, the EU button buzzer, the Quiet
-    Period mode and window, and on-timers.
+    Period mode and window (only the 500X sets them), and on-timers.
 
     Args:
         details (ResponseDeviceDetailsModel): Device details from the API.
@@ -1817,9 +1823,10 @@ class VeSyncAirEleva(VeSyncAirTimerV2):  # pylint: disable=too-many-ancestors
 
         `setQuietPeriod` is sent with the reported mode
         (`state.quiet_period_mode`) and no times, as captured from the VeSync
-        app. Changing the mode or the window is not supported. Sent without
-        checking the cached state. Run `update()` first. Nothing is sent when
-        the reported mode is not one the library knows.
+        app. This method does not change the mode or the window; on the Eleva
+        500X, `set_quiet_period_mode()` and `set_quiet_period_times()` do. Sent
+        without checking the cached state. Run `update()` first. Nothing is
+        sent when the reported mode is not one the library knows.
 
         Args:
             toggle (bool | None): True to turn on, False to turn off. If None,
