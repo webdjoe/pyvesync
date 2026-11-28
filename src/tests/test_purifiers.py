@@ -1085,6 +1085,7 @@ class TestEleva(PurifierTestHelpers, TestBase):
         assert result.quietPeriod is not None and result.quietPeriod.endTime == 21600
         assert result.autoPreference is not None
         assert result.autoPreference.autoPreferenceType == "default"
+        assert result.VOC is None and result.NO2 is None
 
     def test_eleva_result_eu_shape(self):
         """The EU status (issue #545) parses without group and with buzzerSwitch."""
@@ -1179,6 +1180,25 @@ class TestEleva(PurifierTestHelpers, TestBase):
         assert state.dynamic_sleep is False
         assert state.quiet_period_switch is True
         assert state.buzzer_status is None
+
+    @pytest.mark.parametrize("which", ["us_capture", "eu_status"])
+    def test_details_voc_no2_absent(self, which):
+        """The 300X sends no VOC or NO2 (36 captured statuses), so both read None."""
+        status = (
+            None if which == "us_capture" else call_json_purifiers.ELEVA_EU_STATUS
+        )
+        state = self._update(status).state
+        assert state.voc is None
+        assert state.no2 is None
+
+    @pytest.mark.parametrize(("voc", "no2"), [(400, 6), (0, 0)])
+    def test_details_voc_no2(self, voc, no2):
+        """VOC and NO2 map to state.voc and state.no2; a reported 0 stays 0."""
+        state = self._update(
+            call_json_purifiers.PURIFIER_DETAILS["LAP-C341S"] | {"VOC": voc, "NO2": no2}
+        ).state
+        assert state.voc == voc
+        assert state.no2 == no2
 
     def test_details_unknown_enums(self):
         """Enum values the APK does not list read as None."""

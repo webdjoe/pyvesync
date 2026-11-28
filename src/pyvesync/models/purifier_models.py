@@ -141,7 +141,7 @@ class PurifierVitalPetProResult(InnerPurifierBaseResult):
 
 @dataclass
 class PurifierElevaAutoPreference(ResponseBaseModel):
-    """Auto preference in the Core 300S MaxAQ status response.
+    """Auto preference in the Eleva status response.
 
     Separate from `V2AutoPreferences` because the device reports no `roomSize`.
     """
@@ -151,7 +151,7 @@ class PurifierElevaAutoPreference(ResponseBaseModel):
 
 @dataclass
 class PurifierQuietPeriod(ResponseBaseModel):
-    """Quiet Period in the Core 300S MaxAQ status response.
+    """Quiet Period in the Eleva status response.
 
     `modeIdx` is `PurifierQuietPeriodMode`. The times are the Customized
     window, in seconds since midnight.
@@ -165,11 +165,12 @@ class PurifierQuietPeriod(ResponseBaseModel):
 
 @dataclass
 class PurifierElevaResult(InnerPurifierBaseResult):
-    """Core 300S MaxAQ / Eleva 300X (LAP-C341S) status result model.
+    """Eleva 300X (LAP-C341S) and Eleva 500X (LAP-C511S) status result model.
 
-    The `getPurifierStatus` result. The required fields are in both the US
-    capture and the EU status (issue #545). The EU unit reports no `group`,
-    so the Health Protect fields are optional.
+    The 300X is also sold as the Core 300S MaxAQ. The `getPurifierStatus`
+    result. The required fields are in both the US capture and the EU status
+    (issue #545). The EU unit reports no `group`, so the Health Protect fields
+    are optional. The 500X also reports `VOC` and `NO2`; the 300X does not.
 
     Parse with this class, as `VeSyncAirEleva.get_details()` does. The status
     also has every field `PurifierVitalPetProResult` requires, so parsing
@@ -202,6 +203,8 @@ class PurifierElevaResult(InnerPurifierBaseResult):
     PM1: int | None = None
     PM10: int | None = None
     AQI: int | None = None
+    VOC: int | None = None
+    NO2: int | None = None
     aqiLightMode: int | None = None
     group: int | None = None
     standbyGuardSwitch: int | None = None

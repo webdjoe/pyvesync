@@ -63,6 +63,7 @@ class PurifierState(DeviceState):
         temperature (int): Temperature value of the purifier.
         humidity (int): Humidity value of the purifier.
         voc (int): VOC value of the purifier.
+        no2 (int): NO2 value of the purifier.
         co2 (int): CO2 value of the purifier.
         nightlight_brightness (int): Nightlight brightness level of the purifier.
         buzzer_status (str): Button beep setting, 'on' or 'off'. 'off' means
@@ -148,6 +149,7 @@ class PurifierState(DeviceState):
         'mode',
         'nightlight_brightness',
         'nightlight_status',
+        'no2',
         'pm1',
         'pm10',
         'pm25',
@@ -189,6 +191,7 @@ class PurifierState(DeviceState):
         self.pm10: int | None = None
         self.aq_percent: int | None = None
         self.voc: int | None = None
+        self.no2: int | None = None
         self.co2: int | None = None
         self.light_detection_switch: str | None = None
         self.light_detection_status: str | None = None
