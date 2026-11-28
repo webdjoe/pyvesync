@@ -1850,6 +1850,57 @@ class VeSyncAirEleva(VeSyncAirTimerV2):  # pylint: disable=too-many-ancestors
         return True
 
 
+class VeSyncAirEleva500(VeSyncAirEleva):  # pylint: disable=too-many-ancestors
+    """Class for the Levoit Eleva 500X (LAP-C511S).
+
+    Inherits from the
+    [VeSyncAirEleva][pyvesync.devices.vesyncpurifier.VeSyncAirEleva] class,
+    which holds the status parsing, modes, fan levels, display, light
+    detection, light ring, Health Protect and Quiet Period switch; the timer
+    methods come from
+    [VeSyncAirTimerV2][pyvesync.devices.vesyncpurifier.VeSyncAirTimerV2]. The
+    VeSync app sends the 500X the same requests as the 300X, and the status
+    lags in the same way.
+
+    The 500X also reports TVOC (`state.voc`) and NO2 (`state.no2`).
+
+    Covers the US `LAP-C511S-WUS`. No EU device type has been reported; other
+    `LAP-C511S-*` types map to this class by prefix.
+
+    Args:
+        details (ResponseDeviceDetailsModel): Device details from the API.
+        manager (VeSync): Instantiated VeSync object.
+        feature_map (PurifierMap): Device map template.
+
+    Attributes:
+        state (PurifierState): State of the device.
+        last_response (ResponseInfo): Last response from API call.
+        manager (VeSync): Manager object for API calls.
+        device_name (str): Name of device.
+        device_image (str): URL for device image.
+        cid (str): Device ID.
+        connection_type (str): Connection type of device.
+        device_type (str): Type of device.
+        type (str): Type of device.
+        uuid (str): UUID of device, not always present.
+        config_module (str): Configuration module of device.
+        mac_id (str): MAC ID of device.
+        current_firm_version (str): Current firmware version of device.
+        device_region (str): Region of device. (US, EU, etc.)
+        pid (str): Product ID of device, pulled by some devices on update.
+        sub_device_no (int): Sub-device number of device.
+        product_type (str): Product type of device.
+        features (dict): Features of device.
+        modes (list[str]): List of modes supported by the device.
+        fan_levels (list[int]): List of fan levels supported by the device.
+        nightlight_modes (list[str]): List of nightlight modes supported by the device.
+        auto_preferences (list[str]): List of auto preferences supported by the device.
+        auto_mode_types (list[str]): Auto mode types supported by the device.
+    """
+
+    __slots__ = ()
+
+
 class VeSyncAir131(BypassV1Mixin, VeSyncPurifier):
     """Levoit Air Purifier Class.
 

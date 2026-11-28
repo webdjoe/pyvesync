@@ -889,6 +889,24 @@ humidifier_modules = [
 objects for humidifier devices."""
 
 
+# Shared by the Eleva entries; the app uses the same code for the 300X and 500X
+# (APK 6.0.10).
+_ELEVA_MODES: list[str] = [
+    PurifierModes.AUTO,
+    PurifierModes.MANUAL,
+    PurifierModes.SLEEP,
+]
+# APK 6.0.10: manual levels 1-4; the app labels level 4 "Turbo", which is a fan
+# level, not a work mode.
+_ELEVA_FAN_LEVELS: list[int] = list(range(1, 5))
+_ELEVA_FEATURES: list[str] = [
+    PurifierFeatures.AIR_QUALITY,
+    PurifierFeatures.LIGHT_DETECT,
+    PurifierFeatures.AQI_LIGHT,
+    PurifierFeatures.HEALTH_PROTECT,
+]
+
+
 purifier_modules: list[PurifierMap] = [
     PurifierMap(
         class_name='VeSyncAirBypass',
@@ -1174,20 +1192,9 @@ purifier_modules: list[PurifierMap] = [
         # get_device_config() also maps other LAP-C341S-* device types here by
         # prefix; the C311S/C312S device types have not been seen.
         dev_types=['LAP-C341S-WUSZ', 'LAP-C341S-WEU'],
-        modes=[
-            PurifierModes.AUTO,
-            PurifierModes.MANUAL,
-            PurifierModes.SLEEP,
-        ],
-        # APK 6.0.10: manual levels 1-4; the app labels level 4 "Turbo", which
-        # is a fan level, not a work mode.
-        fan_levels=list(range(1, 5)),
-        features=[
-            PurifierFeatures.AIR_QUALITY,
-            PurifierFeatures.LIGHT_DETECT,
-            PurifierFeatures.AQI_LIGHT,
-            PurifierFeatures.HEALTH_PROTECT,
-        ],
+        modes=_ELEVA_MODES,
+        fan_levels=_ELEVA_FAN_LEVELS,
+        features=_ELEVA_FEATURES,
         # Auto preference is not supported: the app's setAutoPreference request
         # (autoPreferenceType) is not captured, and the Vital 200S body tried
         # in issue #545 got inner code -1.
@@ -1196,6 +1203,24 @@ purifier_modules: list[PurifierMap] = [
         model_display='LAP-C341S Series',
         model_name='Core 300S MaxAQ',
         setup_entry='LAP-C341S',
+    ),
+    PurifierMap(
+        class_name='VeSyncAirEleva500',
+        # US configModule VS_WFON_APR_LAP-C512S-WUS_US (APK, PR #563). The APK
+        # also has the EU configModule VS_WFON_APR_LAP-C511S-WEU_EU, but no EU
+        # device type has been reported; get_device_config() maps other
+        # LAP-C511S-* device types here by prefix. The 500Z (C541S/C542S) is
+        # not mapped: no device type is known.
+        dev_types=['LAP-C511S-WUS'],
+        modes=_ELEVA_MODES,
+        fan_levels=_ELEVA_FAN_LEVELS,
+        features=_ELEVA_FEATURES,
+        # Not supported, see the LAP-C341S entry.
+        auto_preferences=[],
+        device_alias='Eleva 500X',
+        model_display='LAP-C511S Series',
+        model_name='Eleva 500X',
+        setup_entry='LAP-C511S',
     ),
 ]
 """List of ['PurifierMap'][pyvesync.device_map.PurifierMap] configuration

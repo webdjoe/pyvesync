@@ -442,6 +442,18 @@ PURIFIER_DETAILS: dict[str, dict[str, Any]] = {
     },
 }
 
+# Eleva 500X (LAP-C511S-WUS). DERIVED, not captured: no 500X status capture
+# exists. The 300X capture above (HAR #264) with the 500X readings eyalgal
+# reported on PR #563 (2026-11-22): AQI 150, PM25 1, VOC 400. NO2 6 is
+# SYNTHETIC (no value reported). sensorInfos and supportTrendType keep the 300X
+# values.
+PURIFIER_DETAILS["LAP-C511S"] = deepcopy(PURIFIER_DETAILS["LAP-C341S"]) | {
+    "AQI": 150,
+    "PM25": 1,
+    "VOC": 400,
+    "NO2": 6,
+}
+
 ELEVA_EU_STATUS = {
     "powerSwitch": 1,
     "filterLifePercent": 100,
@@ -504,7 +516,7 @@ sends the same version 2 timer for P201S.
 """
 
 ELEVA_TIMER = {"id": 2, "remain": 1500, "total": 1800}
-"""SYNTHETIC Core 300S MaxAQ (LAP-C341S) timer values, not captured.
+"""SYNTHETIC Eleva (LAP-C341S, LAP-C511S) timer values, not captured.
 
 Shaped like the Vital Pet Pro getTimerV2 capture; APK 6.0.10 `z50/r.k` sends
 the version 2 timer for this model. These follow the maintainer's 2026-11-26
@@ -526,6 +538,7 @@ DETAILS_RESPONSES = {
     "LAP-P501S": build_bypass_v2_response(inner_result=PURIFIER_DETAILS["LAP-P501S"]),
     "LAP-P201S": build_bypass_v2_response(inner_result=PURIFIER_DETAILS["LAP-P201S"]),
     "LAP-C341S": build_bypass_v2_response(inner_result=PURIFIER_DETAILS["LAP-C341S"]),
+    "LAP-C511S": build_bypass_v2_response(inner_result=PURIFIER_DETAILS["LAP-C511S"]),
 }
 
 FunctionResponses.default_factory = lambda: (
@@ -595,6 +608,8 @@ METHOD_RESPONSES["LAP-C341S"]["get_timer"] = build_bypass_v2_response(
         ]
     }
 )
+# Eleva 500X (LAP-C511S): the same SYNTHETIC timer responses (see ELEVA_TIMER).
+METHOD_RESPONSES["LAP-C511S"] = deepcopy(METHOD_RESPONSES["LAP-C341S"])
 
 # Add responses for methods with different responses than the default
 
