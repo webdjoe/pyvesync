@@ -728,8 +728,8 @@ class VeSyncOutdoorPlug(BypassV1Mixin, VeSyncOutlet):
 class VeSyncOutletWHOGPlug(BypassV2Mixin, VeSyncOutlet):
     """VeSync WHOG smart plug.
 
-    Used by the Greensun WHOGPLUG and the Sagewe 15A smart plug (F3s202-USVC),
-    which share the same Bypass V2 API.
+    Used by the Greensun WHOGPLUG and WYZYOGMINIPLUG and the Sagewe 15A smart
+    plug (F3s202-USVC), which share the same Bypass V2 API.
 
     Weekly and monthly energy history use `getEnergyHistory` with day-aligned
     `fromDay`/`toDay` bounds, computed in the account time zone the same way as
