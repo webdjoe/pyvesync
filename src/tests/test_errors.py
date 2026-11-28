@@ -18,6 +18,38 @@ END_COOK_IDLE = {
 }
 
 
+# A device-level error with no msg and a null result. No capture has shown this
+# shape (captured offline responses carry "device offline"); the parser must
+# still not raise on it.
+INNER_ERROR_NULL_RESULT = {
+    'traceId': 'TRACE_ID',
+    'code': 0,
+    'msg': 'request success',
+    'result': {
+        'traceId': 'TRACE_ID',
+        'code': -11300030,
+        'result': None,
+    },
+}
+
+
+def test_inner_code_with_null_result_and_no_msg():
+    info = Helpers.parse_error_code(INNER_ERROR_NULL_RESULT)
+    assert info.error_type == ErrorTypes.DEVICE_OFFLINE
+    assert info.code == -11300030
+
+
+def test_null_outer_code_is_unknown():
+    info = Helpers.parse_error_code({'traceId': 'TRACE_ID', 'code': None, 'msg': None})
+    assert info.error_type == ErrorTypes.UNKNOWN_ERROR
+
+
+def test_non_numeric_outer_code_is_unknown():
+    info = Helpers.parse_error_code({'traceId': 'TRACE_ID', 'code': 'abc', 'msg': 'oops'})
+    assert info.error_type == ErrorTypes.UNKNOWN_ERROR
+    assert 'oops' in info.message
+
+
 def test_unknown_code_keeps_code_and_msg():
     info = ErrorCodes.get_error_info(11923000, 'af_iot_bypass_end_cook')
     assert info.name == 'UNKNOWN'

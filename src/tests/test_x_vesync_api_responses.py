@@ -51,6 +51,16 @@ DEVICE_ERROR_CODE = -11901000
 DEVICE_ERROR_RESP = call_json.response_body(DEVICE_ERROR_CODE, "Device error")
 
 
+# A device-level offline code with no msg and a null result should be returned
+# like any device error, not raise while the error code is parsed
+INNER_NULL_RESULT_RESP = {
+    "traceId": TestDefaults.trace_id,
+    "code": 0,
+    "msg": "request success",
+    "result": {"traceId": TestDefaults.trace_id, "code": -11300030, "result": None},
+}
+
+
 class TestApiFunc:
     """Test call_api() method."""
     @pytest.fixture(autouse=True, scope='function')
@@ -125,6 +135,21 @@ class TestApiFunc:
         )
         with pytest.raises(VeSyncServerError):
             self.run_in_loop(self.manager.async_call_api, DEFAULT_ENDPOINT, 'post', json_object=DEFAULT_POST_DATA)
+
+    @patch("pyvesync.vesync.ClientSession")
+    def test_api_inner_error_null_result(self, mock):
+        """Test inner error with a null result and no msg - returned, not raised."""
+        mock.return_value.request.return_value = AiohttpMockSession(
+            method='post',
+            url=API_BASE_URL_US + DEFAULT_ENDPOINT,
+            status=200,
+            response=orjson.dumps(INNER_NULL_RESULT_RESP),
+        )
+        resp = self.run_in_loop(self.manager.async_call_api, DEFAULT_ENDPOINT, 'post', json_object=DEFAULT_POST_DATA)
+        resp_dict, resp_status = resp
+
+        assert resp_dict == INNER_NULL_RESULT_RESP
+        assert resp_status == 200
 
     @patch("pyvesync.vesync.ClientSession")
     def test_api_status_code_error(self, mock):

@@ -586,7 +586,10 @@ class Helpers:
             if hasattr(var, 'items'):
                 for k, v in var.items():
                     if k == key and isinstance(v, int) and v != 0:
-                        msg = var.get('msg') or var.get('result', {}).get('msg')
+                        result = var.get('result')
+                        msg = var.get('msg') or (
+                            result.get('msg') if isinstance(result, dict) else None
+                        )
                         yield v, msg
                     if isinstance(v, dict):
                         yield from extract_all_error_codes(key, v)
@@ -601,7 +604,8 @@ class Helpers:
             outside_msg = response.get('msg')
 
             if str(outside_code) != '0':
-                return ErrorCodes.get_error_info(int(outside_code), outside_msg)
+                # get_error_info() handles a null or non-numeric code.
+                return ErrorCodes.get_error_info(outside_code, outside_msg)
 
         for error_key in error_keys:
             errors.extend(list(extract_all_error_codes(error_key, response)))
