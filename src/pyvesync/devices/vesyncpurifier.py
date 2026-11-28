@@ -1875,9 +1875,11 @@ class VeSyncAirEleva500(VeSyncAirEleva):  # pylint: disable=too-many-ancestors
     Quiet Period: `set_quiet_period_mode()` and `set_quiet_period_times()`
     send the four-key `setQuietPeriod` body (switch, mode, start, end) that
     was tested on a LAP-C511S-WUS (PR #563). Each call changes one setting and
-    copies the others from the last `update()` or the last successful change.
-    `toggle_quiet_period()` still turns it on or off with the VeSync app's
-    two-key body (switch and mode).
+    copies the others from the last `update()` or the last successful change,
+    so make back-to-back changes without an `update()` in between: a lagging
+    `update()` can bring back the old mode or window, and the next call would
+    send it again. `toggle_quiet_period()` still turns it on or off with the
+    VeSync app's two-key body (switch and mode).
 
     Covers the US `LAP-C511S-WUS`. No EU device type has been reported; other
     `LAP-C511S-*` types map to this class by prefix.

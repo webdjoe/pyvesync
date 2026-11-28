@@ -277,11 +277,14 @@ The 500X (LAP-C511S-WUS) adds two readings, `state.voc` (TVOC) and
 - `set_quiet_period_mode('light_control')` or
   `set_quiet_period_mode('customized')` changes the mode.
 - `set_quiet_period_times(start, end)` changes the Customized window, in
-  seconds since midnight (0 to 86399). The captured statuses report 22:00 to
-  06:00, `79200` to `21600`.
+  seconds since midnight (0 to 86399). The captured 300X statuses report
+  22:00 to 06:00, `79200` to `21600`.
 - Each call sends the switch, mode and window together and copies the values
   it does not change from the last `update()` or the last successful change,
-  like the Health Protect settings above. Run `update()` first.
+  like the Health Protect settings above. Run `update()` first. Then make
+  back-to-back changes without an `update()` in between, or wait for the
+  status to catch up: a lagging `update()` can bring back the old mode or
+  window, and the next call would send it again.
 - `toggle_quiet_period()` still only turns the Quiet Period on or off.
 
 ```python

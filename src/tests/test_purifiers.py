@@ -64,8 +64,9 @@ QUIET_PERIOD_SETTING_SEEDS = {
 }
 """Eleva 500X Quiet Period state seeded before the generic YAML test of each setter.
 
-Both bodies then equal jpoll962's PR #563 device test (switch on, Customized,
-79200 to 22500)."""
+Both bodies then equal the call in PR #563's unit test `test_set_quiet_period`
+(switch on, Customized, 79200 to 22500). The four-key shape is what jpoll962
+tested on a LAP-C511S-WUS; these values were not sent to a device."""
 
 
 class TestAirPurifiers(TestBase):
@@ -322,8 +323,8 @@ class TestAirPurifiers(TestBase):
             # The Quiet Period mode normally comes from the last status (HAR #264)
             fan_obj.state.quiet_period_mode = "light_control"
         elif method_name in QUIET_PERIOD_SETTING_SEEDS:
-            # Seeded so the recorded body is the one jpoll962 sent to a 500X in
-            # PR #563: set_quiet_period(True, "schedule", 79200, 22500).
+            # Seeded so the recorded body equals PR #563's unit-test call
+            # set_quiet_period(True, "schedule", 79200, 22500).
             for attr, value in QUIET_PERIOD_SETTING_SEEDS[method_name].items():
                 setattr(fan_obj.state, attr, value)
 
