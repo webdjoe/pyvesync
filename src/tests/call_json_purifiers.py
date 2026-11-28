@@ -505,6 +505,26 @@ no `group`, `resetFilterDate`, `totalCleanAir`, `dataScheduleRules` or
 `sensorId`.
 """
 
+CORE200S_STATUS_NO_ERROR_CODE = {
+    "enabled": True,
+    "filter_life": 100,
+    "mode": "manual",
+    "level": 1,
+    "display": True,
+    "child_lock": False,
+    "night_light": "off",
+    "configuration": {
+        "display": True,
+        "display_forever": False,
+    },
+}
+"""User report, Core200S, not a capture.
+
+The getPurifierStatus result matthewsalomon717 posted in issue #632, verbatim,
+from two units on config module `WiFiBTOnboarding_AirPurifier_Core200S_US`.
+It has no `device_error_code`.
+"""
+
 VITAL_PET_PRO_TIMER = {"id": 1, "remain": 1777, "total": 1800}
 """Timer values from the captured Vital Pet Pro getTimerV2 response."""
 
