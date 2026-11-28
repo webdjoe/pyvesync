@@ -649,6 +649,8 @@ class PurifierFeatures(Features):
         AQI_LIGHT: Air quality light ring brightness (Core 300S MaxAQ).
         HEALTH_PROTECT: Health Protect settings, the VeSync app's
             "Personalized Air Purification" (Core 300S MaxAQ).
+        QUIET_PERIOD_MODE: Quiet Period mode and Customized window can be set
+            (Eleva 500X).
     """
 
     RESET_FILTER = 'reset_filter'
@@ -665,6 +667,7 @@ class PurifierFeatures(Features):
     AUTO_CLEAN = 'auto_clean'
     AQI_LIGHT = 'aqi_light'
     HEALTH_PROTECT = 'health_protect'
+    QUIET_PERIOD_MODE = 'quiet_period_mode'
 
 
 class PurifierAutoCleanState(IntEnum):

@@ -48,6 +48,25 @@ HEALTH_PROTECT_METHODS = [
 ]
 """Methods that re-send the Health Protect settings from the last status."""
 
+QUIET_PERIOD_SETTING_SEEDS = {
+    "set_quiet_period_mode": {
+        "quiet_period_switch": True,
+        "quiet_period_mode": "light_control",
+        "quiet_period_start": 79200,
+        "quiet_period_end": 22500,
+    },
+    "set_quiet_period_times": {
+        "quiet_period_switch": True,
+        "quiet_period_mode": "customized",
+        "quiet_period_start": 79200,
+        "quiet_period_end": 21600,
+    },
+}
+"""Eleva 500X Quiet Period state seeded before the generic YAML test of each setter.
+
+Both bodies then equal jpoll962's PR #563 device test (switch on, Customized,
+79200 to 22500)."""
+
 
 class TestAirPurifiers(TestBase):
     """Air Purifier testing class.
@@ -163,8 +182,12 @@ class TestAirPurifiers(TestBase):
             ["turn_off_quiet_period"],
         ],
     }
-    # Eleva 500X: the same requests as the 300X.
-    device_methods["LAP-C511S"] = list(device_methods["LAP-C341S"])
+    # Eleva 500X: the 300X requests, plus the Quiet Period mode and times.
+    device_methods["LAP-C511S"] = [
+        *device_methods["LAP-C341S"],
+        ["set_quiet_period_mode", {"mode": "customized"}],
+        ["set_quiet_period_times", {"start": 79200, "end": 22500}],
+    ]
 
     def test_details(self, setup_entry, method):
         """Test the device details API request and response.
@@ -298,6 +321,11 @@ class TestAirPurifiers(TestBase):
         elif method_name == "turn_off_quiet_period":
             # The Quiet Period mode normally comes from the last status (HAR #264)
             fan_obj.state.quiet_period_mode = "light_control"
+        elif method_name in QUIET_PERIOD_SETTING_SEEDS:
+            # Seeded so the recorded body is the one jpoll962 sent to a 500X in
+            # PR #563: set_quiet_period(True, "schedule", 79200, 22500).
+            for attr, value in QUIET_PERIOD_SETTING_SEEDS[method_name].items():
+                setattr(fan_obj.state, attr, value)
 
         # Call method with kwargs if defined
         if method_kwargs:
@@ -355,6 +383,11 @@ class TestAirPurifiers(TestBase):
             assert fan_obj.state.dynamic_sleep is False
         elif method_name == "turn_off_quiet_period":
             assert fan_obj.state.quiet_period_switch is False
+        elif method_name == "set_quiet_period_mode":
+            assert fan_obj.state.quiet_period_mode == method_kwargs["mode"]
+        elif method_name == "set_quiet_period_times":
+            assert fan_obj.state.quiet_period_start == method_kwargs["start"]
+            assert fan_obj.state.quiet_period_end == method_kwargs["end"]
 
         # Parse arguments from mock_api call into a dictionary
         all_kwargs = parse_args(self.mock_api)
@@ -1086,16 +1119,28 @@ class TestPurifierBaseStubs(TestBase):
         assert self.run_in_loop(device.set_aqi_light_mode, "dim") is False
         self.mock_api.assert_not_called()
 
+    def test_quiet_period_settings_stub(self):
+        """Purifiers without the Quiet Period settings refuse the setters."""
+        device = self.get_device("air_purifiers", "LAP-V201S")
+        assert device.supports_quiet_period_mode is False
+        assert self.run_in_loop(device.set_quiet_period_mode, "customized") is False
+        assert self.run_in_loop(device.set_quiet_period_times, 79200, 21600) is False
+        self.mock_api.assert_not_called()
+
 
 class TestElevaFamily(PurifierTestHelpers, TestBase):
     """Eleva behavior that depends on the device map entry, run on each model."""
 
     @pytest.mark.parametrize(
-        ("setup_entry", "class_name"),
-        [("LAP-C341S", "VeSyncAirEleva"), ("LAP-C511S", "VeSyncAirEleva500")],
+        ("setup_entry", "class_name", "extra_features"),
+        [
+            ("LAP-C341S", "VeSyncAirEleva", set()),
+            ("LAP-C511S", "VeSyncAirEleva500", {"quiet_period_mode"}),
+        ],
     )
-    def test_config(self, setup_entry, class_name):
-        """Each Eleva model has the same modes, fan levels and Eleva features."""
+    def test_config(self, setup_entry, class_name, extra_features):
+        """Each Eleva model has the same modes, fan levels and Eleva features;
+        only the 500X sets the Quiet Period mode and times."""
         from pyvesync.devices.vesyncpurifier import VeSyncAirEleva
 
         device = self._device(setup_entry)
@@ -1112,7 +1157,8 @@ class TestElevaFamily(PurifierTestHelpers, TestBase):
             "light_detect",
             "aqi_light",
             "health_protect",
-        }
+        } | extra_features
+        assert device.supports_quiet_period_mode is bool(extra_features)
         assert device.auto_preferences == []
 
     @pytest.mark.parametrize("setup_entry", ELEVA_ENTRIES)
@@ -1772,6 +1818,18 @@ class TestEleva(PurifierTestHelpers, TestBase):
         assert self.run_in_loop(device.toggle_quiet_period) is True
         assert self._sent_data() == {"quietPeriodSwitch": 1, "modeIdx": 0}
 
+    def test_quiet_period_settings_unsupported(self):
+        """The 300X does not set the Quiet Period mode or times: only the 500X
+        was tested with the four-key setQuietPeriod body."""
+        device = self._update()
+        assert device.supports_quiet_period_mode is False
+        self.caplog.set_level(logging.DEBUG)
+        assert self.run_in_loop(device.set_quiet_period_mode, "customized") is False
+        assert self.run_in_loop(device.set_quiet_period_times, 79200, 21600) is False
+        self.mock_api.assert_not_called()
+        assert "Quiet period mode not supported for this device." in self.caplog.text
+        assert "Quiet period times not supported for this device." in self.caplog.text
+
 
 class TestEleva500(PurifierTestHelpers, TestBase):
     """Eleva 500X (LAP-C511S): device types and the 500X status readings.
@@ -1811,3 +1869,129 @@ class TestEleva500(PurifierTestHelpers, TestBase):
         assert state.health_protect_profile == "daily_comfort"
         assert state.quiet_period_mode == "light_control"
         assert state.buzzer_status is None
+
+    # Quiet Period mode and times: the four-key setQuietPeriod body jpoll962
+    # tested on a LAP-C511S-WUS (PR #563). The DERIVED status reports the
+    # switch off, Light Control, 79200 to 21600.
+
+    def test_quiet_period_mode_body(self):
+        """The mode is sent with the reported switch and times."""
+        device = self._update()
+        self._ok()
+        assert self.run_in_loop(device.set_quiet_period_mode, "customized") is True
+        assert self._sent_method() == "setQuietPeriod"
+        assert self._sent_data() == {
+            "quietPeriodSwitch": 0,
+            "modeIdx": 1,
+            "startTime": 79200,
+            "endTime": 21600,
+        }
+        assert device.state.quiet_period_mode == "customized"
+
+    @pytest.mark.parametrize(
+        "mode", [const.PurifierQuietPeriodMode.CUSTOMIZED, "CUSTOMIZED"]
+    )
+    def test_quiet_period_mode_enum_member(self, mode):
+        """A `PurifierQuietPeriodMode` member or an upper-case name is accepted."""
+        device = self._update()
+        self._ok()
+        assert self.run_in_loop(device.set_quiet_period_mode, mode) is True
+        assert self._sent_data()["modeIdx"] == 1
+        assert device.state.quiet_period_mode == "customized"
+
+    def test_quiet_period_mode_invalid(self):
+        """An unknown mode sends nothing; the log lists the valid modes."""
+        device = self._update()
+        self.caplog.set_level(logging.WARNING)
+        assert self.run_in_loop(device.set_quiet_period_mode, "schedule") is False
+        self.mock_api.assert_not_called()
+        assert "valid modes are" in self.caplog.text
+
+    def test_quiet_period_times_body(self):
+        """The window is sent with the reported switch and mode."""
+        device = self._update()
+        self._ok()
+        assert self.run_in_loop(device.set_quiet_period_times, 79200, 22500) is True
+        assert self._sent_method() == "setQuietPeriod"
+        assert self._sent_data() == {
+            "quietPeriodSwitch": 0,
+            "modeIdx": 0,
+            "startTime": 79200,
+            "endTime": 22500,
+        }
+        assert device.state.quiet_period_start == 79200
+        assert device.state.quiet_period_end == 22500
+
+    @pytest.mark.parametrize(("start", "end"), [(-1, 21600), (79200, 86400)])
+    def test_quiet_period_times_invalid(self, start, end):
+        """Times outside one day send nothing; the log gives the range."""
+        device = self._update()
+        self.caplog.set_level(logging.WARNING)
+        assert self.run_in_loop(device.set_quiet_period_times, start, end) is False
+        self.mock_api.assert_not_called()
+        assert "seconds since midnight" in self.caplog.text
+
+    def test_quiet_period_needs_status(self):
+        """Before update() nothing is known to copy, so nothing is sent."""
+        device = self._device()
+        self.caplog.set_level(logging.WARNING)
+        assert self.run_in_loop(device.set_quiet_period_mode, "customized") is False
+        assert self.run_in_loop(device.set_quiet_period_times, 79200, 21600) is False
+        self.mock_api.assert_not_called()
+        assert "run update() first" in self.caplog.text
+
+    def test_quiet_period_times_not_reported(self):
+        """A status without times refuses a mode change and says how to set them."""
+        device = self._update(
+            call_json_purifiers.PURIFIER_DETAILS["LAP-C511S"]
+            | {"quietPeriod": {"quietPeriodSwitch": 0, "modeIdx": 0}}
+        )
+        self.caplog.set_level(logging.WARNING)
+        assert self.run_in_loop(device.set_quiet_period_mode, "customized") is False
+        self.mock_api.assert_not_called()
+        assert "set_quiet_period_times()" in self.caplog.text
+
+    def test_quiet_period_times_unrecognised_mode(self):
+        """A reported but unrecognised modeIdx refuses a window change."""
+        device = self._update(
+            call_json_purifiers.PURIFIER_DETAILS["LAP-C511S"]
+            | {"quietPeriod": {"quietPeriodSwitch": 0, "modeIdx": 2}}
+        )
+        self.caplog.set_level(logging.WARNING)
+        assert self.run_in_loop(device.set_quiet_period_times, 3600, 7200) is False
+        self.mock_api.assert_not_called()
+        assert "set_quiet_period_mode()" in self.caplog.text
+
+    def test_quiet_period_sent_when_state_matches(self):
+        """The mode is sent even when the state already shows it."""
+        device = self._update()
+        self._ok()
+        assert device.state.quiet_period_mode == "light_control"
+        assert self.run_in_loop(device.set_quiet_period_mode, "light_control") is True
+        assert self._sent_data()["modeIdx"] == 0
+
+    def test_quiet_period_back_to_back(self):
+        """A second change without update() copies the values just sent."""
+        device = self._update()
+        self._ok()
+        assert self.run_in_loop(device.set_quiet_period_mode, "customized") is True
+        assert self.run_in_loop(device.set_quiet_period_times, 3600, 7200) is True
+        assert self._sent_data() == {
+            "quietPeriodSwitch": 0,
+            "modeIdx": 1,
+            "startTime": 3600,
+            "endTime": 7200,
+        }
+
+    def test_quiet_period_failed_keeps_state(self):
+        """A refused request leaves the cached mode and times unchanged."""
+        device = self._update()
+        self.mock_api.return_value = (
+            call_json_purifiers.build_bypass_v2_response(inner_code=11000000),
+            200,
+        )
+        assert self.run_in_loop(device.set_quiet_period_mode, "customized") is False
+        assert self.run_in_loop(device.set_quiet_period_times, 3600, 7200) is False
+        assert device.state.quiet_period_mode == "light_control"
+        assert device.state.quiet_period_start == 79200
+        assert device.state.quiet_period_end == 21600

@@ -164,6 +164,66 @@ set_manual_mode:
     userCountryCode: US
   method: post
   url: /cloud/v2/deviceManaged/bypassV2
+set_quiet_period_mode:
+  headers:
+    Content-Type: application/json; charset=UTF-8
+    User-Agent: okhttp/3.12.1
+  json_object:
+    acceptLanguage: en
+    accountID: sample_id
+    appVersion: 5.6.60
+    cid: LAP-C511S-CID
+    configModel: ConfigModule
+    configModule: ConfigModule
+    debugMode: false
+    deviceId: LAP-C511S-CID
+    method: bypassV2
+    payload:
+      data:
+        endTime: 22500
+        modeIdx: 1
+        quietPeriodSwitch: 1
+        startTime: 79200
+      method: setQuietPeriod
+      source: APP
+    phoneBrand: pyvesync
+    phoneOS: Android
+    timeZone: America/New_York
+    token: sample_tk
+    traceId: TRACE_ID
+    userCountryCode: US
+  method: post
+  url: /cloud/v2/deviceManaged/bypassV2
+set_quiet_period_times:
+  headers:
+    Content-Type: application/json; charset=UTF-8
+    User-Agent: okhttp/3.12.1
+  json_object:
+    acceptLanguage: en
+    accountID: sample_id
+    appVersion: 5.6.60
+    cid: LAP-C511S-CID
+    configModel: ConfigModule
+    configModule: ConfigModule
+    debugMode: false
+    deviceId: LAP-C511S-CID
+    method: bypassV2
+    payload:
+      data:
+        endTime: 22500
+        modeIdx: 1
+        quietPeriodSwitch: 1
+        startTime: 79200
+      method: setQuietPeriod
+      source: APP
+    phoneBrand: pyvesync
+    phoneOS: Android
+    timeZone: America/New_York
+    token: sample_tk
+    traceId: TRACE_ID
+    userCountryCode: US
+  method: post
+  url: /cloud/v2/deviceManaged/bypassV2
 set_sleep_mode:
   headers:
     Content-Type: application/json; charset=UTF-8

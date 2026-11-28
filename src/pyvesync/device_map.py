@@ -1214,7 +1214,9 @@ purifier_modules: list[PurifierMap] = [
         dev_types=['LAP-C511S-WUS'],
         modes=_ELEVA_MODES,
         fan_levels=_ELEVA_FAN_LEVELS,
-        features=_ELEVA_FEATURES,
+        # Quiet Period mode and times: the four-key setQuietPeriod body tested
+        # on a LAP-C511S-WUS (PR #563); not tested on the 300X.
+        features=[*_ELEVA_FEATURES, PurifierFeatures.QUIET_PERIOD_MODE],
         # Not supported, see the LAP-C341S entry.
         auto_preferences=[],
         device_alias='Eleva 500X',

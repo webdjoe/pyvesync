@@ -10,6 +10,7 @@ from typing_extensions import deprecated
 from pyvesync.base_devices.purifier_base import VeSyncPurifier
 from pyvesync.const import (
     DEFAULT_TIMER_ID,
+    SECONDS_PER_DAY,
     ConnectionStatus,
     DeviceStatus,
     NightlightModes,
@@ -1864,6 +1865,13 @@ class VeSyncAirEleva500(VeSyncAirEleva):  # pylint: disable=too-many-ancestors
 
     The 500X also reports TVOC (`state.voc`) and NO2 (`state.no2`).
 
+    Quiet Period: `set_quiet_period_mode()` and `set_quiet_period_times()`
+    send the four-key `setQuietPeriod` body (switch, mode, start, end) that
+    was tested on a LAP-C511S-WUS (PR #563). Each call changes one setting and
+    copies the others from the last `update()` or the last successful change.
+    `toggle_quiet_period()` still turns it on or off with the VeSync app's
+    two-key body (switch and mode).
+
     Covers the US `LAP-C511S-WUS`. No EU device type has been reported; other
     `LAP-C511S-*` types map to this class by prefix.
 
@@ -1899,6 +1907,99 @@ class VeSyncAirEleva500(VeSyncAirEleva):  # pylint: disable=too-many-ancestors
     """
 
     __slots__ = ()
+
+    async def set_quiet_period_mode(self, mode: str | PurifierQuietPeriodMode) -> bool:
+        if isinstance(mode, PurifierQuietPeriodMode):
+            quiet_mode = mode
+        elif (
+            isinstance(mode, str) and mode.upper() in PurifierQuietPeriodMode.__members__
+        ):
+            quiet_mode = PurifierQuietPeriodMode[mode.upper()]
+        else:
+            _LOGGER.warning(
+                '%s is not a valid quiet period mode - valid modes are %s',
+                mode,
+                [m.name.lower() for m in PurifierQuietPeriodMode],
+            )
+            return False
+        return await self._send_quiet_period(mode=quiet_mode)
+
+    async def set_quiet_period_times(self, start: int, end: int) -> bool:
+        if not all(
+            isinstance(t, int) and not isinstance(t, bool) and 0 <= t < SECONDS_PER_DAY
+            for t in (start, end)
+        ):
+            _LOGGER.warning(
+                'Quiet period times must be seconds since midnight, 0 to %s - '
+                'got start %s, end %s',
+                SECONDS_PER_DAY - 1,
+                start,
+                end,
+            )
+            return False
+        return await self._send_quiet_period(start=start, end=end)
+
+    async def _send_quiet_period(
+        self,
+        mode: PurifierQuietPeriodMode | None = None,
+        start: int | None = None,
+        end: int | None = None,
+    ) -> bool:
+        """Send `setQuietPeriod` with the mode or the window changed.
+
+        The request always carries `quietPeriodSwitch`, `modeIdx`, `startTime`
+        and `endTime`, the body tested on a LAP-C511S-WUS (PR #563). Values not
+        passed come from the last `update()` or the last successful change.
+        Sent without checking the cached state.
+
+        Args:
+            mode (PurifierQuietPeriodMode | None): The new mode, or None to keep
+                the reported one.
+            start (int | None): The new window start in seconds since midnight,
+                or None to keep the reported one.
+            end (int | None): The new window end in seconds since midnight, or
+                None to keep the reported one.
+
+        Returns:
+            bool: True if successful, False otherwise.
+        """
+        switch = self.state.quiet_period_switch
+        if switch is None:
+            _LOGGER.warning('Quiet period not reported, run update() first')
+            return False
+        if mode is None:
+            mode = PurifierQuietPeriodMode.__members__.get(
+                (self.state.quiet_period_mode or '').upper()
+            )
+            if mode is None:
+                _LOGGER.warning(
+                    'Quiet period mode not recognised, set it with '
+                    'set_quiet_period_mode()'
+                )
+                return False
+        start = self.state.quiet_period_start if start is None else start
+        end = self.state.quiet_period_end if end is None else end
+        if start is None or end is None:
+            _LOGGER.warning(
+                'Quiet period times not reported, set them with set_quiet_period_times()'
+            )
+            return False
+        payload_data = {
+            'quietPeriodSwitch': int(switch),
+            'modeIdx': int(mode),
+            'startTime': start,
+            'endTime': end,
+        }
+        r_dict = await self.call_bypassv2_api('setQuietPeriod', payload_data)
+        r = Helpers.process_dev_response(_LOGGER, 'set_quiet_period', self, r_dict)
+        if r is None:
+            return False
+
+        self.state.quiet_period_mode = mode.name.lower()
+        self.state.quiet_period_start = start
+        self.state.quiet_period_end = end
+        self.state.connection_status = ConnectionStatus.ONLINE
+        return True
 
 
 class VeSyncAir131(BypassV1Mixin, VeSyncPurifier):
