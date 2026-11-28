@@ -9,6 +9,7 @@
 - [VeSyncAirVitalPet Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAirVitalPet] - Vital Pet
 - [VeSyncAirVitalPetPro Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAirVitalPetPro] - Vital Pet Pro
 - [VeSyncAirEleva Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAirEleva] - Core 300S MaxAQ / Eleva 300X
+- [VeSyncAirEleva500 Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAirEleva500] - Eleva 500X
 - [VeSyncAirTimerV2 Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAirTimerV2] - Shared V2 countdown timer
 - [VeSyncAir131 Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAir131] - PUR-LV131S Purifiers
 - [VeSyncAirRH131 Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAirRH131] - LV-RH131S Purifiers
@@ -189,11 +190,15 @@ as buzzer on, so they sent and reported the opposite value.
             ignore_init_summary: true
         merge_init_into_class: false
 
-## Core 300S MaxAQ / Eleva 300X
+## Core 300S MaxAQ / Eleva 300X and Eleva 500X
 
 The Levoit Core 300S MaxAQ, also sold as the Eleva 300X (LAP-C341S-WUSZ in the
 US, LAP-C341S-WEU in the EU), uses
-[`VeSyncAirEleva`][pyvesync.devices.vesyncpurifier.VeSyncAirEleva].
+[`VeSyncAirEleva`][pyvesync.devices.vesyncpurifier.VeSyncAirEleva]. The Eleva
+500X (LAP-C511S-WUS) uses its subclass
+[`VeSyncAirEleva500`][pyvesync.devices.vesyncpurifier.VeSyncAirEleva500]: the
+VeSync app sends both models the same requests, so everything in this section
+applies to both unless it says otherwise.
 
 - Controls: power, the Auto, Manual and Sleep modes, fan levels 1 to 4,
   display, child lock, light detection, the air quality light ring, off-timers
@@ -206,7 +211,9 @@ US, LAP-C341S-WEU in the EU), uses
 - `set_manual_mode()` sends Manual as a work mode, and the purifier resumes its
   manual level (`state.fan_set_level`).
 - Readings: `state.pm1`, `state.pm25`, `state.pm10`, `state.aq_percent` (the
-  app's AQI) and `state.air_quality_level`. Filters: `state.filter_life`
+  app's AQI) and `state.air_quality_level`. The 500X also reports
+  `state.voc` (TVOC) and `state.no2`; both are `None` on the 300X, which
+  does not send them. Filters: `state.filter_life`
   (HEPA), `state.carbon_filter_life`, `state.pre_filter_life` and
   `state.filter_remain_day`.
 - `set_aqi_light_mode('bright')` or `set_aqi_light_mode('dim')` sets the light
@@ -223,7 +230,7 @@ command without checking the cached state: a command is sent even when
 ### Health Protect
 
 The VeSync app groups these settings under "Personalized Air Purification".
-`purifier.supports_health_protect` is True for this model.
+`purifier.supports_health_protect` is True for these models.
 
 | Setting | Methods | What the VeSync app says it does |
 | --- | --- | --- |
@@ -231,7 +238,7 @@ The VeSync app groups these settings under "Personalized Air Purification".
 | Dynamic Manual (`state.dynamic_manual`) | `toggle_dynamic_manual()`, `turn_on_dynamic_manual()`, `turn_off_dynamic_manual()` | In Manual at a low speed, raises the fan speed when sudden pollution is detected and returns to the previous speed once the air improves. After the user changes the speed back, it does not boost again for 30 minutes. |
 | Dynamic Sleep (`state.dynamic_sleep`) | `toggle_dynamic_sleep()`, `turn_on_dynamic_sleep()`, `turn_off_dynamic_sleep()` | The same boost in Sleep mode. |
 | Adaptive Start (`state.adaptive_start`) | `toggle_adaptive_start()`, `turn_on_adaptive_start()`, `turn_off_adaptive_start()` | Monitors air quality while the purifier is off, turns purification on, and turns it off again once the air is stable. |
-| Quiet Period (`state.quiet_period_switch`) | `toggle_quiet_period()`, `turn_on_quiet_period()`, `turn_off_quiet_period()` | Lowers the fan speed by one level. Light Control turns it on in dim light; Customized follows a daily window (`state.quiet_period_start` to `state.quiet_period_end`, seconds since midnight). |
+| Quiet Period (`state.quiet_period_switch`, `state.quiet_period_mode`) | `toggle_quiet_period()`, `turn_on_quiet_period()`, `turn_off_quiet_period()`; on the 500X also `set_quiet_period_mode()` and `set_quiet_period_times()` (see [Eleva 500X](#eleva-500x)) | Lowers the fan speed by one level. Light Control turns it on in dim light; Customized follows a daily window (`state.quiet_period_start` to `state.quiet_period_end`, seconds since midnight). |
 
 What this means for `state`, going by the app's descriptions:
 
@@ -261,9 +268,38 @@ await purifier.set_fan_speed(4)          # the app's Turbo
 await purifier.set_aqi_light_mode('dim')
 ```
 
+### Eleva 500X
+
+The 500X (LAP-C511S-WUS) adds two readings, `state.voc` (TVOC) and
+`state.no2`, and can change the Quiet Period mode and window.
+`purifier.supports_quiet_period_mode` is True for the 500X only.
+
+- `set_quiet_period_mode('light_control')` or
+  `set_quiet_period_mode('customized')` changes the mode.
+- `set_quiet_period_times(start, end)` changes the Customized window, in
+  seconds since midnight (0 to 86399). The captured 300X statuses report
+  22:00 to 06:00, `79200` to `21600`.
+- Each call sends the switch, mode and window together and copies the values
+  it does not change from the last `update()` or the last successful change,
+  like the Health Protect settings above. Run `update()` first. Then make
+  back-to-back changes without an `update()` in between, or wait for the
+  status to catch up: a lagging `update()` can bring back the old mode or
+  window, and the next call would send it again.
+- `toggle_quiet_period()` still only turns the Quiet Period on or off.
+
+```python
+await purifier.update()
+await purifier.set_quiet_period_mode('customized')
+await purifier.set_quiet_period_times(79200, 22500)   # 22:00 to 06:15
+print(purifier.state.voc, purifier.state.no2)
+```
+
+No EU 500X device type has been reported; any other `LAP-C511S-*` device type
+uses `VeSyncAirEleva500` too. The Eleva 500Z is not supported.
+
 Not supported: auto preferences (the app's `setAutoPreference` request is not
-captured), filter reset, the EU unit's button buzzer, changing the Quiet Period mode or
-window, and timers that turn the purifier on.
+captured), filter reset, the EU unit's button buzzer, changing the Quiet Period
+mode or window on the 300X, and timers that turn the purifier on.
 
 ::: pyvesync.devices.vesyncpurifier.VeSyncAirEleva
     options:
@@ -273,6 +309,24 @@ window, and timers that turn the purifier on.
             functions: false
         group_by_category: true
         toc_label: "VeSyncAirEleva Purifiers"
+        show_root_heading: true
+        show_root_toc_entry: true
+        show_category_heading: true
+        show_source: true
+        show_if_no_docstring: true
+        inherited_members: true
+        docstring_options:
+            ignore_init_summary: true
+        merge_init_into_class: false
+
+::: pyvesync.devices.vesyncpurifier.VeSyncAirEleva500
+    options:
+        filters:
+            - "!^_.*"
+        summary:
+            functions: false
+        group_by_category: true
+        toc_label: "VeSyncAirEleva500 Purifiers"
         show_root_heading: true
         show_root_toc_entry: true
         show_category_heading: true

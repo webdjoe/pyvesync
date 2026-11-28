@@ -34,6 +34,7 @@ The VeSync API supports a variety of devices. The following is a list of devices
       - [Vital Pet Pro][pyvesync.devices.vesyncpurifier.VeSyncAirVitalPetPro] - LAP-P501S
       - [Vital Pet][pyvesync.devices.vesyncpurifier.VeSyncAirVitalPet] - LAP-P201S-WUS
       - [Core 300S MaxAQ / Eleva 300X][pyvesync.devices.vesyncpurifier.VeSyncAirEleva] - LAP-C341S
+      - [Eleva 500X][pyvesync.devices.vesyncpurifier.VeSyncAirEleva500] - LAP-C511S
 5. Humidifiers
       - [Classic 200S][pyvesync.devices.vesynchumidifier.VeSyncHumid200S] - 2L Smart Humidifier
       - [Classic 300S][pyvesync.devices.vesynchumidifier.VeSyncHumid200300S] - 3L Smart Humidifier
@@ -105,6 +106,7 @@ is used.
 | Vital Pet Pro | ✔ |  | | | | |
 | Vital Pet | ✔ |  | | | | |
 | Core 300S MaxAQ / Eleva 300X | ✔ | ✔ | ✔ | | ✔ | |
+| Eleva 500X | ✔ | ✔ | ✔ | | ✔ | |
 | Core600s | ✔ |  | | | | |
 | Core400s | ✔ |  | | | | |
 | Core300s | ✔ |  | | | | |

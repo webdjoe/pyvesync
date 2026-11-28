@@ -10,6 +10,7 @@ from typing_extensions import deprecated
 from pyvesync.base_devices.purifier_base import VeSyncPurifier
 from pyvesync.const import (
     DEFAULT_TIMER_ID,
+    SECONDS_PER_DAY,
     ConnectionStatus,
     DeviceStatus,
     NightlightModes,
@@ -1389,6 +1390,9 @@ class VeSyncAirVitalPetPro(VeSyncAirVitalPet):  # pylint: disable=too-many-ances
 class VeSyncAirEleva(VeSyncAirTimerV2):  # pylint: disable=too-many-ancestors
     """Class for the Levoit Core 300S MaxAQ / Eleva 300X (LAP-C341S).
 
+    Also the base of the Eleva 500X class
+    [VeSyncAirEleva500][pyvesync.devices.vesyncpurifier.VeSyncAirEleva500].
+
     Covers the US `LAP-C341S-WUSZ` and the EU `LAP-C341S-WEU`. Inherits from
     [VeSyncAirTimerV2][pyvesync.devices.vesyncpurifier.VeSyncAirTimerV2]:
     power, fan speed, child lock and the Auto and Sleep modes use the
@@ -1397,6 +1401,9 @@ class VeSyncAirEleva(VeSyncAirTimerV2):  # pylint: disable=too-many-ancestors
 
     Fan levels are 1 to 4. The VeSync app labels level 4 "Turbo"; it is a fan
     level, not a work mode. `set_turbo_mode()` sets it.
+
+    `state.voc` and `state.no2` are parsed when reported; the 300X does not
+    report them, so they stay None.
 
     The status (`getPurifierStatus`) can lag about 3 minutes behind a change
     while the VeSync app is closed (issues #545 and #570). Commands are
@@ -1419,7 +1426,7 @@ class VeSyncAirEleva(VeSyncAirTimerV2):  # pylint: disable=too-many-ancestors
 
     Not supported: auto preferences (the VeSync app's `setAutoPreference`
     request is not captured), filter reset, the EU button buzzer, the Quiet
-    Period mode and window, and on-timers.
+    Period mode and window (only the 500X sets them), and on-timers.
 
     Args:
         details (ResponseDeviceDetailsModel): Device details from the API.
@@ -1487,6 +1494,8 @@ class VeSyncAirEleva(VeSyncAirTimerV2):  # pylint: disable=too-many-ancestors
         self.state.pm1 = details.PM1
         self.state.pm10 = details.PM10
         self.state.aq_percent = details.AQI
+        self.state.voc = details.VOC
+        self.state.no2 = details.NO2
         self.state.filter_life = details.filterLifePercent
         self.state.filter_remain_day = details.filterRemainDay
         self.state.carbon_filter_life = details.carbonFilterLifePercent
@@ -1814,9 +1823,10 @@ class VeSyncAirEleva(VeSyncAirTimerV2):  # pylint: disable=too-many-ancestors
 
         `setQuietPeriod` is sent with the reported mode
         (`state.quiet_period_mode`) and no times, as captured from the VeSync
-        app. Changing the mode or the window is not supported. Sent without
-        checking the cached state. Run `update()` first. Nothing is sent when
-        the reported mode is not one the library knows.
+        app. This method does not change the mode or the window; on the Eleva
+        500X, `set_quiet_period_mode()` and `set_quiet_period_times()` do. Sent
+        without checking the cached state. Run `update()` first. Nothing is
+        sent when the reported mode is not one the library knows.
 
         Args:
             toggle (bool | None): True to turn on, False to turn off. If None,
@@ -1844,6 +1854,159 @@ class VeSyncAirEleva(VeSyncAirTimerV2):  # pylint: disable=too-many-ancestors
             return False
 
         self.state.quiet_period_switch = toggle
+        self.state.connection_status = ConnectionStatus.ONLINE
+        return True
+
+
+class VeSyncAirEleva500(VeSyncAirEleva):  # pylint: disable=too-many-ancestors
+    """Class for the Levoit Eleva 500X (LAP-C511S).
+
+    Inherits from the
+    [VeSyncAirEleva][pyvesync.devices.vesyncpurifier.VeSyncAirEleva] class,
+    which holds the status parsing, modes, fan levels, display, light
+    detection, light ring, Health Protect and Quiet Period switch; the timer
+    methods come from
+    [VeSyncAirTimerV2][pyvesync.devices.vesyncpurifier.VeSyncAirTimerV2]. The
+    VeSync app sends the 500X the same requests as the 300X, and the status
+    lags in the same way.
+
+    The 500X also reports TVOC (`state.voc`) and NO2 (`state.no2`).
+
+    Quiet Period: `set_quiet_period_mode()` and `set_quiet_period_times()`
+    send the four-key `setQuietPeriod` body (switch, mode, start, end) that
+    was tested on a LAP-C511S-WUS (PR #563). Each call changes one setting and
+    copies the others from the last `update()` or the last successful change,
+    so make back-to-back changes without an `update()` in between: a lagging
+    `update()` can bring back the old mode or window, and the next call would
+    send it again. `toggle_quiet_period()` still turns it on or off with the
+    VeSync app's two-key body (switch and mode).
+
+    Covers the US `LAP-C511S-WUS`. No EU device type has been reported; other
+    `LAP-C511S-*` types map to this class by prefix.
+
+    Args:
+        details (ResponseDeviceDetailsModel): Device details from the API.
+        manager (VeSync): Instantiated VeSync object.
+        feature_map (PurifierMap): Device map template.
+
+    Attributes:
+        state (PurifierState): State of the device.
+        last_response (ResponseInfo): Last response from API call.
+        manager (VeSync): Manager object for API calls.
+        device_name (str): Name of device.
+        device_image (str): URL for device image.
+        cid (str): Device ID.
+        connection_type (str): Connection type of device.
+        device_type (str): Type of device.
+        type (str): Type of device.
+        uuid (str): UUID of device, not always present.
+        config_module (str): Configuration module of device.
+        mac_id (str): MAC ID of device.
+        current_firm_version (str): Current firmware version of device.
+        device_region (str): Region of device. (US, EU, etc.)
+        pid (str): Product ID of device, pulled by some devices on update.
+        sub_device_no (int): Sub-device number of device.
+        product_type (str): Product type of device.
+        features (dict): Features of device.
+        modes (list[str]): List of modes supported by the device.
+        fan_levels (list[int]): List of fan levels supported by the device.
+        nightlight_modes (list[str]): List of nightlight modes supported by the device.
+        auto_preferences (list[str]): List of auto preferences supported by the device.
+        auto_mode_types (list[str]): Auto mode types supported by the device.
+    """
+
+    __slots__ = ()
+
+    async def set_quiet_period_mode(self, mode: str | PurifierQuietPeriodMode) -> bool:
+        if isinstance(mode, PurifierQuietPeriodMode):
+            quiet_mode = mode
+        elif (
+            isinstance(mode, str) and mode.upper() in PurifierQuietPeriodMode.__members__
+        ):
+            quiet_mode = PurifierQuietPeriodMode[mode.upper()]
+        else:
+            _LOGGER.warning(
+                '%s is not a valid quiet period mode - valid modes are %s',
+                mode,
+                [m.name.lower() for m in PurifierQuietPeriodMode],
+            )
+            return False
+        return await self._send_quiet_period(mode=quiet_mode)
+
+    async def set_quiet_period_times(self, start: int, end: int) -> bool:
+        if not all(
+            isinstance(t, int) and not isinstance(t, bool) and 0 <= t < SECONDS_PER_DAY
+            for t in (start, end)
+        ):
+            _LOGGER.warning(
+                'Quiet period times must be seconds since midnight, 0 to %s - '
+                'got start %s, end %s',
+                SECONDS_PER_DAY - 1,
+                start,
+                end,
+            )
+            return False
+        return await self._send_quiet_period(start=start, end=end)
+
+    async def _send_quiet_period(
+        self,
+        mode: PurifierQuietPeriodMode | None = None,
+        start: int | None = None,
+        end: int | None = None,
+    ) -> bool:
+        """Send `setQuietPeriod` with the mode or the window changed.
+
+        The request always carries `quietPeriodSwitch`, `modeIdx`, `startTime`
+        and `endTime`, the body tested on a LAP-C511S-WUS (PR #563). Values not
+        passed come from the last `update()` or the last successful change.
+        Sent without checking the cached state.
+
+        Args:
+            mode (PurifierQuietPeriodMode | None): The new mode, or None to keep
+                the reported one.
+            start (int | None): The new window start in seconds since midnight,
+                or None to keep the reported one.
+            end (int | None): The new window end in seconds since midnight, or
+                None to keep the reported one.
+
+        Returns:
+            bool: True if successful, False otherwise.
+        """
+        switch = self.state.quiet_period_switch
+        if switch is None:
+            _LOGGER.warning('Quiet period not reported, run update() first')
+            return False
+        if mode is None:
+            mode = PurifierQuietPeriodMode.__members__.get(
+                (self.state.quiet_period_mode or '').upper()
+            )
+            if mode is None:
+                _LOGGER.warning(
+                    'Quiet period mode not recognised, set it with '
+                    'set_quiet_period_mode()'
+                )
+                return False
+        start = self.state.quiet_period_start if start is None else start
+        end = self.state.quiet_period_end if end is None else end
+        if start is None or end is None:
+            _LOGGER.warning(
+                'Quiet period times not reported, set them with set_quiet_period_times()'
+            )
+            return False
+        payload_data = {
+            'quietPeriodSwitch': int(switch),
+            'modeIdx': int(mode),
+            'startTime': start,
+            'endTime': end,
+        }
+        r_dict = await self.call_bypassv2_api('setQuietPeriod', payload_data)
+        r = Helpers.process_dev_response(_LOGGER, 'set_quiet_period', self, r_dict)
+        if r is None:
+            return False
+
+        self.state.quiet_period_mode = mode.name.lower()
+        self.state.quiet_period_start = start
+        self.state.quiet_period_end = end
         self.state.connection_status = ConnectionStatus.ONLINE
         return True
 

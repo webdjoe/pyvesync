@@ -17,6 +17,7 @@ from pyvesync.const import (
     PurifierFeatures,
     PurifierHealthProtectProfile,
     PurifierModes,
+    PurifierQuietPeriodMode,
 )
 
 if TYPE_CHECKING:
@@ -63,6 +64,7 @@ class PurifierState(DeviceState):
         temperature (int): Temperature value of the purifier.
         humidity (int): Humidity value of the purifier.
         voc (int): VOC value of the purifier.
+        no2 (int): NO2 value of the purifier.
         co2 (int): CO2 value of the purifier.
         nightlight_brightness (int): Nightlight brightness level of the purifier.
         buzzer_status (str): Button beep setting, 'on' or 'off'. 'off' means
@@ -148,6 +150,7 @@ class PurifierState(DeviceState):
         'mode',
         'nightlight_brightness',
         'nightlight_status',
+        'no2',
         'pm1',
         'pm10',
         'pm25',
@@ -189,6 +192,7 @@ class PurifierState(DeviceState):
         self.pm10: int | None = None
         self.aq_percent: int | None = None
         self.voc: int | None = None
+        self.no2: int | None = None
         self.co2: int | None = None
         self.light_detection_switch: str | None = None
         self.light_detection_status: str | None = None
@@ -417,6 +421,16 @@ class VeSyncPurifier(VeSyncBaseToggleDevice):
         """
         return PurifierFeatures.HEALTH_PROTECT in self.features
 
+    @property
+    def supports_quiet_period_mode(self) -> bool:
+        """Return True if the Quiet Period mode and window can be set.
+
+        `toggle_quiet_period()` turns the Quiet Period on or off on every device
+        with `supports_health_protect`; this flag adds
+        `set_quiet_period_mode()` and `set_quiet_period_times()`.
+        """
+        return PurifierFeatures.QUIET_PERIOD_MODE in self.features
+
     def _log_health_protect_unavailable(self, setting: str) -> None:
         """Log that a Health Protect setting is not available on this device."""
         if not self.supports_health_protect:
@@ -561,6 +575,49 @@ class VeSyncPurifier(VeSyncBaseToggleDevice):
     async def turn_off_quiet_period(self) -> bool:
         """Turn the Quiet Period off."""
         return await self.toggle_quiet_period(False)
+
+    async def set_quiet_period_mode(self, mode: str | PurifierQuietPeriodMode) -> bool:
+        """Set the Quiet Period mode.
+
+        The VeSync app offers two modes: `light_control` ("Automatically
+        enables Quiet Period when dim ambient lighting is detected") and
+        `customized` (a daily time window, see `set_quiet_period_times()`).
+        The switch and the window are kept as reported.
+
+        Args:
+            mode (str | PurifierQuietPeriodMode): `light_control` or
+                `customized`, or a `PurifierQuietPeriodMode` member.
+
+        Returns:
+            bool: True if successful, False otherwise.
+        """
+        del mode
+        if not self.supports_quiet_period_mode:
+            logger.debug('Quiet period mode not supported for this device.')
+        else:
+            logger.debug('Quiet period mode not configured for this device.')
+        return False
+
+    async def set_quiet_period_times(self, start: int, end: int) -> bool:
+        """Set the Quiet Period window used by the `customized` mode.
+
+        The switch and the mode are kept as reported.
+
+        Args:
+            start (int): Start of the window, in seconds since midnight
+                (0 to 86399).
+            end (int): End of the window, in seconds since midnight
+                (0 to 86399). An end before the start runs past midnight.
+
+        Returns:
+            bool: True if successful, False otherwise.
+        """
+        del start, end
+        if not self.supports_quiet_period_mode:
+            logger.debug('Quiet period times not supported for this device.')
+        else:
+            logger.debug('Quiet period times not configured for this device.')
+        return False
 
     async def toggle_buzzer(self, toggle: bool | None = None) -> bool:
         """Turn the button beep on or off (the VeSync app's Mute switch).
