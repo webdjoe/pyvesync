@@ -90,6 +90,7 @@ fields to make a code path run.
 | `test_manager_resilience.py` | Device discovery skips a device whose class raises `VeSyncError`; `update_all_devices()` logs unexpected errors |
 | `test_logs.py` | `LibraryLogger` redaction: sensitive keys in printed bodies, `redact_value()`, the login debug message |
 | `test_colors.py` | Plain unit tests for `utils/colors.py`, no fixtures |
+| `test_device_container.py` | `DeviceContainer.get_by_name()` exact and fuzzy lookup |
 | `test_x_vesync_api_responses.py` | `async_call_api()` error handling: rate limits, server errors, status codes (`TestApiFunc`). Current, not legacy |
 | `xtest_x_*.py` | Legacy, not collected (filename doesn't start with `test_`). Don't extend them |
 
