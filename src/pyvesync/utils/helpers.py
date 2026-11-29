@@ -647,7 +647,8 @@ class Timer:
         action (str): Action to perform when timer is done
         id (int): ID of timer, defaults to 1
         remaining (int): Time remaining on timer in seconds, defaults to None
-        _update_time (int): Last updated unix timestamp in seconds, defaults to None
+        _update_time (int): Last updated unix timestamp in seconds, defaults to
+            the time the timer is created
 
     Attributes:
         update_time (str): Timestamp of last update
@@ -664,7 +665,7 @@ class Timer:
     remaining: InitVar[int | None] = None
     _status: str = field(default='active', init=False, repr=False)
     _remain: int = field(default=0, init=False, repr=False)
-    _update_time: int = int(time.time())
+    _update_time: int = field(default_factory=lambda: int(time.time()))
 
     def __post_init__(self, remaining: int | None) -> None:
         """Set remaining time if provided."""
