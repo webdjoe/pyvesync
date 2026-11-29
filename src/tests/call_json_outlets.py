@@ -171,6 +171,22 @@ from a plug on config module `ZY_WFBO_OTL_WYZYOGMINIPLUG_UN` (EU account). The
 same plug rejected the BSDOG `getProperty` request with inner code -1.
 """
 
+WYZYOG_HWPLUG16A_STATUS = {
+    "enabled": True,
+    "voltage": 232.5,
+    "energy": 1025.06,
+    "power": 47.9,
+    "current": 0.206,
+    "highestVoltage": 240,
+    "voltagePtStatus": False,
+}
+"""User report, WYZYOG-HWPLUG16A, not a capture.
+
+The getOutletStatus result nicdefund posted in issue #553, verbatim, from a
+Greensun PE-01E on config module `ZY_WFBO_OTL_WYZYOG-HWPLUG16A_UN` (EU account).
+The same plug rejected the BSDOG `getProperty` request with inner code -1.
+"""
+
 
 DETAILS_RESPONSES = {
     "wifi-switch-1.3": OUTLET_DETAILS["wifi-switch-1.3"],

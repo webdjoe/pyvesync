@@ -33,6 +33,7 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 import pyvesync.const as const
 from pyvesync.base_devices.outlet_base import VeSyncOutlet
+from pyvesync.device_map import get_device_config
 from pyvesync.devices.vesyncoutlet import VeSyncOutletWHOGPlug, energy_history_bounds
 from pyvesync.models.vesync_models import ResponseDeviceDetailsModel
 from base_test_cases import TestBase
@@ -360,6 +361,46 @@ class TestOutlets(TestBase):
         assert outlet.state.power == 347.0
         assert outlet.state.current == 1.4373
         assert outlet.state.energy == 1.1707
+
+    def test_wyzyog_hwplug16a_uses_whog_requests(self):
+        """A WYZYOG-HWPLUG16A is a WHOG plug and reads `getOutletStatus` (issue #553)."""
+        item = DeviceList.device_list_item(ALL_DEVICE_MAP_DICT['WHOGPLUG'])
+        item |= {
+            'deviceType': 'WYZYOG-HWPLUG16A',
+            'configModule': 'ZY_WFBO_OTL_WYZYOG-HWPLUG16A_UN',
+        }
+        self.manager.devices.clear()
+        self.manager.devices.add_device_from_model(
+            ResponseDeviceDetailsModel.from_dict(item), self.manager
+        )
+        assert len(self.manager.devices.outlets) == 1
+        outlet = self.manager.devices.outlets[0]
+        assert type(outlet) is VeSyncOutletWHOGPlug
+
+        self.mock_api.return_value = (
+            build_bypass_v2_response(
+                inner_result=call_json_outlets.WYZYOG_HWPLUG16A_STATUS
+            ),
+            200,
+        )
+        self.run_in_loop(outlet.get_details)
+        assert self.mock_api.call_count == 1
+        sent = parse_args(self.mock_api)['json_object']['payload']
+        assert sent['method'] == 'getOutletStatus'
+        assert outlet.state.connection_status == const.ConnectionStatus.ONLINE
+        assert outlet.state.device_status == const.DeviceStatus.ON
+        assert outlet.state.voltage == 232.5
+        assert outlet.state.power == 47.9
+        assert outlet.state.current == 0.206
+        assert outlet.state.energy == 1025.06
+
+    def test_hwplug16a_types_stay_bsdog(self):
+        """The look-alike BSDOG types HWPLUG16A and HWPLUG16 are not part of #553."""
+        for device_type in ('HWPLUG16A', 'HWPLUG16'):
+            config = get_device_config(device_type)
+            assert config is not None
+            assert config.class_name == 'VeSyncBSDOGPlug'
+            assert config.setup_entry == 'BSDOG01'
 
 
 class TestEnergyHistoryBounds:
