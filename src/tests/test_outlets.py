@@ -33,11 +33,14 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 import pyvesync.const as const
 from pyvesync.base_devices.outlet_base import VeSyncOutlet
-from pyvesync.devices.vesyncoutlet import energy_history_bounds
+from pyvesync.devices.vesyncoutlet import VeSyncOutletWHOGPlug, energy_history_bounds
+from pyvesync.models.vesync_models import ResponseDeviceDetailsModel
 from base_test_cases import TestBase
 from utils import assert_test, parse_args
 import call_json
 import call_json_outlets
+from call_json import ALL_DEVICE_MAP_DICT, DeviceList
+from defaults import build_bypass_v2_response
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.DEBUG)
@@ -328,6 +331,35 @@ class TestOutlets(TestBase):
         assert outlet_obj._energy_time_zone() is UTC
         self.manager.time_zone = 'Europe/Berlin'
         assert outlet_obj._energy_time_zone() == ZoneInfo('Europe/Berlin')
+
+    def test_wyzyogminiplug_uses_whog_requests(self):
+        """A WYZYOGMINIPLUG is a WHOG plug and reads `getOutletStatus` (issue #633)."""
+        item = DeviceList.device_list_item(ALL_DEVICE_MAP_DICT['WHOGPLUG'])
+        item |= {
+            'deviceType': 'WYZYOGMINIPLUG',
+            'configModule': 'ZY_WFBO_OTL_WYZYOGMINIPLUG_UN',
+        }
+        self.manager.devices.clear()
+        self.manager.devices.add_device_from_model(
+            ResponseDeviceDetailsModel.from_dict(item), self.manager
+        )
+        outlet = self.manager.devices.outlets[0]
+        assert type(outlet) is VeSyncOutletWHOGPlug
+
+        self.mock_api.return_value = (
+            build_bypass_v2_response(inner_result=call_json_outlets.WYZYOGMINIPLUG_STATUS),
+            200,
+        )
+        self.run_in_loop(outlet.get_details)
+        assert self.mock_api.call_count == 1
+        sent = parse_args(self.mock_api)['json_object']['payload']
+        assert sent['method'] == 'getOutletStatus'
+        assert outlet.state.connection_status == const.ConnectionStatus.ONLINE
+        assert outlet.state.device_status == const.DeviceStatus.ON
+        assert outlet.state.voltage == 241.32
+        assert outlet.state.power == 347.0
+        assert outlet.state.current == 1.4373
+        assert outlet.state.energy == 1.1707
 
 
 class TestEnergyHistoryBounds:

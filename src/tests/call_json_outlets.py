@@ -155,6 +155,22 @@ OUTLET_DETAILS: dict[str, dict] = {
     },
 }
 
+WYZYOGMINIPLUG_STATUS = {
+    "enabled": True,
+    "voltage": 241.32,
+    "energy": 1.1707,
+    "power": 347.0,
+    "current": 1.4373,
+    "highestVoltage": 240,
+    "voltagePtStatus": False,
+}
+"""User report, WYZYOGMINIPLUG, not a capture.
+
+The getOutletStatus result fadidotnet-creator posted in issue #633, verbatim,
+from a plug on config module `ZY_WFBO_OTL_WYZYOGMINIPLUG_UN` (EU account). The
+same plug rejected the BSDOG `getProperty` request with inner code -1.
+"""
+
 
 DETAILS_RESPONSES = {
     "wifi-switch-1.3": OUTLET_DETAILS["wifi-switch-1.3"],

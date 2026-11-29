@@ -510,9 +510,14 @@ outlet_modules = [
         setup_entry='ESO15-TB',
     ),
     OutletMap(
+        # WYZYOGMINIPLUG on config module ZY_WFBO_OTL_WYZYOGMINIPLUG_UN rejects the
+        # BSDOG getProperty request and answers getOutletStatus and setSwitch
+        # (issue #633, tested on the plug). No WYZYOGMINIPLUG on the
+        # ZY_WFBO_OTL_S_WYZYOGMINIPLUG_UN module has been reported.
         dev_types=[
             'WHOGPLUG',
             'F3s202-USVC',
+            'WYZYOGMINIPLUG',
         ],
         class_name='VeSyncOutletWHOGPlug',
         features=[
@@ -532,7 +537,6 @@ outlet_modules = [
             'WYSMTOD16A',
             'WM-PLUG',
             'JXUK13APLUG',
-            'WYZYOGMINIPLUG',
             'HWPLUG16A',
             'FY-PLUG',
             'HWPLUG16',

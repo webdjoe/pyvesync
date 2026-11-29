@@ -213,7 +213,7 @@ pip install pyvesync
 5. Voltson Smart WiFi Outlet - Rectangle (15A model ESW15-USA)
 6. Two Plug Outdoor Outlet (ESO15-TB) (Each plug is a separate `VeSyncOutlet` object, energy readings are for both plugs combined)
 7. BSDOG / Greensun Smart Outlet Series (BSDOG01, BSDOG02, WYSMTOD16A, WM-PLUG and more)
-8. WHOGPLUG / Greensun Smart Plug
+8. WHOGPLUG / Greensun Smart Plug (WHOGPLUG, WYZYOGMINIPLUG)
 9. WYLDR Smart Plug (WYLDR16A1081) (Supports energy monitoring but not energy history)
 10. Sagewe 15A Smart Plug with Energy Monitoring (F3s202-USVC)
 
