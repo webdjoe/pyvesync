@@ -514,10 +514,15 @@ outlet_modules = [
         # BSDOG getProperty request and answers getOutletStatus and setSwitch
         # (issue #633, tested on the plug). No WYZYOGMINIPLUG on the
         # ZY_WFBO_OTL_S_WYZYOGMINIPLUG_UN module has been reported.
+        # WYZYOG-HWPLUG16A (Greensun PE-01E) on config module
+        # ZY_WFBO_OTL_WYZYOG-HWPLUG16A_UN rejects the BSDOG getProperty request and
+        # answers getOutletStatus and setSwitch (issue #553, tested on the plug by
+        # two users). It is the only config module for this device type.
         dev_types=[
             'WHOGPLUG',
             'F3s202-USVC',
             'WYZYOGMINIPLUG',
+            'WYZYOG-HWPLUG16A',
         ],
         class_name='VeSyncOutletWHOGPlug',
         features=[
