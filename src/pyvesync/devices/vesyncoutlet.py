@@ -12,6 +12,7 @@ from typing_extensions import deprecated
 
 from pyvesync.base_devices.outlet_base import VeSyncOutlet
 from pyvesync.const import (
+    ENERGY_HISTORY_DAYS_THING_MODEL,
     ENERGY_HISTORY_OFFSET_WHOGPLUG,
     SECONDS_PER_DAY,
     STATUS_OK,
@@ -26,15 +27,18 @@ from pyvesync.models.bypass_models import (
     TimerModels,
 )
 from pyvesync.models.outlet_models import (
+    EnergyInfo,
     Request15ADetails,
     Request15ANightlight,
     Request15AStatus,
+    RequestELECConsumeByPeriod,
     RequestESW03Status,
     RequestOutdoorStatus,
     RequestWHOGYearlyEnergy,
     Response7AOutlet,
     Response15ADetails,
     ResponseBSDGO1OutletResult,
+    ResponseELECConsumeByPeriod,
     ResponseEnergyResult,
     ResponseESW03Details,
     ResponseOutdoorDetails,
@@ -54,6 +58,7 @@ from pyvesync.utils.logs import LibraryLogger
 if TYPE_CHECKING:
     from pyvesync import VeSync
     from pyvesync.device_map import OutletMap
+    from pyvesync.models.outlet_models import ELECConsumeRecord
     from pyvesync.models.vesync_models import ResponseDeviceDetailsModel
 
 logger = logging.getLogger(__name__)
@@ -80,6 +85,68 @@ def energy_history_bounds(now: datetime, offset: int) -> tuple[int, int]:
     local_ts = int(now.timestamp()) + int(standard_offset.total_seconds())
     to_day = local_ts - local_ts % SECONDS_PER_DAY
     return to_day - offset, to_day
+
+
+def thing_model_energy_bounds(now: datetime, days: int) -> tuple[int, int]:
+    """Return the `startTs` and `endTs` values for a `getELECConsumeByPeriod` request.
+
+    This matches the VeSync app (APK `ss1.i1.x2`). `startTs` is local midnight
+    today minus `days - 1` steps of 86400 seconds, and `endTs` is now. The steps are
+    fixed seconds, so across a daylight saving change `startTs` is not a local
+    midnight. The app does the same.
+
+    Args:
+        now (datetime): The current time, timezone-aware.
+        days (int): Days in the history: 7 for the week, 30 for the month.
+
+    Returns:
+        tuple[int, int]: `(startTs, endTs)` as epoch seconds.
+    """
+    today_start = int(now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+    return today_start - (days - 1) * SECONDS_PER_DAY, int(now.timestamp())
+
+
+def thing_model_daily_energy(
+    records: list[ELECConsumeRecord], today_start: int, days: int
+) -> ResponseEnergyResult:
+    """Sum hourly `getELECConsumeByPeriod` records into days, as the VeSync app does.
+
+    This follows the app's `ss1.i1.z1`:
+
+    - Day `n` starts at `today_start - n * 86400`, for `n` in `range(days)`, newest
+      first.
+    - A record counts for the day that starts before its `recordTimeStamp` and ends
+      at or after it. The app treats the timestamp as the end of the hour, so a
+      record stamped exactly at local midnight counts for the day before.
+    - Records at or before the start of the oldest day are dropped. The request
+      window starts there, so the server's first record is always dropped.
+    - Each day is rounded to 4 decimals, and the total is the sum of the days.
+
+    Args:
+        records (list[ELECConsumeRecord]): The hourly records.
+        today_start (int): Local midnight today, as epoch seconds.
+        days (int): Days in the history: 7 for the week, 30 for the month.
+
+    Returns:
+        ResponseEnergyResult: The daily `energyInfos` (kWh) and `totalEnergy`. The
+            response has no cost data, so `money` and the other fields stay None.
+    """
+    totals = [0.0] * days
+    for record in records:
+        if record.recordTimeStamp > today_start:
+            day = 0
+        else:
+            day = (today_start - record.recordTimeStamp) // SECONDS_PER_DAY + 1
+        if day < days:
+            totals[day] += record.electricalEnergy
+    daily = [round(total, 4) for total in totals]
+    return ResponseEnergyResult(
+        energyInfos=[
+            EnergyInfo(timestamp=today_start - n * SECONDS_PER_DAY, energyKWH=energy)
+            for n, energy in enumerate(daily)
+        ],
+        totalEnergy=round(sum(daily), 4),
+    )
 
 
 class VeSyncOutlet7A(VeSyncOutlet):
@@ -1048,6 +1115,74 @@ class VeSyncBSDOGPlug(VeSyncOutletWHOGPlug):
         self.state.device_status = DeviceStatus.ON if toggle else DeviceStatus.OFF
         self.state.connection_status = ConnectionStatus.ONLINE
         return True
+
+    async def _get_energy_history(self, history_interval: str | EnergyIntervals) -> None:
+        """Get weekly, monthly or yearly energy history for the plug.
+
+        Week and month use `getELECConsumeByPeriod`, the request the VeSync app sends
+        to thing-model plugs. The year uses the inherited `get_yearly_energy`.
+        """
+        if not self.supports_energy_history:
+            logger.debug('Device does not support energy history.')
+            return
+        if history_interval not in self._energy_intervals:
+            logger.error('Invalid energy history interval - %s', history_interval)
+            return
+        if not isinstance(history_interval, EnergyIntervals):
+            history_interval = EnergyIntervals(history_interval)
+
+        if history_interval == EnergyIntervals.YEAR:
+            await self.get_yearly_energy()
+            return
+
+        days = ENERGY_HISTORY_DAYS_THING_MODEL[history_interval]
+        start_ts, end_ts = thing_model_energy_bounds(
+            datetime.now(self._energy_time_zone()), days
+        )
+        keys = (
+            'acceptLanguage',
+            'accountID',
+            'cid',
+            'configModule',
+            'debugMode',
+            'timeZone',
+            'token',
+            'userCountryCode',
+            'deviceId',
+            'configModel',
+        )
+        body = dict(Helpers.get_defaultvalues_attributes(keys))
+        body.update(Helpers.get_manager_attributes(self.manager, keys))
+        body.update(Helpers.get_device_attributes(self, keys))
+        body.update(
+            {'method': 'getELECConsumeByPeriod', 'startTs': start_ts, 'endTs': end_ts}
+        )
+        request = RequestELECConsumeByPeriod.from_dict(body)
+        r_dict, _ = await self.manager.async_call_api(
+            '/iot/api/energy/v1/getELECConsumeByPeriod',
+            'post',
+            request,
+            Helpers.req_header_bypass(),
+        )
+        r_dict = Helpers.process_dev_response(logger, '_get_energy_history', self, r_dict)
+        if r_dict is None:
+            return
+        resp_model = Helpers.model_maker(
+            logger, ResponseELECConsumeByPeriod, '_get_energy_history', r_dict, self
+        )
+        if resp_model is None:
+            return
+        history = thing_model_daily_energy(
+            resp_model.result.ELECConsumeList,
+            start_ts + (days - 1) * SECONDS_PER_DAY,
+            days,
+        )
+        match history_interval:
+            case EnergyIntervals.WEEK:
+                self.state.weekly_history = history
+            case EnergyIntervals.MONTH:
+                self.state.monthly_history = history
+        logger.debug('Energy history for %s updated', self.device_name)
 
 
 class VeSyncESW10USA(BypassV2Mixin, VeSyncOutlet):

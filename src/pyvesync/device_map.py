@@ -549,11 +549,16 @@ outlet_modules = [
         # WH_WFBO_OTL_S_WHOGPLUG_UN rejects getOutletStatus (inner code -1) and
         # answers the BSDOG getProperty and setProperty requests (issue #599,
         # tested on four plugs). Matched by config module only: WHOGPLUG plugs on
-        # other config modules use the WHOG entry above.
+        # other config modules use the WHOG entry above. Energy history uses
+        # getELECConsumeByPeriod (VeSyncBSDOGPlug), as in the VeSync app.
         dev_types=[],
         config_modules=['WH_WFBO_OTL_S_WHOGPLUG_UN'],
         class_name='VeSyncBSDOGPlug',
-        features=[OutletFeatures.ONOFF, OutletFeatures.ENERGY_MONITOR],
+        features=[
+            OutletFeatures.ONOFF,
+            OutletFeatures.ENERGY_MONITOR,
+            OutletFeatures.ENERGY_HISTORY,
+        ],
         model_name='Smart Plug',
         model_display='Smart Plug Series',
         setup_entry='WHOGPLUG_S',
@@ -584,7 +589,11 @@ outlet_modules = [
     OutletMap(
         dev_types=['WYLDR16A1081'],
         class_name='VeSyncBSDOGPlug',
-        features=[OutletFeatures.ONOFF, OutletFeatures.ENERGY_MONITOR],
+        features=[
+            OutletFeatures.ONOFF,
+            OutletFeatures.ENERGY_MONITOR,
+            OutletFeatures.ENERGY_HISTORY,
+        ],
         model_name='Smart Plug',
         model_display='WYLDR Smart Plug',
         setup_entry='WYLDR16A1081',

@@ -285,6 +285,7 @@ API_DEFAULTS = CaseInsensitiveDict({
     "tk": TestDefaults.token,
     "mobileId": "MOBILE_ID",
     "traceId": "TRACE_ID",
+    'terminalId': TestDefaults.terminal_id,
     'verifyEmail': 'EMAIL',
     'nickName': 'NICKNAME',
     'password': 'PASSWORD',

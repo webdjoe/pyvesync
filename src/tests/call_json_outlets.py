@@ -265,6 +265,32 @@ WHOPLUG_YEAR_ENERGY_HISTORY = {
     ]
 }
 
+THING_MODEL_HOURLY_ENERGY = {
+    "ELECConsumeList": [
+        {"recordTimeStamp": 1714687200, "electricalEnergy": 0.07986603677272},
+        {"recordTimeStamp": 1714690800, "electricalEnergy": 0.05515859276056},
+        {"recordTimeStamp": 1714694400, "electricalEnergy": 0.05195062607526},
+        {"recordTimeStamp": 1714698000, "electricalEnergy": 0.08250980824232},
+        {"recordTimeStamp": 1714701600, "electricalEnergy": 0.05485704168677},
+        {"recordTimeStamp": 1714705200, "electricalEnergy": 0.05302879586815},
+        {"recordTimeStamp": 1714708800, "electricalEnergy": 0.08226937800645},
+        {"recordTimeStamp": 1714712400, "electricalEnergy": 0.05257665365934},
+        {"recordTimeStamp": 1714716000, "electricalEnergy": 0.0515781417489},
+        {"recordTimeStamp": 1714719600, "electricalEnergy": 0.07575994729995},
+        {"recordTimeStamp": 1714723200, "electricalEnergy": 0.06149123236536},
+        {"recordTimeStamp": 1714726800, "electricalEnergy": 0.05210267379879},
+        {"recordTimeStamp": 1714730400, "electricalEnergy": 0.08348467946052},
+        {"recordTimeStamp": 1714734000, "electricalEnergy": 0.05521970242261},
+        {"recordTimeStamp": 1715274000, "electricalEnergy": 0.07427982240915},
+        {"recordTimeStamp": 1715277600, "electricalEnergy": 0.07154291868209},
+    ]
+}
+"""Capture rows, not the whole response.
+
+A week `getELECConsumeByPeriod` from a WYSMTOD16A (`ZY_WFBO_OTL_WYSMTOD16A_UN`,
+app 5.1.50, Europe/Oslo). The capture elides the rows between these two runs.
+"""
+
 METHOD_RESPONSES = {
     "wifi-switch-1.3": defaultdict(lambda: None),
     "ESW10-USA": deepcopy(FunctionResponsesV2),
@@ -278,11 +304,21 @@ METHOD_RESPONSES = {
 }
 
 for k in METHOD_RESPONSES:
-    if k in ["ESW10-USA", "WYLDR16A1081", "WHOGPLUG_S"]:
+    if k in ["ESW10-USA"]:
         METHOD_RESPONSES[k]["get_weekly_energy"] = None
         METHOD_RESPONSES[k]["get_monthly_energy"] = None
         METHOD_RESPONSES[k]["get_yearly_energy"] = None
-    elif k in ["BSDOG01", "WHOGPLUG"]:
+    elif k in ["BSDOG01", "WHOGPLUG_S", "WYLDR16A1081"]:
+        METHOD_RESPONSES[k]["get_weekly_energy"] = build_bypass_v1_response(
+            result_dict=THING_MODEL_HOURLY_ENERGY
+        )
+        METHOD_RESPONSES[k]["get_monthly_energy"] = build_bypass_v1_response(
+            result_dict=THING_MODEL_HOURLY_ENERGY
+        )
+        METHOD_RESPONSES[k]["get_yearly_energy"] = build_bypass_v1_response(
+            result_dict=WHOPLUG_YEAR_ENERGY_HISTORY
+        )
+    elif k in ["WHOGPLUG"]:
         METHOD_RESPONSES[k]["get_weekly_energy"] = build_bypass_v2_response(
             inner_result=WHOPLUG_ENERGY_HISTORY_COMMON
         )
