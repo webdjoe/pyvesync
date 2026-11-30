@@ -797,7 +797,9 @@ class VeSyncOutletWHOGPlug(BypassV2Mixin, VeSyncOutlet):
 
     Used by the Greensun WHOGPLUG, WYZYOGMINIPLUG and WYZYOG-HWPLUG16A (PE-01E)
     and the Sagewe 15A smart plug (F3s202-USVC), which share the same Bypass V2
-    API.
+    API. A WHOGPLUG on config module `WH_WFBO_OTL_S_WHOGPLUG_UN` uses
+    `VeSyncBSDOGPlug` instead, and a BSDOG02 on `BS_WFBO_OTL_BSDOG02_UN` uses this
+    class.
 
     Weekly and monthly energy history use `getEnergyHistory` with day-aligned
     `fromDay`/`toDay` bounds, computed in the account time zone the same way as
@@ -1016,11 +1018,17 @@ class VeSyncOutletWHOGPlug(BypassV2Mixin, VeSyncOutlet):
 
 
 class VeSyncBSDOGPlug(VeSyncOutletWHOGPlug):
-    """VeSync BSDOG01/WYZYOG smart plugs.
+    """VeSync thing-model smart plugs.
 
-    Also used by the WYLDR16A1081 smart plug, which shares the same API but
-    does not support energy history retrieval (its device map entry omits
-    the `OutletFeatures.ENERGY_HISTORY` feature).
+    Used by the device types in the `BSDOG01` device map entry, the WYLDR16A1081
+    smart plug, and Greensun WHOGPLUG plugs on config module
+    `WH_WFBO_OTL_S_WHOGPLUG_UN`. They read state with `getProperty` and switch with
+    `setProperty`.
+
+    Weekly and monthly energy history use `getELECConsumeByPeriod`: hourly records
+    are summed into days of the account time zone, as the VeSync app does (see
+    `thing_model_daily_energy`). Yearly energy history uses
+    `getELECConsumePerMonthLastYear`, as on the WHOG class.
 
     Args:
         details (ResponseDeviceDetailsModel): The device details.

@@ -367,7 +367,7 @@ The base module should hold all properties and methods that are common to all de
 
 ## Device Configuration with device_map module
 
-All features and configuration options for devices are held in the `pyvesync.device_map` module. Older versions of pyvesync held the device configuration in each device module, all of these have moved to the `device_map` module. Each product type has a dataclass structure that is used to define all of the configuration options for each type. The `device_map.get_device_config(device_type: str)` method is used to lookup the configuration dataclass instance by the `deviceType` value in the device list response.
+All features and configuration options for devices are held in the `pyvesync.device_map` module. Older versions of pyvesync held the device configuration in each device module, all of these have moved to the `device_map` module. Each product type has a dataclass structure that is used to define all of the configuration options for each type. The `device_map.get_device_config(device_type: str, config_module: str | None = None)` method looks up the configuration dataclass instance: first by the `configModule` value, for entries that list it in `config_modules`, then by the `deviceType` value in the device list response.
 
 ## Constants
 

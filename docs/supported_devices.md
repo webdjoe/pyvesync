@@ -13,9 +13,10 @@ The VeSync API supports a variety of devices. The following is a list of devices
       - [Etekcity 10A Round Outlet (ESW10, USA / EU)][pyvesync.devices.vesyncoutlet.VeSyncESW10USA]
       - [Etekcity 15A Rectangle Outlet][pyvesync.devices.vesyncoutlet.VeSyncOutlet15A]
       - [Etekcity 15A Outdoor Dual Outlet][pyvesync.devices.vesyncoutlet.VeSyncOutdoorPlug]
-      - [BSDOG / Greensun Smart Outlet Series][pyvesync.devices.vesyncoutlet.VeSyncBSDOGPlug] - BSDOG01 / BSDOG02
+      - [BSDOG / Greensun Smart Outlet Series][pyvesync.devices.vesyncoutlet.VeSyncBSDOGPlug] - BSDOG01 / BSDOG02 (BSDOG02 on config module BS_WFBO_OTL_BSDOG02_UN uses the WHOG class)
       - [WHOGPLUG / Greensun Smart Plug][pyvesync.devices.vesyncoutlet.VeSyncOutletWHOGPlug] - WHOGPLUG / WYZYOGMINIPLUG / WYZYOG-HWPLUG16A
-      - [WYLDR Smart Plug][pyvesync.devices.vesyncoutlet.VeSyncBSDOGPlug] - WYLDR16A1081 (energy monitoring without energy history)
+      - [Greensun Smart Plug (thing-model module)][pyvesync.devices.vesyncoutlet.VeSyncBSDOGPlug] - WHOGPLUG on config module WH_WFBO_OTL_S_WHOGPLUG_UN
+      - [WYLDR Smart Plug][pyvesync.devices.vesyncoutlet.VeSyncBSDOGPlug] - WYLDR16A1081
       - [Sagewe 15A Smart Plug][pyvesync.devices.vesyncoutlet.VeSyncOutletWHOGPlug] - F3s202-USVC
 3. Switches
       - [ESWL01][pyvesync.devices.vesyncswitch.VeSyncWallSwitch] - Etekcity Wall Switch
@@ -81,7 +82,8 @@ Switches have minimal features, the dimmer switch is the only switch that has ad
 | 15A Rectangle Outlet | ✔ | ✔ | ✔ |
 | 15A Outdoor Dual Outlet | ✔ | ✔ | |
 | Smart Plug Series (WHOGPLUG / BSDOG01) | ✔ | ✔ | |
-| WYLDR Smart Plug (WYLDR16A1081) | ✔ | | |
+| WYLDR Smart Plug (WYLDR16A1081) | ✔ | ✔ | |
+| Greensun Smart Plug (WHOGPLUG on WH_WFBO_OTL_S_WHOGPLUG_UN) | ✔ | ✔ | |
 | Sagewe Smart Plug (F3s202-USVC) | ✔ | ✔ | |
 
 Power stats are realtime power, voltage and energy readings from the device.
