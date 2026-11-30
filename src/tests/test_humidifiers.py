@@ -29,6 +29,7 @@ See Also
 import logging
 from copy import deepcopy
 from dataclasses import asdict
+from unittest.mock import patch
 import pytest
 import pyvesync.const as const
 from pyvesync.const import HumidifierModes
@@ -36,6 +37,7 @@ from pyvesync.base_devices.humidifier_base import VeSyncHumidifier
 from base_test_cases import TestBase
 from utils import assert_test, parse_args
 from defaults import TestDefaults, build_bypass_v2_response
+import call_json
 import call_json_humidifiers
 
 
@@ -55,6 +57,8 @@ HSV_SET = {
     "saturation": 50,
     "value": 100,
 }
+# get_humidity_history sends the current time, so tests freeze the clock.
+FROZEN_TIME = 1796070754
 
 
 class TestHumidifiers(TestBase):
@@ -120,7 +124,10 @@ class TestHumidifiers(TestBase):
         ["set_mist_level", {"level": 2}],
     ]
     device_methods = {
-        "LUH-A602S-WUS": [["set_warm_level", {"warm_level": 3}]],
+        "LUH-A602S-WUS": [
+            ["set_warm_level", {"warm_level": 3}],
+            ["get_humidity_history", {"days": 7}],
+        ],
         "LUH-A603S-WUS": [["set_warm_level", {"warm_level": 3}]],
         "LEH-S601S": [["turn_off_drying_mode"]],
         "LEH-B381S": [
@@ -264,11 +271,18 @@ class TestHumidifiers(TestBase):
             fan_obj.state.mode = const.HumidifierModes.AUTO
 
         # Call method with kwargs if defined
-        if method_kwargs:
-            self.run_in_loop(method_call, **method_kwargs)
-        else:
-            self.run_in_loop(method_call)
+        with patch("pyvesync.base_devices.humidifier_base.time.time", return_value=FROZEN_TIME):
+            if method_kwargs:
+                self.run_in_loop(method_call, **method_kwargs)
+            else:
+                self.run_in_loop(method_call)
 
+        if method[0] == "get_humidity_history":
+            history = fan_obj.state.humidity_history
+            assert history is not None
+            assert [day.timestamp for day in history] == [1795906800, 1795993200]
+            assert [p.value for p in history[0].dataList] == [25, 24]
+            assert history[0].minData.value == 24
         if method[0] == "set_auto_mode":
             assert fan_obj.state.mode == const.HumidifierModes.AUTO
         elif method[0] == "set_manual_mode":
@@ -292,6 +306,20 @@ class TestHumidifiers(TestBase):
         assert assert_test(
             method_call, all_kwargs, setup_entry, self.write_api, self.overwrite
         )
+
+    def test_humidity_history_guards(self):
+        """get_humidity_history refuses unsupported devices, bad day counts and errors."""
+        unsupported = self.get_device("humidifiers", "Classic300S")
+        assert not unsupported.supports_humidity_history
+        assert self.run_in_loop(unsupported.get_humidity_history) is False
+        supported = self.get_device("humidifiers", "LUH-A602S-WUS")
+        for days in (0, const.HUMIDITY_HISTORY_MAX_DAYS + 1):
+            assert self.run_in_loop(supported.get_humidity_history, days=days) is False
+        self.mock_api.assert_not_called()
+
+        self.mock_api.return_value = call_json.DETAILS_BADCODE, 200
+        assert self.run_in_loop(supported.get_humidity_history) is False
+        assert supported.state.humidity_history is None
 
     RGB_DEVICE = "LUH-O451S-WEU"
 

@@ -617,6 +617,8 @@ class HumidifierFeatures(Features):
         AUTO_STOP: Auto stop when target humidity is reached.
             Different from auto, which adjusts fan level to maintain humidity.
         RGB_NIGHTLIGHT: RGB nightlight with color control.
+        HUMIDITY_HISTORY: Room humidity history, the VeSync app's
+            "Indoor Humidity" chart.
     """
 
     ONOFF = 'onoff'
@@ -628,6 +630,7 @@ class HumidifierFeatures(Features):
     NIGHTLIGHT_BRIGHTNESS = 'nightlight_brightness'
     DRYING_MODE = 'drying_mode'
     RGB_NIGHTLIGHT = 'rgb_nightlight'
+    HUMIDITY_HISTORY = 'humidity_history'
 
 
 class PurifierFeatures(Features):
@@ -1638,3 +1641,20 @@ DRYING_MODES: dict[str, int] = {
     DryingModes.RUNNING: 1,
     DryingModes.PAUSE: 2,
 }
+
+
+class LevoitTrendDataTypes(StrEnum):
+    """Data types for the `getLevoitDataTrend` history request.
+
+    The values are the `dataTypeList` entries the VeSync app sends
+    (`AirCommonChartType` in the app).
+
+    Attributes:
+        HUMIDITY: Relative humidity in percent.
+    """
+
+    HUMIDITY = 'RH'
+
+
+HUMIDITY_HISTORY_MAX_DAYS = 30
+"""Most days one `getLevoitDataTrend` request returns. Larger counts are rejected."""

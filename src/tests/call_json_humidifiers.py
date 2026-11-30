@@ -403,6 +403,65 @@ METHOD_RESPONSES = {
 
 # Add responses for methods with different responses than the default
 
+# getLevoitDataTrend response from a LUH-A602S-WEUR, trimmed to two days with
+# two readings each. Fields the library doesn't parse keep their captured values.
+HUMIDITY_HISTORY_RESPONSE = {
+    "traceId": TestDefaults.trace_id,
+    "code": 0,
+    "msg": "request success",
+    "module": None,
+    "stacktrace": None,
+    "result": {
+        "weeklyDataList": [
+            {
+                "dataType": "RH",
+                "weekLyList": [
+                    {
+                        "dataList": [
+                            {"timestamp": 1795906848, "value": 25},
+                            {"timestamp": 1795907748, "value": 24},
+                        ],
+                        "minData": {"timestamp": 1795907748, "value": 24},
+                        "maxData": {"timestamp": 1795906848, "value": 25},
+                        "dailyAvgValue": 24,
+                        "hourlyAvgValue": None,
+                        "dailyTotalOdor": None,
+                        "hourlyList": [{"timestamp": 1795906800, "avgValue": 24}],
+                        "pushList": [],
+                        "gt30minList": [],
+                        "lt30minList": [],
+                        "hourlyAvgSecs": None,
+                        "maxTvoc": None,
+                        "extension": None,
+                        "timestamp": 1795906800,
+                    },
+                    {
+                        "dataList": [
+                            {"timestamp": 1795993248, "value": 25},
+                            {"timestamp": 1795994148, "value": 25},
+                        ],
+                        "minData": {"timestamp": 1795993248, "value": 25},
+                        "maxData": {"timestamp": 1795994148, "value": 25},
+                        "dailyAvgValue": 25,
+                        "hourlyAvgValue": None,
+                        "dailyTotalOdor": None,
+                        "hourlyList": [{"timestamp": 1795993200, "avgValue": 25}],
+                        "pushList": [],
+                        "gt30minList": [],
+                        "lt30minList": [],
+                        "hourlyAvgSecs": None,
+                        "maxTvoc": None,
+                        "extension": None,
+                        "timestamp": 1795993200,
+                    },
+                ],
+            }
+        ]
+    },
+}
+
+METHOD_RESPONSES["LUH-A602S-WUS"]["get_humidity_history"] = HUMIDITY_HISTORY_RESPONSE
+
 # Timer Responses
 
 # for k in AIR_MODELS:

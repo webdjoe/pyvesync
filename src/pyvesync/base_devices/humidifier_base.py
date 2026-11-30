@@ -3,18 +3,34 @@
 from __future__ import annotations
 
 import logging
+import time
 from abc import abstractmethod
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from pyvesync.base_devices.vesyncbasedevice import DeviceState, VeSyncBaseToggleDevice
-from pyvesync.const import DeviceStatus, DryingModes, HumidifierFeatures, HumidifierModes
+from pyvesync.const import (
+    HUMIDITY_HISTORY_MAX_DAYS,
+    DeviceStatus,
+    DryingModes,
+    HumidifierFeatures,
+    HumidifierModes,
+    LevoitTrendDataTypes,
+)
+from pyvesync.models.base_models import DefaultValues
 from pyvesync.models.bypass_models import ResponseBaseModel
+from pyvesync.models.humidifier_models import (
+    RequestLevoitDataTrend,
+    RequestLevoitDataTrendContext,
+    RequestLevoitDataTrendData,
+    ResponseLevoitDataTrend,
+)
+from pyvesync.utils.helpers import Helpers
 
 if TYPE_CHECKING:
     from pyvesync import VeSync
     from pyvesync.device_map import HumidifierMap
-    from pyvesync.models.humidifier_models import SproutBreathinglamp
+    from pyvesync.models.humidifier_models import LevoitTrendDay, SproutBreathinglamp
     from pyvesync.models.vesync_models import ResponseDeviceDetailsModel
 
 
@@ -41,6 +57,8 @@ class HumidifierState(DeviceState):
         filter_life_percent (int): Filter life percentage.
         humidity (int): Current humidity level.
         humidity_high (bool): High humidity status.
+        humidity_history (list[LevoitTrendDay] | None): Room humidity per day from
+            the last `get_humidity_history()` call, oldest day first.
         mist_level (int): Mist level.
         mist_virtual_level (int): Mist virtual level.
         mode (str): Current mode.
@@ -70,6 +88,7 @@ class HumidifierState(DeviceState):
         'hepa_filter_life',
         'humidity',
         'humidity_high',
+        'humidity_history',
         'mist_level',
         'mist_virtual_level',
         'mode',
@@ -143,6 +162,7 @@ class HumidifierState(DeviceState):
         self.water_lacks_drying_switch: str | None = None
         self.hepa_filter_life: int | None = None
         self.breathing_lamp: BreathingLampState | None = None
+        self.humidity_history: list[LevoitTrendDay] | None = None
 
     @property
     def automatic_stop(self) -> bool:
@@ -316,6 +336,99 @@ class VeSyncHumidifier(VeSyncBaseToggleDevice):
     def supports_drying_mode(self) -> bool:
         """Return True if the humidifier supports drying mode."""
         return HumidifierFeatures.DRYING_MODE in self.features
+
+    @property
+    def supports_humidity_history(self) -> bool:
+        """Return True if the humidifier supports room humidity history."""
+        return HumidifierFeatures.HUMIDITY_HISTORY in self.features
+
+    def _build_humidity_history_request(self, days: int) -> RequestLevoitDataTrend:
+        """Build the `getLevoitDataTrend` request for `days` days of humidity."""
+        context_keys = (
+            'token',
+            'accountID',
+            'timeZone',
+            'userCountryCode',
+            'acceptLanguage',
+            'debugMode',
+            'clientType',
+            'terminalId',
+            'cid',
+            'configModule',
+        )
+        context = Helpers.get_defaultvalues_attributes(context_keys)
+        context.update(Helpers.get_manager_attributes(self.manager, context_keys))
+        context.update(Helpers.get_device_attributes(self, context_keys))
+        data_keys = ('deviceId', 'configModel')
+        data = dict(Helpers.get_device_attributes(self, data_keys))
+        return RequestLevoitDataTrend(
+            context=RequestLevoitDataTrendContext.from_dict(
+                {
+                    **context,
+                    'method': 'getLevoitDataTrend',
+                    'clientVersion': f'VeSync {DefaultValues.appVersion}',
+                    'clientInfo': DefaultValues.phoneBrand,
+                    'osInfo': DefaultValues.phoneOS,
+                    'traceId': DefaultValues.newTraceId(),
+                }
+            ),
+            data=RequestLevoitDataTrendData.from_dict(
+                {
+                    **data,
+                    'currentTimestamp': int(time.time()),
+                    'dataTypeList': [LevoitTrendDataTypes.HUMIDITY],
+                    'dataDayCount': days,
+                }
+            ),
+        )
+
+    async def get_humidity_history(self, days: int = 1) -> bool:
+        """Get the room humidity history the VeSync app charts.
+
+        Readings come every 15 minutes from the humidifier's own sensor. The days
+        are calendar days in the manager's time zone, ending with today. VeSync
+        keeps the history server side, so it covers time when nothing was polling.
+
+        The days are stored in `device.state.humidity_history` as a list of
+        `LevoitTrendDay`, oldest first.
+
+        Args:
+            days (int): Number of days, 1 to 30 (`HUMIDITY_HISTORY_MAX_DAYS`).
+
+        Returns:
+            bool: Success of request.
+        """
+        if not self.supports_humidity_history:
+            logger.debug('Humidity history is not supported for this device.')
+            return False
+        if not 1 <= days <= HUMIDITY_HISTORY_MAX_DAYS:
+            logger.debug(
+                'Humidity history days must be 1 to %s, got %s',
+                HUMIDITY_HISTORY_MAX_DAYS,
+                days,
+            )
+            return False
+        request = self._build_humidity_history_request(days)
+        r_dict, _ = await self.manager.async_call_api(
+            '/iot/api/biz/v1/getLevoitDataTrend',
+            'post',
+            request.to_dict(),
+            Helpers.req_header_bypass(),
+        )
+        r = Helpers.process_dev_response(logger, 'get_humidity_history', self, r_dict)
+        if r is None:
+            return False
+        response = Helpers.model_maker(
+            logger, ResponseLevoitDataTrend, 'get_humidity_history', r, self
+        )
+        if response is None or response.result is None:
+            return False
+        for series in response.result.weeklyDataList or []:
+            if series.dataType == LevoitTrendDataTypes.HUMIDITY:
+                self.state.humidity_history = series.weekLyList or []
+                return True
+        logger.debug('No humidity series in the getLevoitDataTrend response.')
+        return False
 
     async def toggle_automatic_stop(self, toggle: bool | None = None) -> bool:
         """Toggle automatic stop.

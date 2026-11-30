@@ -1,3 +1,33 @@
+get_humidity_history:
+  headers:
+    Content-Type: application/json; charset=UTF-8
+    User-Agent: okhttp/3.12.1
+  json_object:
+    context:
+      acceptLanguage: en
+      accountID: sample_id
+      cid: LUH-A602S-WUS-CID
+      clientInfo: pyvesync
+      clientType: vesyncApp
+      clientVersion: VeSync 5.6.60
+      configModule: ConfigModule
+      debugMode: false
+      method: getLevoitDataTrend
+      osInfo: Android
+      terminalId: 25e37ab372a715c769d1013f0fb087283
+      timeZone: America/New_York
+      token: sample_tk
+      traceId: TRACE_ID
+      userCountryCode: US
+    data:
+      configModel: ConfigModule
+      currentTimestamp: 1796070754
+      dataDayCount: 7
+      dataTypeList:
+      - RH
+      deviceId: LUH-A602S-WUS-CID
+  method: post
+  url: /iot/api/biz/v1/getLevoitDataTrend
 set_auto_mode:
   headers:
     Content-Type: application/json; charset=UTF-8
