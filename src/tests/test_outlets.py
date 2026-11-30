@@ -41,7 +41,11 @@ from pyvesync.devices.vesyncoutlet import (
     thing_model_daily_energy,
     thing_model_energy_bounds,
 )
-from pyvesync.models.outlet_models import ELECConsumeRecord, ResponseELECConsumeByPeriod
+from pyvesync.models.outlet_models import (
+    ELECConsumeRecord,
+    ResponseELECConsumeByPeriod,
+    ResponseEnergyResult,
+)
 from pyvesync.models.vesync_models import ResponseDeviceDetailsModel
 from base_test_cases import TestBase
 from utils import assert_test, parse_args
@@ -567,15 +571,40 @@ class TestOutlets(TestBase):
         assert outlet.state.weekly_history.totalEnergy == 0.9578
 
     def test_bsdog_energy_error_keeps_history(self):
-        """A failed or malformed response raises nothing and stores no history."""
+        """A failed or malformed response raises nothing and keeps the stored history."""
+        null_result = build_bypass_v1_response()
+        null_result['result'] = None
         for response in (
+            None,
             call_json.DETAILS_BADCODE,
             build_bypass_v1_response(result_dict={}),
+            null_result,
+            build_bypass_v1_response(result_dict={'ELECConsumeList': None}),
         ):
             outlet = self.get_device('outlets', 'BSDOG01')
-            self.mock_api.return_value = (dict(response), 200)
+            stored = ResponseEnergyResult(energyInfos=[], totalEnergy=1.5)
+            outlet.state.weekly_history = stored
+            self.mock_api.reset_mock()
+            self.mock_api.return_value = (
+                dict(response) if response is not None else None,
+                200,
+            )
             self.run_in_loop(outlet.get_weekly_energy)
-            assert outlet.state.weekly_history is None
+            assert self.mock_api.call_count == 1
+            assert outlet.state.weekly_history is stored
+
+    def test_bsdog_energy_empty_list_stores_zero_days(self):
+        """An empty ELECConsumeList stores seven zero days, as the app shows."""
+        outlet = self.get_device('outlets', 'BSDOG01')
+        self.mock_api.return_value = (
+            build_bypass_v1_response(result_dict={'ELECConsumeList': []}),
+            200,
+        )
+        self.run_in_loop(outlet.get_weekly_energy)
+        assert self.mock_api.call_count == 1
+        history = outlet.state.weekly_history
+        assert [i.energyKWH for i in history.energyInfos] == [0] * 7
+        assert history.totalEnergy == 0
 
 
 class TestEnergyHistoryBounds:
