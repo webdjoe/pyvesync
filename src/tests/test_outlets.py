@@ -526,6 +526,46 @@ class TestOutlets(TestBase):
             assert config.class_name == 'VeSyncBSDOGPlug'
             assert config.setup_entry == 'BSDOG01'
 
+    def test_wyldr16a1080_is_thing_model_plug(self):
+        """WYLDR16A1080 uses the BSDOG class and thing-model energy history (#549)."""
+        item = DeviceList.device_list_item(ALL_DEVICE_MAP_DICT['WYLDR16A1081'])
+        # Own cid: Helpers.get_device_attributes is cached per device (see below).
+        item |= {
+            'cid': 'WYLDR16A1080-CID',
+            'deviceType': 'WYLDR16A1080',
+            'configModule': 'ZY_WFBO_OTL_WYLDR16A1080_UN',
+        }
+        self.manager.devices.clear()
+        self.manager.devices.add_device_from_model(
+            ResponseDeviceDetailsModel.from_dict(item), self.manager
+        )
+        assert len(self.manager.devices.outlets) == 1
+        outlet = self.manager.devices.outlets[0]
+        assert type(outlet) is VeSyncBSDOGPlug
+        assert outlet.supports_energy
+        assert outlet.supports_energy_history
+
+        # No capture of this model: the response is the WYLDR16A1081 test data.
+        self.mock_api.return_value = (
+            call_json_outlets.DETAILS_RESPONSES['WYLDR16A1081'],
+            200,
+        )
+        self.run_in_loop(outlet.get_details)
+        sent = parse_args(self.mock_api)['json_object']['payload']
+        assert sent['method'] == 'getProperty'
+        assert outlet.state.connection_status == const.ConnectionStatus.ONLINE
+
+        self.mock_api.reset_mock()
+        self.mock_api.return_value = (
+            dict(call_json_outlets.METHOD_RESPONSES['WYLDR16A1081']['get_weekly_energy']),
+            200,
+        )
+        self.run_in_loop(outlet.get_weekly_energy)
+        all_kwargs = parse_args(self.mock_api)
+        assert all_kwargs['url'] == '/iot/api/energy/v1/getELECConsumeByPeriod'
+        assert all_kwargs['json_object']['configModule'] == 'ZY_WFBO_OTL_WYLDR16A1080_UN'
+        assert outlet.state.weekly_history is not None
+
     def test_bsdog_weekly_energy_matches_capture(self):
         """The week request matches the WYSMTOD16A capture key for key."""
         item = DeviceList.device_list_item(ALL_DEVICE_MAP_DICT['BSDOG01'])

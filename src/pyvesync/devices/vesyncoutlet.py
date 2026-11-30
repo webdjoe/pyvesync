@@ -1020,8 +1020,8 @@ class VeSyncOutletWHOGPlug(BypassV2Mixin, VeSyncOutlet):
 class VeSyncBSDOGPlug(VeSyncOutletWHOGPlug):
     """VeSync thing-model smart plugs.
 
-    Used by the device types in the `BSDOG01` device map entry, the WYLDR16A1081
-    smart plug, and Greensun WHOGPLUG plugs on config module
+    Used by the device types in the `BSDOG01` device map entry, the WYLDR16A1080 and
+    WYLDR16A1081 smart plugs, and Greensun WHOGPLUG plugs on config module
     `WH_WFBO_OTL_S_WHOGPLUG_UN`. They read state with `getProperty` and switch with
     `setProperty`.
 

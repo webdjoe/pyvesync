@@ -587,7 +587,10 @@ outlet_modules = [
         device_alias='Smart Plug Series',
     ),
     OutletMap(
-        dev_types=['WYLDR16A1081'],
+        # WYLDR16A1080 (ZY_WFBO_OTL_WYLDR16A1080_UN) switches and reports power with
+        # the BSDOG requests (issue #549, two plugs). Like WYLDR16A1081, its module
+        # opens the thing-model screen in the VeSync app.
+        dev_types=['WYLDR16A1081', 'WYLDR16A1080'],
         class_name='VeSyncBSDOGPlug',
         features=[
             OutletFeatures.ONOFF,

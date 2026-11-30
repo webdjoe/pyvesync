@@ -16,7 +16,7 @@ The VeSync API supports a variety of devices. The following is a list of devices
       - [BSDOG / Greensun Smart Outlet Series][pyvesync.devices.vesyncoutlet.VeSyncBSDOGPlug] - BSDOG01 / BSDOG02 (BSDOG02 on config module BS_WFBO_OTL_BSDOG02_UN uses the WHOG class)
       - [WHOGPLUG / Greensun Smart Plug][pyvesync.devices.vesyncoutlet.VeSyncOutletWHOGPlug] - WHOGPLUG / WYZYOGMINIPLUG / WYZYOG-HWPLUG16A
       - [Greensun Smart Plug (thing-model module)][pyvesync.devices.vesyncoutlet.VeSyncBSDOGPlug] - WHOGPLUG on config module WH_WFBO_OTL_S_WHOGPLUG_UN
-      - [WYLDR Smart Plug][pyvesync.devices.vesyncoutlet.VeSyncBSDOGPlug] - WYLDR16A1081
+      - [WYLDR Smart Plug][pyvesync.devices.vesyncoutlet.VeSyncBSDOGPlug] - WYLDR16A1080 / WYLDR16A1081
       - [Sagewe 15A Smart Plug][pyvesync.devices.vesyncoutlet.VeSyncOutletWHOGPlug] - F3s202-USVC
 3. Switches
       - [ESWL01][pyvesync.devices.vesyncswitch.VeSyncWallSwitch] - Etekcity Wall Switch
@@ -82,7 +82,7 @@ Switches have minimal features, the dimmer switch is the only switch that has ad
 | 15A Rectangle Outlet | ✔ | ✔ | ✔ |
 | 15A Outdoor Dual Outlet | ✔ | ✔ | |
 | Smart Plug Series (WHOGPLUG / BSDOG01) | ✔ | ✔ | |
-| WYLDR Smart Plug (WYLDR16A1081) | ✔ | ✔ | |
+| WYLDR Smart Plug (WYLDR16A1080 / WYLDR16A1081) | ✔ | ✔ | |
 | Greensun Smart Plug (WHOGPLUG on WH_WFBO_OTL_S_WHOGPLUG_UN) | ✔ | ✔ | |
 | Sagewe Smart Plug (F3s202-USVC) | ✔ | ✔ | |
 
