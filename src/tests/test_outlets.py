@@ -450,6 +450,34 @@ class TestOutlets(TestBase):
             assert config.class_name == 'VeSyncOutletWHOGPlug'
             assert config.setup_entry == 'WHOGPLUG'
 
+    def test_bsdog02_registry_module_uses_whog_requests(self):
+        """A BSDOG02 on BS_WFBO_OTL_BSDOG02_UN is a WHOG plug in the app (#627)."""
+        item = DeviceList.device_list_item(ALL_DEVICE_MAP_DICT['BSDOG01'])
+        item |= {'deviceType': 'BSDOG02', 'configModule': 'BS_WFBO_OTL_BSDOG02_UN'}
+        self.manager.devices.clear()
+        self.manager.devices.add_device_from_model(
+            ResponseDeviceDetailsModel.from_dict(item), self.manager
+        )
+        outlet = self.manager.devices.outlets[0]
+        assert type(outlet) is VeSyncOutletWHOGPlug
+        assert outlet.supports_energy_history
+
+        # WHOGPLUG capture response: no capture exists for this module.
+        self.mock_api.return_value = (call_json_outlets.DETAILS_RESPONSES['WHOGPLUG'], 200)
+        self.run_in_loop(outlet.get_details)
+        sent = parse_args(self.mock_api)['json_object']['payload']
+        assert sent['method'] == 'getOutletStatus'
+        assert outlet.state.connection_status == const.ConnectionStatus.ONLINE
+        assert outlet.state.voltage == call_json_outlets.OUTLET_DETAILS['WHOGPLUG']['voltage']
+
+    def test_bsdog02_other_modules_stay_bsdog(self):
+        """BSDOG02 on BS_WFBO_OTL_S_BSDOG02_UN or an unknown module stays BSDOG (#627)."""
+        for config_module in ('BS_WFBO_OTL_S_BSDOG02_UN', 'NOT_A_CONFIG_MODULE', None):
+            config = get_device_config('BSDOG02', config_module)
+            assert config is not None
+            assert config.class_name == 'VeSyncBSDOGPlug'
+            assert config.setup_entry == 'BSDOG01'
+
 
 class TestEnergyHistoryBounds:
     """fromDay/toDay for WHOGPLUG getEnergyHistory, as the VeSync app computes them.

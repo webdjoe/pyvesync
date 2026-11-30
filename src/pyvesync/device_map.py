@@ -529,6 +529,10 @@ outlet_modules = [
             'WYZYOGMINIPLUG',
             'WYZYOG-HWPLUG16A',
         ],
+        # BSDOG02 plugs on the registry module BS_WFBO_OTL_BSDOG02_UN send the WHOG
+        # requests in the VeSync app (APK 6.0.10 config cr1.a, u9()=true). #627
+        # reports getProperty inner code -1 on two of them. Not tested on a device.
+        config_modules=['BS_WFBO_OTL_BSDOG02_UN'],
         class_name='VeSyncOutletWHOGPlug',
         features=[
             OutletFeatures.ONOFF,
