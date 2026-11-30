@@ -13,6 +13,7 @@ from typing_extensions import deprecated
 from pyvesync.base_devices.outlet_base import VeSyncOutlet
 from pyvesync.const import (
     ENERGY_HISTORY_DAYS_THING_MODEL,
+    ENERGY_HISTORY_DECIMALS,
     ENERGY_HISTORY_OFFSET_WHOGPLUG,
     SECONDS_PER_DAY,
     STATUS_OK,
@@ -139,14 +140,31 @@ def thing_model_daily_energy(
             day = (today_start - record.recordTimeStamp) // SECONDS_PER_DAY + 1
         if day < days:
             totals[day] += record.electricalEnergy
-    daily = [round(total, 4) for total in totals]
+    daily = [round(total, ENERGY_HISTORY_DECIMALS) for total in totals]
+    energy_infos = [
+        EnergyInfo(timestamp=today_start - n * SECONDS_PER_DAY, energyKWH=energy)
+        for n, energy in enumerate(daily)
+    ]
     return ResponseEnergyResult(
-        energyInfos=[
-            EnergyInfo(timestamp=today_start - n * SECONDS_PER_DAY, energyKWH=energy)
-            for n, energy in enumerate(daily)
-        ],
-        totalEnergy=round(sum(daily), 4),
+        energyInfos=energy_infos, totalEnergy=energy_history_total(energy_infos)
     )
+
+
+def energy_history_total(energy_infos: list[EnergyInfo]) -> float:
+    """Return the total energy (kWh) of an energy history, rounded to 4 decimals.
+
+    The total is the plain sum of the days or months in the history. The WHOG
+    `getEnergyHistory` and `getELECConsumePerMonthLastYear` responses carry no energy
+    total (`total` in `getEnergyHistory` is the number of days), so pyvesync adds up
+    the values the API returned.
+
+    Args:
+        energy_infos (list[EnergyInfo]): The days or months of the history.
+
+    Returns:
+        float: The total energy in kWh, 0 for an empty history.
+    """
+    return round(sum(info.energyKWH for info in energy_infos), ENERGY_HISTORY_DECIMALS)
 
 
 class VeSyncOutlet7A(VeSyncOutlet):
@@ -936,7 +954,11 @@ class VeSyncOutletWHOGPlug(BypassV2Mixin, VeSyncOutlet):
             return UTC
 
     async def _get_energy_history(self, history_interval: str | EnergyIntervals) -> None:
-        """Get weekly, monthly or yearly energy history for the outlet."""
+        """Get weekly, monthly or yearly energy history for the outlet.
+
+        The days are stored as the API returns them. `totalEnergy` is their sum
+        (`energy_history_total`), because the response has no energy total.
+        """
         if not self.supports_energy_history:
             logger.debug('Device does not support energy history.')
             return
@@ -964,6 +986,7 @@ class VeSyncOutletWHOGPlug(BypassV2Mixin, VeSyncOutlet):
         )
         if result_model is None:
             return
+        result_model.totalEnergy = energy_history_total(result_model.energyInfos)
         match history_interval:
             case EnergyIntervals.WEEK:
                 self.state.weekly_history = result_model
@@ -972,7 +995,11 @@ class VeSyncOutletWHOGPlug(BypassV2Mixin, VeSyncOutlet):
         logger.debug('Energy history for %s updated', self.device_name)
 
     async def get_yearly_energy(self) -> None:
-        """Get yearly energy for WHOG outlet."""
+        """Get yearly energy for WHOG outlet.
+
+        The months are stored as the API returns them. `totalEnergy` is their sum
+        (`energy_history_total`), because the response has no energy total.
+        """
         if not self.supports_energy_history:
             logger.debug('Device does not support energy history.')
             return
@@ -986,9 +1013,11 @@ class VeSyncOutletWHOGPlug(BypassV2Mixin, VeSyncOutlet):
             logger.debug('Error in last year energy response for %s', self.device_name)
             return
 
-        self.state.yearly_history = ResponseEnergyResult.from_dict(
+        history = ResponseEnergyResult.from_dict(
             self._process_yearly_model(r_dict['result'])
         )
+        history.totalEnergy = energy_history_total(history.energyInfos)
+        self.state.yearly_history = history
         logger.debug('Last year energy for %s updated', self.device_name)
 
     def _process_yearly_model(

@@ -646,6 +646,60 @@ class TestOutlets(TestBase):
         assert [i.energyKWH for i in history.energyInfos] == [0] * 7
         assert history.totalEnergy == 0
 
+    def test_whog_energy_totals_are_plain_sums(self):
+        """WHOG totals are the sums of the days or months the API returns (#549).
+
+        The responses have no energy total (`total` is the number of days), and Home
+        Assistant reads `totalEnergy`.
+        """
+        outlet = self.get_device('outlets', 'WHOGPLUG')
+        responses = call_json_outlets.METHOD_RESPONSES['WHOGPLUG']
+        self.mock_api.side_effect = [
+            (dict(responses['get_weekly_energy']), 200),
+            (dict(responses['get_monthly_energy']), 200),
+            (dict(responses['get_yearly_energy']), 200),
+        ]
+        self.run_in_loop(outlet.update_energy)
+        assert self.mock_api.call_count == 3
+        # WHOGPLUG capture: seven days that sum to 0.0982 kWh, twelve months to 0.0281.
+        week_days = call_json_outlets.WHOPLUG_ENERGY_HISTORY_COMMON['energyInfos']
+        months = call_json_outlets.WHOPLUG_YEAR_ENERGY_HISTORY['ELECConsumeList']
+        weekly = outlet.state.weekly_history
+        assert [i.energyKWH for i in weekly.energyInfos] == [d['energy'] for d in week_days]
+        assert weekly.totalEnergy == 0.0982
+        assert outlet.state.monthly_history.totalEnergy == 0.0982
+        yearly = outlet.state.yearly_history
+        assert [i.energyKWH for i in yearly.energyInfos] == [m['ELECConsume'] for m in months]
+        assert yearly.totalEnergy == 0.0281
+
+    def test_bsdog_yearly_total_is_plain_sum(self):
+        """The thing-model year total is the sum of the months the API returns (#549)."""
+        outlet = self.get_device('outlets', 'BSDOG01')
+        # No thing-model yearly capture: the WHOGPLUG capture response (same APK DTO).
+        self.mock_api.return_value = (
+            dict(call_json_outlets.METHOD_RESPONSES['BSDOG01']['get_yearly_energy']),
+            200,
+        )
+        self.run_in_loop(outlet.get_yearly_energy)
+        assert outlet.state.yearly_history.totalEnergy == 0.0281
+
+    def test_whog_energy_totals_empty_lists(self):
+        """Empty day or month lists give a zero total, not None."""
+        outlet = self.get_device('outlets', 'WHOGPLUG')
+        self.mock_api.return_value = (
+            build_bypass_v2_response(inner_result={'energyInfos': [], 'total': 0}),
+            200,
+        )
+        self.run_in_loop(outlet.get_weekly_energy)
+        assert outlet.state.weekly_history.totalEnergy == 0
+        self.mock_api.return_value = (
+            build_bypass_v1_response(result_dict={'ELECConsumeList': []}),
+            200,
+        )
+        self.run_in_loop(outlet.get_yearly_energy)
+        assert outlet.state.yearly_history.energyInfos == []
+        assert outlet.state.yearly_history.totalEnergy == 0
+
 
 class TestEnergyHistoryBounds:
     """fromDay/toDay for WHOGPLUG getEnergyHistory, as the VeSync app computes them.

@@ -1603,6 +1603,12 @@ The VeSync app starts the window this many days minus one before local midnight
 many local days.
 """
 
+ENERGY_HISTORY_DECIMALS = 4
+"""Decimal places of the energy (kWh) totals pyvesync computes from history responses.
+
+The VeSync app shows energy history totals with four decimals.
+"""
+
 # ------------------- HUMIDIFIER CONST ------------------ #
 
 
