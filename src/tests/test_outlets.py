@@ -34,7 +34,11 @@ from zoneinfo import ZoneInfo
 import pyvesync.const as const
 from pyvesync.base_devices.outlet_base import VeSyncOutlet
 from pyvesync.device_map import get_device_config
-from pyvesync.devices.vesyncoutlet import VeSyncOutletWHOGPlug, energy_history_bounds
+from pyvesync.devices.vesyncoutlet import (
+    VeSyncBSDOGPlug,
+    VeSyncOutletWHOGPlug,
+    energy_history_bounds,
+)
 from pyvesync.models.vesync_models import ResponseDeviceDetailsModel
 from base_test_cases import TestBase
 from utils import assert_test, parse_args
@@ -401,6 +405,50 @@ class TestOutlets(TestBase):
             assert config is not None
             assert config.class_name == 'VeSyncBSDOGPlug'
             assert config.setup_entry == 'BSDOG01'
+
+    def test_whogplug_s_module_uses_bsdog_requests(self):
+        """A WHOGPLUG on WH_WFBO_OTL_S_WHOGPLUG_UN is a BSDOG plug (issue #599)."""
+        item = DeviceList.device_list_item(ALL_DEVICE_MAP_DICT['WHOGPLUG'])
+        item |= {
+            'deviceType': 'WHOGPLUG',
+            'configModule': 'WH_WFBO_OTL_S_WHOGPLUG_UN',
+        }
+        self.manager.devices.clear()
+        self.manager.devices.add_device_from_model(
+            ResponseDeviceDetailsModel.from_dict(item), self.manager
+        )
+        assert len(self.manager.devices.outlets) == 1
+        outlet = self.manager.devices.outlets[0]
+        assert type(outlet) is VeSyncBSDOGPlug
+        assert outlet.supports_energy
+        assert not outlet.supports_energy_history
+
+        self.mock_api.return_value = (
+            build_bypass_v2_response(inner_result=call_json_outlets.WHOGPLUG_S_PROPERTY),
+            200,
+        )
+        self.run_in_loop(outlet.get_details)
+        assert self.mock_api.call_count == 1
+        sent = parse_args(self.mock_api)['json_object']['payload']
+        assert sent['method'] == 'getProperty'
+        assert outlet.state.connection_status == const.ConnectionStatus.ONLINE
+        assert outlet.state.device_status == const.DeviceStatus.OFF
+        assert outlet.state.voltage == 243.3
+        assert outlet.state.power == 0
+
+        self.mock_api.reset_mock()
+        self.caplog.clear()
+        self.run_in_loop(outlet.update_energy)
+        assert self.mock_api.call_count == 0
+        assert not [r for r in self.caplog.records if r.levelno >= logging.WARNING]
+
+    def test_whogplug_other_modules_stay_whog(self):
+        """WHOGPLUG on DM_WFBO_OTL_WHOGPLUG_UN or an unknown module stays WHOG (#599)."""
+        for config_module in ('DM_WFBO_OTL_WHOGPLUG_UN', 'NOT_A_CONFIG_MODULE', None):
+            config = get_device_config('WHOGPLUG', config_module)
+            assert config is not None
+            assert config.class_name == 'VeSyncOutletWHOGPlug'
+            assert config.setup_entry == 'WHOGPLUG'
 
 
 class TestEnergyHistoryBounds:

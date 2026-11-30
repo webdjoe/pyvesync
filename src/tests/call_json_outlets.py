@@ -187,6 +187,15 @@ Greensun PE-01E on config module `ZY_WFBO_OTL_WYZYOG-HWPLUG16A_UN` (EU account).
 The same plug rejected the BSDOG `getProperty` request with inner code -1.
 """
 
+WHOGPLUG_S_PROPERTY = {"powerSwitch_1": 0, "realTimeVoltage": 243.3, "realTimePower": 0}
+"""User report, WHOGPLUG on `WH_WFBO_OTL_S_WHOGPLUG_UN`, not a capture.
+
+The `getProperty` result in issue #599, from a Greensun WHOGPLUG on config module
+`WH_WFBO_OTL_S_WHOGPLUG_UN` (EU account). It answered a three-property request,
+not the eight properties `VeSyncBSDOGPlug` asks for. The same plug answered
+`getOutletStatus` with inner code -1.
+"""
+
 
 DETAILS_RESPONSES = {
     "wifi-switch-1.3": OUTLET_DETAILS["wifi-switch-1.3"],
@@ -197,6 +206,7 @@ DETAILS_RESPONSES = {
     "BSDOG01": build_bypass_v2_response(inner_result=OUTLET_DETAILS["BSDOG01"]),
     "WHOGPLUG": build_bypass_v2_response(inner_result=OUTLET_DETAILS["WHOGPLUG"]),
     "WYLDR16A1081": build_bypass_v2_response(inner_result=OUTLET_DETAILS["BSDOG01"]),
+    "WHOGPLUG_S": build_bypass_v2_response(inner_result=WHOGPLUG_S_PROPERTY),
 }
 
 
@@ -264,10 +274,11 @@ METHOD_RESPONSES = {
     "BSDOG01": deepcopy(FunctionResponsesV2),
     "WHOGPLUG": deepcopy(FunctionResponsesV2),
     "WYLDR16A1081": deepcopy(FunctionResponsesV2),
+    "WHOGPLUG_S": deepcopy(FunctionResponsesV2),
 }
 
 for k in METHOD_RESPONSES:
-    if k in ["ESW10-USA", "WYLDR16A1081"]:
+    if k in ["ESW10-USA", "WYLDR16A1081", "WHOGPLUG_S"]:
         METHOD_RESPONSES[k]["get_weekly_energy"] = None
         METHOD_RESPONSES[k]["get_monthly_energy"] = None
         METHOD_RESPONSES[k]["get_yearly_energy"] = None

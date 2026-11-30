@@ -5,8 +5,9 @@ of the existing dev_types list.**
 
 This module contains mappings for VeSync devices to their respective classes.
 The mappings are used to create instances of the appropriate device class
-based on the device type and define features and modes. The device type is taken
-from the `deviceType` field in the device list API.
+based on the device type and define features and modes. Entries are matched by the
+`configModule` field of the device list API when an entry lists it in
+`config_modules`, and otherwise by the `deviceType` field.
 
 The AirFryerMap, OutletMap, SwitchMap, BulbMap, FanMap, HumidifierMap, PurifierMap
 and ThermostatMap dataclasses are used to define the mappings for each product type
@@ -139,6 +140,9 @@ class DeviceMapTemplate:
         model_name (str): Name of the model.
         device_alias (str | None): Alias for the device, if any.
         features (list[str]): List of features for the device.
+        config_modules (list[str]): Exact `configModule` values from the device list
+            that select this entry before `dev_types` is checked. List a module only
+            when it needs a different entry than its `deviceType` gets.
     """
 
     dev_types: list[str]
@@ -151,6 +155,7 @@ class DeviceMapTemplate:
     model_name: str
     features: list[str]
     device_alias: str
+    config_modules: list[str] = field(default_factory=list)
 
 
 @dataclass(kw_only=True)
@@ -533,6 +538,21 @@ outlet_modules = [
         model_name='Smart Plug',
         model_display='Smart Plug Series',
         setup_entry='WHOGPLUG',
+        device_alias='Greensun Smart Plug',
+    ),
+    OutletMap(
+        # Greensun WHOGPLUG on the thing-model config module
+        # WH_WFBO_OTL_S_WHOGPLUG_UN rejects getOutletStatus (inner code -1) and
+        # answers the BSDOG getProperty and setProperty requests (issue #599,
+        # tested on four plugs). Matched by config module only: WHOGPLUG plugs on
+        # other config modules use the WHOG entry above.
+        dev_types=[],
+        config_modules=['WH_WFBO_OTL_S_WHOGPLUG_UN'],
+        class_name='VeSyncBSDOGPlug',
+        features=[OutletFeatures.ONOFF, OutletFeatures.ENERGY_MONITOR],
+        model_name='Smart Plug',
+        model_display='Smart Plug Series',
+        setup_entry='WHOGPLUG_S',
         device_alias='Greensun Smart Plug',
     ),
     OutletMap(
@@ -2192,11 +2212,16 @@ full_device_list = [
 """List of all device configuration objects."""
 
 
-def get_device_config(device_type: str) -> DeviceMapTemplate | None:
+def get_device_config(
+    device_type: str, config_module: str | None = None
+) -> DeviceMapTemplate | None:
     """Get general device details from device type to create instance.
 
     Args:
         device_type (str): Device type to match from device list API call.
+        config_module (str | None): configModule from the device list. An entry
+            that lists it in config_modules is returned before device_type is
+            checked.
 
     Returns:
         DeviceMapTemplate | None: DeviceMapTemplate object or None if not found.
@@ -2211,6 +2236,10 @@ def get_device_config(device_type: str) -> DeviceMapTemplate | None:
         air_fryer_modules,
         thermostat_modules,
     ]
+    if config_module:
+        for module in chain(*all_modules):
+            if config_module in module.config_modules:
+                return module
     for module in chain(*all_modules):
         if device_type in module.dev_types:
             return module
