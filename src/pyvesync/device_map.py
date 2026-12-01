@@ -858,6 +858,33 @@ humidifier_modules = [
         target_minmax=(40, 80),
     ),
     HumidifierMap(
+        # Reported by a real device: powerSwitch, workMode ('sleep'), mistLevel,
+        # virtualLevel, targetHumidity, humidity, waterLacksState,
+        # waterTankLifted, screenSwitch/screenState and a nightLight block with
+        # nightLightSwitch/brightness -- the same camelCase shape VeSyncHumid1000S
+        # already speaks. No warm-mist or child-lock fields were reported, so
+        # neither feature is claimed. The device also reports colorTemperature,
+        # so the nightlight may be tunable-white; only brightness is claimed here.
+        class_name='VeSyncHumid1000S',
+        dev_types=['LUH-N451S-WEU'],
+        features=[
+            HumidifierFeatures.NIGHTLIGHT,
+            HumidifierFeatures.NIGHTLIGHT_BRIGHTNESS,
+            HumidifierFeatures.AUTO_STOP,
+        ],
+        mist_modes={
+            HumidifierModes.AUTO: 'auto',
+            HumidifierModes.SLEEP: 'sleep',
+            HumidifierModes.MANUAL: 'manual',
+        },
+        mist_levels=list(range(1, 10)),
+        device_alias='NeoClassic 450S EU',
+        model_display='NeoClassic Series EU',
+        model_name='NeoClassic 450S EU',
+        setup_entry='LUH-N451S-WEU',
+        target_minmax=(40, 80),
+    ),
+    HumidifierMap(
         class_name='VeSyncSuperior6000S',
         dev_types=['LEH-S601S-WUS', 'LEH-S601S-WUSR', 'LEH-S601S-WEUR', 'LEH-S602S-WUS'],
         features=[HumidifierFeatures.DRYING_MODE, HumidifierFeatures.AUTO_STOP],
