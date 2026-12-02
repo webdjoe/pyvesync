@@ -85,7 +85,8 @@ class FryerState(DeviceState):
             the next update.
         recipe (str | None): The recipe name the device reports. A local
             command sets it only on dual-chamber fryers.
-        ready_start (bool): Not used by the library; always False.
+        ready_start (bool): Not used by the library; always False. It does
+            not reflect the ``ready_start`` argument of the start methods.
         sync_chambers (bool): True only when the device reports the app's Sync
             mode (``syncType`` 2). Dual-chamber fryers only, always False
             otherwise: set by ``update()``, by a successful ``set_mode()`` /
@@ -197,7 +198,8 @@ class FryerState(DeviceState):
     def can_resume(self) -> bool:
         """Return True if the status is paused (cook or preheat stop).
 
-        Only the CS137/CS158 implements ``resume()``.
+        The CS137/CS158 also reports these statuses while a ``ready_start``
+        program waits for its start button. ``READY`` is not paused.
         """
         return self.cook_status in RESUMABLE_STATUSES
 
@@ -286,6 +288,10 @@ class FryerState(DeviceState):
             preheat = self.preheat_time_remaining
             cook = self.cook_last_time
             return None if preheat is None or cook is None else preheat + cook
+        if self.cook_status == AirFryerCookStatus.READY and self.preheat_last_time:
+            # A waiting program with preheat runs the preheat first.
+            cook = self.cook_last_time
+            return None if cook is None else self.preheat_last_time + cook
         return self.cook_time_remaining if self.is_in_cook_mode else None
 
     def _clear_preheat(self) -> None:
@@ -1229,6 +1235,11 @@ class VeSyncFryer(VeSyncBaseDevice[FryerState]):
         the preheat resume when the last known state is a preheat phase,
         otherwise the cook resume. The remaining time carries over, so a
         resume while running does not restart the countdown.
+
+        While a ``ready_start`` program waits for the start button, the
+        CS137/CS158 sends the same command and the CAF-DC111S-AEU sends
+        ``resumeWork`` and leaves the ``READY`` chamber unchanged. No capture
+        shows whether either starts the waiting cook.
 
         Arguments:
             chamber (AirFryerChamber | int): The chamber to resume for. Default

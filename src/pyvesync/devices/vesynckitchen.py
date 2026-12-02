@@ -314,6 +314,15 @@ class VeSyncAirFryer158(VeSyncFryer):
             return None
         if return_status.tempUnit is not None:
             self.temp_unit = return_status.tempUnit
+        if (
+            return_status.preheatSetTime is not None
+            and return_status.cookSetTime is None
+            and return_status.cookLastTime is None
+        ):
+            # The preheat statuses (heating, preheatStop, preheatEnd, pullOut
+            # during preheat) report no cook time, so drop the last program's.
+            self.state.cook_set_time = None
+            self.state.cook_last_time = None
         return self.state.set_state(
             cook_status=self.status_map[return_status.cookStatus],
             cook_time=return_status.cookSetTime,
@@ -856,12 +865,14 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
     a Sync cook with different settings per chamber, on fryers with the
     ``CHAMBER_MODES`` feature; other fryers need the app or the fryer for that.
 
-    The device has no preheat, pause, or resume API: ``preheat_time`` and a
-    recipe's ``preheat_time`` are ignored, and ``stop()`` / ``resume()``
-    return False. Pausing is handled physically by pulling the basket out,
-    which triggers a ``cookStop`` or ``pullOut`` state. Pushing the basket
-    back in resumes cooking automatically. The status has no temperature
-    reading, so ``current_temp`` stays None.
+    The device has no preheat API: ``preheat_time`` and a recipe's
+    ``preheat_time`` are ignored. ``stop()`` / ``resume()`` send
+    ``pauseWork`` / ``resumeWork`` on fryers with the ``RESUMABLE`` feature
+    (CAF-DC111S-AEU) and return False without a request on the others.
+    Pulling the basket out also pauses a cook, which triggers a ``cookStop``
+    or ``pullOut`` state. Pushing the basket back in resumes cooking
+    automatically. The status has no temperature reading, so
+    ``current_temp`` stays None.
 
     Args:
         details (ResponseDeviceDetailsModel): Device details.
@@ -1118,7 +1129,8 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
         Needs the ``RESUMABLE`` feature. ``BOTH`` pauses both chambers in one
         request. During a Sync cook the other chamber's ``HOLD`` wait stops
         counting down too. The paused chamber reports ``cookStop`` and keeps
-        its remaining time.
+        its remaining time. A ``READY`` chamber, which waits for the start
+        button, stays ``READY`` locally: no capture shows a pause there.
 
         Args:
             chamber (AirFryerChamber | int): Chamber to pause.
@@ -1130,7 +1142,7 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
         if states is None:
             return False
         for state in states:
-            if state.is_in_cook_mode:
+            if state.is_in_cook_mode and state.cook_status != AirFryerCookStatus.READY:
                 state.set_cook_stop_state()
         return True
 
@@ -1270,7 +1282,8 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
         elif self.work_chamber == AirFryerChamber.WHOLE:
             self._set_reported_work_chamber(None)
         # In a Sync cook with different times, the shorter chamber waits for the
-        # difference so both finish together.
+        # difference so both finish together. With ready_start that wait starts
+        # only with the cook, so a READY chamber keeps its own cook time.
         longest = max(config.cookSetTime for config in configs)
         separate_times = sync_type == AirFryerSyncType.SYNC and any(
             config.cookSetTime != longest for config in configs
@@ -1286,7 +1299,9 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
             self._chamber_state(AirFryerChamber(config.chamber)).set_state(
                 cook_status=cook_status,
                 cook_time=config.cookSetTime,
-                cook_last_time=wait_time or config.cookSetTime,
+                cook_last_time=wait_time
+                if cook_status == AirFryerCookStatus.HOLD
+                else config.cookSetTime,
                 total_last_time=longest if separate_times else None,
                 cook_temp=config.cookTemp,
                 cook_mode=config.mode,

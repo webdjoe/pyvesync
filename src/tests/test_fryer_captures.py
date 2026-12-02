@@ -273,6 +273,11 @@ CS158_WAITING_PREHEAT = {  # VesyncFryer.chls.har #163, after preheat #162
     'cookStatus': 'preheatStop', 'targetTemp': 350, 'tempUnit': 'fahrenheit',
     'customRecipe': 'Manual',
 }
+CS158_HEATING = {  # VesyncFryer.chls.har #166, 2022-05-21 01:49:15
+    'curentTemp': 167, 'mode': 'custom', 'preheatLastTime': 4, 'preheatSetTime': 4,
+    'cookStatus': 'heating', 'targetTemp': 350, 'tempUnit': 'fahrenheit',
+    'customRecipe': 'Manual',
+}
 
 
 def _158_return_status(return_status: dict) -> dict:
@@ -605,6 +610,112 @@ class TestFryerCaptures(TestBase):
         )
         assert fryer.state.cook_time_remaining is None
 
+    # resume() from the waiting states. These pin the request and the local
+    # state only: no capture shows what the fryer does with a resume while it
+    # waits for its start button. The app never sends one there: its waiting
+    # screens (AirFry158ReadyWorkingActivity, ReadyStartCookActivity) offer only
+    # Stop.
+
+    @pytest.mark.parametrize('polled', [False, True])
+    def test_158_resume_from_waiting_cook(self, polled):
+        fryer = self._start_fryer('CS158-AF')
+        assert self.run_in_loop(fryer.set_mode, cook_time=900, cook_temp=350)
+        if polled:
+            self.mock_api.return_value = (_158_return_status(CS158_WAITING_COOK), 200)
+            self.run_in_loop(fryer.update)
+        assert fryer.state.can_resume is True
+        self.mock_api.return_value = (build_bypass_v1_response(result_dict={}), 200)
+        assert self.run_in_loop(fryer.resume) is True
+        # The app's resume of a paused cook (AirFry158WorkingActivity.d3).
+        assert self._sent_body()['jsonCmd'] == {'cookMode': {'cookStatus': 'cooking'}}
+        assert self._158_cook_values(fryer) == (AirFryerCookStatus.COOKING, 900, 900, 350)
+        assert fryer.state.preheat_set_time is None
+
+    @pytest.mark.parametrize('polled', [False, True])
+    def test_158_resume_from_waiting_preheat(self, polled):
+        fryer = self._start_fryer('CS158-AF')
+        assert self.run_in_loop(
+            fryer.set_mode, cook_time=300, cook_temp=350, preheat_time=240
+        )
+        if polled:
+            self.mock_api.return_value = (
+                _158_return_status(CS158_WAITING_PREHEAT), 200
+            )
+            self.run_in_loop(fryer.update)
+        assert fryer.state.can_resume is True
+        self.mock_api.return_value = (build_bypass_v1_response(result_dict={}), 200)
+        assert self.run_in_loop(fryer.resume) is True
+        # The app's resume of a paused preheat (AirFry158WorkingActivity.d3).
+        assert self._sent_body()['jsonCmd'] == {'preheat': {'preheatStatus': 'heating'}}
+        assert self._158_preheat_values(fryer) == (
+            AirFryerCookStatus.HEATING, 240, 240, None
+        )
+
+    @pytest.mark.parametrize('chamber', [Ch.CHAMBER_1, Ch.BOTH])
+    def test_dc111s_resume_from_ready_keeps_ready(self, chamber):
+        fryer = self._start_fryer('CAF-DC111S-AEU')
+        assert self.run_in_loop(
+            fryer.set_mode_from_recipe, fryer.get_mode_recipe(), chamber=chamber
+        )
+        states = [fryer.state_chamber_1]
+        if chamber == Ch.BOTH:
+            states.append(fryer.state_chamber_2)
+        assert all(s.cook_status == AirFryerCookStatus.READY for s in states)
+        assert not any(s.can_resume for s in states)
+        assert self.run_in_loop(fryer.resume, chamber) is True
+        assert self._sent_body()['payload']['method'] == 'resumeWork'
+        assert self._sent_body()['payload']['data'] == {'chamber': int(chamber)}
+        # A ready chamber is not paused, so the resume does not mark it cooking.
+        assert all(s.cook_status == AirFryerCookStatus.READY for s in states)
+
+    @pytest.mark.parametrize('chamber', [Ch.CHAMBER_1, Ch.BOTH])
+    def test_dc111s_stop_from_ready_keeps_ready(self, chamber):
+        fryer = self._start_fryer('CAF-DC111S-AEU')
+        recipe = replace(fryer.get_mode_recipe('AirFry'), cook_time=300)
+        assert self.run_in_loop(fryer.set_mode_from_recipe, recipe, chamber=chamber)
+        states = [fryer.state_chamber_1]
+        if chamber == Ch.BOTH:
+            states.append(fryer.state_chamber_2)
+        assert self.run_in_loop(fryer.stop, chamber) is True
+        assert self._sent_body()['payload']['method'] == 'pauseWork'
+        # No capture shows a pause while the fryer waits, so a ready chamber is
+        # not marked paused, and a resume after it does not mark it cooking.
+        for state in states:
+            assert state.cook_status == AirFryerCookStatus.READY
+            assert state.can_resume is False
+            assert state.cook_time_remaining == 300
+        assert self.run_in_loop(fryer.resume, chamber) is True
+        assert all(s.cook_status == AirFryerCookStatus.READY for s in states)
+
+    def test_dc111s_ready_sync_keeps_cook_time(self):
+        # In Sync the shorter chamber waits in HOLD only once the cook starts.
+        # While both wait for the button, each keeps its own cook time, and the
+        # total is the longer cook.
+        fryer = self._start_fryer('CAF-DC111S-AEU')
+        first = replace(fryer.get_mode_recipe('AirFry'), cook_time=300)
+        second = replace(fryer.get_mode_recipe('Bake'), cook_time=120)
+        assert self.run_in_loop(
+            fryer.set_chamber_modes, first, second, sync_type=AirFryerSyncType.SYNC
+        )
+        for state, cook_time in ((fryer.state_chamber_1, 300), (fryer.state_chamber_2, 120)):
+            assert state.cook_status == AirFryerCookStatus.READY
+            assert (state.cook_set_time, state.cook_time_remaining) == (cook_time, cook_time)
+            assert state.total_time_remaining == 300
+
+    @pytest.mark.parametrize(
+        'setup_entry',
+        [e for e in FRYERS if e not in ('CS158-AF', 'CAF-DC111S-AEU')],
+    )
+    def test_resume_from_ready_sends_nothing(self, setup_entry):
+        fryer = self._start_fryer(setup_entry)
+        assert self.run_in_loop(fryer.set_mode_from_recipe, fryer.get_mode_recipe())
+        assert fryer.state_chamber_1.cook_status == AirFryerCookStatus.READY
+        assert fryer.state_chamber_1.can_resume is False
+        self.mock_api.reset_mock()
+        assert self.run_in_loop(fryer.resume) is False
+        assert self.mock_api.call_count == 0
+        assert fryer.state_chamber_1.cook_status == AirFryerCookStatus.READY
+
     @pytest.mark.parametrize('setup_entry', ['CAF-DC601S', 'CS358-AF'])
     def test_preheat_ready_start_default(self, setup_entry):
         # DC601S capture 2026-01-01 20:38:51 and Air Fryer CS358.har entry 251:
@@ -619,6 +730,9 @@ class TestFryerCaptures(TestBase):
         assert data['hasPreheat'] == 1
         assert fryer.state.cook_status == AirFryerCookStatus.READY
         assert fryer.state.preheat_set_time == 240
+        # The waiting DC601S reports totalTimeRemaining 960: preheat 240 plus
+        # step 720 (capture 2026-01-01 20:38:51).
+        assert fryer.state.total_time_remaining == 240 + 720
 
     def test_dc111s_chamber_modes_ready_start_false(self):
         fryer = self._start_fryer('CAF-DC111S-AEU')
@@ -732,6 +846,28 @@ class TestFryerCaptures(TestBase):
         assert fryer.state.cook_status == AirFryerCookStatus.PULL_OUT
         assert fryer.state.cook_time_remaining == 900
         assert fryer.state.cook_set_temp == 350
+
+    @pytest.mark.parametrize(
+        'status',
+        [CS158_HEATING, CS158_PREHEAT_STOP, CS158_PREHEAT_END, CS158_PULLOUT_PREHEAT],
+        ids=['heating', 'preheatStop', 'preheatEnd', 'pullOut'],
+    )
+    def test_158_preheat_poll_drops_last_cook_time(self, status):
+        # In the captures, every preheat status (heating, preheatStop, preheatEnd,
+        # and pullOut during preheat) reports preheat times and no cook time, so
+        # the cook time of the last program is not kept.
+        fryer = self.get_device('air_fryers', 'CS158-AF')
+        self.mock_api.return_value = (_158_return_status(CS158_WAITING_COOK), 200)
+        self.run_in_loop(fryer.update)
+        assert fryer.state.cook_set_time == 900
+        self.mock_api.return_value = (_158_return_status(status), 200)
+        self.run_in_loop(fryer.update)
+        state = fryer.state
+        assert state.is_in_preheat_mode is True
+        assert (
+            state.cook_set_time, state.cook_last_time, state.total_time_remaining
+        ) == (None, None, None)
+        assert state.cook_set_temp == status['targetTemp']
 
     def test_158_appointing_shows_scheduled_cook(self):
         fryer = self.get_device('air_fryers', 'CS158-AF')
