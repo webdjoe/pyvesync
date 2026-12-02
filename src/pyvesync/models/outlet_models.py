@@ -281,6 +281,24 @@ class RequestWHOGYearlyEnergy(RequestBypassV1):
 
 
 @dataclass
+class ELECConsumeMonth(ResponseBaseModel):
+    """One month of a `getELECConsumePerMonthLastYear` response.
+
+    `month` is `YYYY-MM` and `ELECConsume` is the month's energy in kWh.
+    """
+
+    month: str
+    ELECConsume: float
+
+
+@dataclass
+class ResultELECConsumePerMonthLastYear(ResponseBaseModel):
+    """Result of a `getELECConsumePerMonthLastYear` (yearly energy) response."""
+
+    ELECConsumeList: list[ELECConsumeMonth]
+
+
+@dataclass
 class RequestELECConsumeByPeriod(RequestBaseModel):
     """Request model for thing-model plug week and month energy history.
 
