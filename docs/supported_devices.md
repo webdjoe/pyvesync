@@ -119,22 +119,30 @@ is used.
 
 ### Humidifiers
 
-| Device Name | Night Light | RGB Night Light | Warm Mist |
-| ------ | ----- | ----- | ----- |
-| Classic 200S | | | |
-| Classic 300S | ✔ | | |
-| Dual 200S | | | |
-| LV600S | | | ✔ |
-| OasisMist 4.5L | | ✔ | ✔ |
-| OasisMist 1000S (LUH-M101S-WEUR only) | ✔ | | |
-| Superior 6000S | | | ✔ |
-| Sprout Humidifier | ✔ | | |
+| Device Name | Night Light | RGB Night Light | Warm Mist | Humidity History |
+| ------ | ----- | ----- | ----- | ----- |
+| Classic 200S | | | | |
+| Classic 300S | ✔ | | | |
+| Dual 200S | | | | |
+| LV600S (LUH-A602S) | | | ✔ | ✔ |
+| LV600S (LUH-A603S) | | | ✔ | |
+| OasisMist 4.5L | | ✔ | ✔ | |
+| OasisMist 1000S (LUH-M101S-WEUR only) | ✔ | | | |
+| Superior 6000S | | | ✔ | |
+| Sprout Humidifier | ✔ | | | |
 
 The OasisMist 4.5L (`LUH-O451S-WEU`) exposes an RGB nightlight through
 [`set_rgb_nightlight`][pyvesync.devices.vesynchumidifier.VeSyncHumid200300S.set_rgb_nightlight].
 Other models with the same hardware may work by adding the
 `HumidifierFeatures.RGB_NIGHTLIGHT` feature flag, but only the OasisMist 4.5L has
 been verified.
+
+Humidity history is the room humidity chart in the VeSync app: a reading from the
+humidifier's sensor every 15 minutes, kept by VeSync for each calendar day.
+[`get_humidity_history`][pyvesync.base_devices.humidifier_base.VeSyncHumidifier.get_humidity_history]
+fetches 1 to 30 days into `device.state.humidity_history`. It has been verified on
+the LV600S `LUH-A602S-WEUR`. Other models whose app shows the same chart may work
+by adding the `HumidifierFeatures.HUMIDITY_HISTORY` feature flag.
 
 ### Fans
 

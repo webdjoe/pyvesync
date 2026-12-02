@@ -16,6 +16,7 @@ from mashumaro.config import BaseConfig
 from mashumaro.types import Alias
 
 from pyvesync.models.base_models import (
+    RequestBaseModel,
     ResponseBaseModel,
     ResponseCodeModel,
 )
@@ -326,3 +327,104 @@ class LV600SResult(InnerHumidifierBaseResult):
     totalWorkTime: int = 0
     warmPower: bool = False
     warmLevel: int = 0
+
+
+@dataclass
+class RequestLevoitDataTrendContext(RequestBaseModel):
+    """Context of a `getLevoitDataTrend` request.
+
+    Key set of the app's request context (`pa1.a0` in VeSync Android 6.0.20).
+    """
+
+    method: str
+    token: str
+    accountID: str
+    timeZone: str
+    userCountryCode: str
+    acceptLanguage: str
+    debugMode: bool
+    osInfo: str
+    clientType: str
+    clientVersion: str
+    terminalId: str
+    clientInfo: str
+    cid: str
+    configModule: str
+    traceId: str
+
+
+@dataclass
+class RequestLevoitDataTrendData(RequestBaseModel):
+    """Data of a `getLevoitDataTrend` request.
+
+    `currentTimestamp` is in seconds. The server accepts milliseconds too, but then
+    returns days without data.
+    """
+
+    currentTimestamp: int
+    deviceId: str
+    dataTypeList: list[str]
+    dataDayCount: int
+    configModel: str
+
+
+@dataclass
+class RequestLevoitDataTrend(RequestBaseModel):
+    """Request for `/iot/api/biz/v1/getLevoitDataTrend`, the app's history chart."""
+
+    context: RequestLevoitDataTrendContext
+    data: RequestLevoitDataTrendData
+
+
+@dataclass
+class LevoitTrendPoint(ResponseBaseModel):
+    """One reading in a `getLevoitDataTrend` day, every 15 minutes."""
+
+    timestamp: int
+    value: float | None = None
+
+
+@dataclass
+class LevoitTrendHourlyAverage(ResponseBaseModel):
+    """Hourly average in a `getLevoitDataTrend` day."""
+
+    timestamp: int
+    avgValue: float | None = None
+
+
+@dataclass
+class LevoitTrendDay(ResponseBaseModel):
+    """One day of a `getLevoitDataTrend` series.
+
+    `timestamp` is the start of the day in the request's time zone. Days without
+    readings have empty lists and `None` summaries.
+    """
+
+    timestamp: int
+    dataList: list[LevoitTrendPoint] | None = None
+    hourlyList: list[LevoitTrendHourlyAverage] | None = None
+    minData: LevoitTrendPoint | None = None
+    maxData: LevoitTrendPoint | None = None
+    dailyAvgValue: float | None = None
+
+
+@dataclass
+class LevoitTrendSeries(ResponseBaseModel):
+    """Days of one data type in a `getLevoitDataTrend` response."""
+
+    dataType: str
+    weekLyList: list[LevoitTrendDay] | None = None
+
+
+@dataclass
+class LevoitDataTrendResult(ResponseBaseModel):
+    """Result of a `getLevoitDataTrend` response."""
+
+    weeklyDataList: list[LevoitTrendSeries] | None = None
+
+
+@dataclass
+class ResponseLevoitDataTrend(ResponseCodeModel):
+    """Response for `/iot/api/biz/v1/getLevoitDataTrend`."""
+
+    result: LevoitDataTrendResult | None = None

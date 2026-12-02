@@ -768,7 +768,11 @@ humidifier_modules = [
             'LUH-A602S-WJP',
             'LUH-A602S-WUSC',
         ],
-        features=[HumidifierFeatures.WARM_MIST, HumidifierFeatures.AUTO_STOP],
+        features=[
+            HumidifierFeatures.WARM_MIST,
+            HumidifierFeatures.AUTO_STOP,
+            HumidifierFeatures.HUMIDITY_HISTORY,
+        ],
         mist_modes={
             HumidifierModes.AUTO: 'humidity',
             HumidifierModes.SLEEP: 'sleep',
