@@ -10,7 +10,7 @@ from time import monotonic
 from typing import TYPE_CHECKING, Self
 
 from aiohttp import ClientSession
-from aiohttp.client_exceptions import ClientResponseError
+from aiohttp.client_exceptions import ClientError, ClientResponseError
 from mashumaro.mixins.orjson import DataClassORJSONMixin
 
 from pyvesync.auth import VeSyncAuth
@@ -612,7 +612,8 @@ class VeSync:  # pylint: disable=function-redefined
         Raises:
             VeSyncAPIStatusCodeError: If API returns an error status code.
             VeSyncRateLimitError: If API returns a rate limit error.
-            VeSyncServerError: If API returns a server error.
+            VeSyncServerError: If API returns a server error, or the request
+                fails to connect or times out.
             VeSyncTokenError: If API returns an authentication error.
             ClientResponseError: If API returns a client response error.
 
@@ -697,6 +698,9 @@ class VeSync:  # pylint: disable=function-redefined
         except ClientResponseError as e:
             LibraryLogger.log_api_exception(logger, exception=e, request_body=req_dict)
             raise
+        except (ClientError, TimeoutError) as e:
+            msg = f'Error connecting to the VeSync API: {str(e) or type(e).__name__}'
+            raise VeSyncServerError(msg) from e
 
     @staticmethod
     def _api_response_wrapper(

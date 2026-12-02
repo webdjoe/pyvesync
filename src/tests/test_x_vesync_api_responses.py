@@ -3,6 +3,7 @@
 import asyncio
 import orjson
 import pytest
+from aiohttp import ClientConnectionError
 from unittest.mock import patch, MagicMock
 
 from pyvesync import VeSync
@@ -162,3 +163,19 @@ class TestApiFunc:
         )
         with pytest.raises(VeSyncAPIStatusCodeError):
             self.run_in_loop(self.manager.async_call_api, DEFAULT_ENDPOINT, 'get')
+
+    @pytest.mark.parametrize(
+        ('error', 'match'),
+        [
+            (ClientConnectionError('Cannot connect to host'), 'Cannot connect to host'),
+            (TimeoutError(), 'TimeoutError'),
+        ],
+        ids=['connection error', 'timeout'],
+    )
+    @patch("pyvesync.vesync.ClientSession")
+    def test_api_connection_error(self, mock, error, match):
+        """Test connection error - raises `VeSyncServerError` from `VeSync.async_call_api`."""
+        mock.return_value.request.side_effect = error
+        with pytest.raises(VeSyncServerError, match=match) as exc_info:
+            self.run_in_loop(self.manager.async_call_api, DEFAULT_ENDPOINT, 'post', json_object=DEFAULT_POST_DATA)
+        assert exc_info.value.__cause__ is error

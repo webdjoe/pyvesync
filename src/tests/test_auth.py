@@ -17,6 +17,7 @@ from unittest.mock import patch
 
 import orjson
 import pytest
+from aiohttp import ClientConnectionError
 from yarl import URL
 
 from pyvesync import VeSync
@@ -414,6 +415,15 @@ class TestLogin(AuthTestCase):
         with pytest.raises(error, match=match):
             self.run_in_loop(self.manager.login)
         assert len(self.requests) == len(responses)
+
+    def test_login_connection_error_raises_server_error(self):
+        """A login that can't reach the API raises `VeSyncServerError`.
+
+        It is not a `VeSyncLoginError`, which callers treat as bad credentials.
+        """
+        self.session.request.side_effect = ClientConnectionError('Cannot connect')
+        with pytest.raises(VeSyncServerError, match='Cannot connect'):
+            self.run_in_loop(self.manager.login)
 
     def test_login_in_wrong_region_moves_to_the_account_region(self):
         """An EU account logging in as US repeats the exchange on the EU host."""
