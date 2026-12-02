@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Annotated, TypeVar
 
 from mashumaro.config import BaseConfig
@@ -10,6 +10,7 @@ from mashumaro.mixins.orjson import DataClassORJSONMixin
 from mashumaro.types import Alias
 
 from pyvesync.models.base_models import (
+    DefaultValues,
     RequestBaseModel,
     ResponseBaseModel,
     ResponseCodeModel,
@@ -277,3 +278,76 @@ class RequestWHOGYearlyEnergy(RequestBypassV1):
         """Remove unneeded keys after serialization."""
         d.pop('uuid', None)
         return d
+
+
+@dataclass
+class ELECConsumeMonth(ResponseBaseModel):
+    """One month of a `getELECConsumePerMonthLastYear` response.
+
+    `month` is `YYYY-MM` and `ELECConsume` is the month's energy in kWh.
+    """
+
+    month: str
+    ELECConsume: float
+
+
+@dataclass
+class ResultELECConsumePerMonthLastYear(ResponseBaseModel):
+    """Result of a `getELECConsumePerMonthLastYear` (yearly energy) response."""
+
+    ELECConsumeList: list[ELECConsumeMonth]
+
+
+@dataclass
+class RequestELECConsumeByPeriod(RequestBaseModel):
+    """Request model for thing-model plug week and month energy history.
+
+    The keys are those of a `getELECConsumeByPeriod` capture from a WYSMTOD16A
+    (config module `ZY_WFBO_OTL_WYSMTOD16A_UN`, VeSync app 5.1.50). The app builds
+    this body from `GlobalParams.getDeviceParamsV2()`, not from the bypassV2 context,
+    so it has `clientInfo`, `osInfo` and `terminalId` instead of `appVersion`,
+    `phoneBrand` and `phoneOS`.
+    """
+
+    acceptLanguage: str
+    accountID: str
+    cid: str
+    configModule: str
+    debugMode: bool
+    method: str
+    timeZone: str
+    token: str
+    userCountryCode: str
+    deviceId: str
+    configModel: str
+    startTs: int
+    endTs: int
+    subDeviceNo: int = 0
+    clientInfo: str = DefaultValues.phoneBrand
+    clientType: str = DefaultValues.clientType
+    clientVersion: str = f'VeSync {DefaultValues.appVersion}'
+    osInfo: str = DefaultValues.phoneOS
+    terminalId: str = DefaultValues.terminalId
+    traceId: str = field(default_factory=DefaultValues.newTraceId)
+
+
+@dataclass
+class ELECConsumeRecord(ResponseBaseModel):
+    """One hourly record of a thing-model plug's energy history, in kWh."""
+
+    recordTimeStamp: int
+    electricalEnergy: float
+
+
+@dataclass
+class ResultELECConsumeByPeriod(ResponseBaseModel):
+    """Result of a `getELECConsumeByPeriod` response."""
+
+    ELECConsumeList: list[ELECConsumeRecord]
+
+
+@dataclass
+class ResponseELECConsumeByPeriod(ResponseCodeModel):
+    """Response model for `getELECConsumeByPeriod`."""
+
+    result: ResultELECConsumeByPeriod

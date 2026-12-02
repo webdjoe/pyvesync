@@ -221,7 +221,10 @@ the device needs (see [Capturing](./capturing.md)).
    matching `*_modules` list in `device_map.py`. Set `dev_types` to the model
    strings the API returns, along with `class_name`, `setup_entry`,
    `model_name`, `model_display`, and `features` (enums from `pyvesync.const`).
-   Add any type-specific options such as modes or fan levels.
+   Add any type-specific options such as modes or fan levels. If the device
+   reports a `deviceType` another entry already uses but needs a different class
+   or features, list its `configModule` in `config_modules` (of its own entry, or
+   of the entry it belongs to); config modules are matched before `dev_types`.
 2. **Device class:** if an existing class already speaks the device's API,
    point the map entry at it. Otherwise add a class in
    `src/pyvesync/devices/vesync<type>.py`, combining the API mixin with the

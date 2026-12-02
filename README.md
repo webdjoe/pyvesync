@@ -212,9 +212,9 @@ pip install pyvesync
 4. Voltson Smart WiFi Outlet - Round (10A model ESW10-USA)
 5. Voltson Smart WiFi Outlet - Rectangle (15A model ESW15-USA)
 6. Two Plug Outdoor Outlet (ESO15-TB) (Each plug is a separate `VeSyncOutlet` object, energy readings are for both plugs combined)
-7. BSDOG / Greensun Smart Outlet Series (BSDOG01, BSDOG02, WYSMTOD16A, WM-PLUG and more)
-8. WHOGPLUG / Greensun Smart Plug
-9. WYLDR Smart Plug (WYLDR16A1081) (Supports energy monitoring but not energy history)
+7. BSDOG / Greensun Smart Outlet Series (BSDOG01, BSDOG02, WYSMTOD16A, WM-PLUG and more). A BSDOG02 on config module `BS_WFBO_OTL_BSDOG02_UN` uses the WHOG class.
+8. WHOGPLUG / Greensun Smart Plug (WHOGPLUG, WYZYOGMINIPLUG, WYZYOG-HWPLUG16A). A WHOGPLUG on config module `WH_WFBO_OTL_S_WHOGPLUG_UN` uses the BSDOG class.
+9. WYLDR Smart Plug (WYLDR16A1080, WYLDR16A1081)
 10. Sagewe 15A Smart Plug with Energy Monitoring (F3s202-USVC)
 
 <!--SUPPORTED OUTLETS END-->
@@ -241,6 +241,9 @@ pip install pyvesync
 8. Everest Air
 9. Sprout Air Purifier
 10. Vital Pet Pro (LAP-P501S)
+11. Vital Pet (LAP-P201S-WUS)
+12. Core 300S MaxAQ / Eleva 300X (LAP-C341S)
+13. Eleva 500X (LAP-C511S)
 
 ### Etekcity / Valceno Bulbs
 
@@ -273,6 +276,7 @@ pip install pyvesync
 4. Cosori Dual Blaze 6.8 Quart Air Fryer (CAF-P583S)
 5. Cosori Dual Air Fryer (CAF-TF101S)
 6. Cosori Turbo Tower Pro Smart Air Fryer (CAF-DC111S-AEU)
+7. Cosori Smart 5.8 Quart Air Fryer (CS358-AF)
 
 ### Thermostats
 
