@@ -419,8 +419,15 @@ class VeSyncAirFryer158(VeSyncFryer):
             if recipe.preheat_time is not None
             else None
         )
+        # With readyStart this fryer has no ready status: it waits for its start
+        # button as cookStop, or preheatStop for a preheat, with the time not
+        # counting down.
         if preheat_time is not None and preheat_time > 0:
-            cook_status = AirFryerCookStatus.HEATING
+            cook_status = (
+                AirFryerCookStatus.PREHEAT_STOP
+                if ready_start
+                else AirFryerCookStatus.HEATING
+            )
             preheat_req = self._build_preheat_request(
                 cook_time=cook_time,
                 preheat_time=preheat_time,
@@ -430,7 +437,11 @@ class VeSyncAirFryer158(VeSyncFryer):
             )
             cmd = {'preheat': preheat_req}
         else:
-            cook_status = AirFryerCookStatus.COOKING
+            cook_status = (
+                AirFryerCookStatus.COOK_STOP
+                if ready_start
+                else AirFryerCookStatus.COOKING
+            )
             cook_req = self._build_cook_request(
                 cook_time=cook_time,
                 cook_temp=recipe.target_temp,
@@ -443,9 +454,12 @@ class VeSyncAirFryer158(VeSyncFryer):
         r = Helpers.process_dev_response(logger, 'set_mode_from_recipe', self, resp)
         if r is None:
             return False
+        if cook_status == AirFryerCookStatus.PREHEAT_STOP:
+            # The waiting preheat reports no cook time, and the stop state keeps
+            # the stored one, so clear what the last program left.
+            self.state.set_standby()
         self.state.set_state(
-            # With readyStart the fryer waits for its start button.
-            cook_status=AirFryerCookStatus.READY if ready_start else cook_status,
+            cook_status=cook_status,
             cook_time=cook_time,
             cook_last_time=cook_time,
             cook_temp=recipe.target_temp,

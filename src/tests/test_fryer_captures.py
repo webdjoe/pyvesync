@@ -34,6 +34,14 @@ from pyvesync.device_map import air_fryer_modules
 
 FRYERS = [m.setup_entry for m in air_fryer_modules]
 
+# What a fryer reports while a readyStart cook waits for its start button. The
+# CS137/CS158 has no ready status: it waits as cookStop, or preheatStop for a
+# preheat, with the time not counting down (VesyncFryer.chls.har #128 and #162,
+# Air Fryer Full.chlz.har #203 and #326). The others report ready (Air Fryer
+# CS358.har #95, Cosori TurboBlaze DC601S WUSR.chlz.har #167, AirFryer TF101SEU
+# HAR.har #24).
+WAITING_STATUS = {'CS158-AF': AirFryerCookStatus.COOK_STOP}
+
 
 def _158_status(**temp: int) -> dict:
     """Build a 158 cooking status response with the given temperature keys."""
@@ -253,6 +261,17 @@ CS158_PULLOUT_BARE = {'cookStatus': 'pullOut'}  # Air Fryer - Tablet.chls.har, 2
 CS158_APPOINTING = {  # Air Fryer.chls.har, 2022-11-16 20:37:28
     'cookSetTemp': 350, 'mode': 'custom', 'cookSetTime': 15, 'cookStatus': 'appointing',
     'tempUnit': 'fahrenheit', 'appointLastTime': 60, 'customRecipe': 'Manual',
+}
+# Waiting for the start button after a readyStart true start.
+CS158_WAITING_COOK = {  # Air Fryer - Tablet.chls.har #196, after cookMode #195
+    'curentTemp': 102, 'cookSetTemp': 350, 'mode': 'custom', 'cookSetTime': 15,
+    'cookLastTime': 15, 'cookStatus': 'cookStop', 'tempUnit': 'fahrenheit',
+    'customRecipe': 'Manual Cooking',
+}
+CS158_WAITING_PREHEAT = {  # VesyncFryer.chls.har #163, after preheat #162
+    'curentTemp': 162, 'mode': 'custom', 'preheatLastTime': 4, 'preheatSetTime': 4,
+    'cookStatus': 'preheatStop', 'targetTemp': 350, 'tempUnit': 'fahrenheit',
+    'customRecipe': 'Manual',
 }
 
 
@@ -485,7 +504,8 @@ class TestFryerCaptures(TestBase):
         fryer = self._start_fryer(setup_entry)
         assert self.run_in_loop(fryer.set_mode_from_recipe, fryer.get_mode_recipe())
         assert self._sent_ready_start() is True
-        assert fryer.state_chamber_1.cook_status == AirFryerCookStatus.READY
+        expected = WAITING_STATUS.get(setup_entry, AirFryerCookStatus.READY)
+        assert fryer.state_chamber_1.cook_status == expected
 
     @pytest.mark.parametrize('setup_entry', FRYERS)
     def test_ready_start_false_starts_at_once(self, setup_entry):
@@ -514,20 +534,76 @@ class TestFryerCaptures(TestBase):
         )
         assert self._sent_ready_start() is ready_start
 
-    def test_158_preheat_ready_start_default(self):
+    @staticmethod
+    def _158_cook_values(fryer: VeSyncFryer) -> tuple:
+        state = fryer.state
+        return (
+            state.cook_status,
+            state.cook_set_time,
+            state.cook_time_remaining,
+            state.cook_set_temp,
+        )
+
+    @staticmethod
+    def _158_preheat_values(fryer: VeSyncFryer) -> tuple:
+        state = fryer.state
+        return (
+            state.cook_status,
+            state.preheat_set_time,
+            state.preheat_time_remaining,
+            state.cook_set_time,
+        )
+
+    def test_158_cook_ready_start_default(self):
+        # Air Fryer - Tablet.chls.har #195-#199: the app starts a cook with
+        # readyStart true, the fryer waits as cookStop with the time not counting
+        # down, and the app ends it with the cookMode command.
         fryer = self._start_fryer('CS158-AF')
-        recipe = replace(AirFryerPresets.custom, cook_time=600, preheat_time=300)
-        assert self.run_in_loop(fryer.set_mode_from_recipe, recipe)
-        preheat = self._sent_body()['jsonCmd']['preheat']
-        assert preheat['readyStart'] is True
-        assert preheat['preheatSetTime'] == 5
-        assert fryer.state.cook_status == AirFryerCookStatus.READY
-        assert fryer.state.preheat_set_time == 300
-        # No capture shows a CS158 waiting with readyStart true. READY counts as
-        # cook mode, so end() sends the cookMode command until update() reports
-        # the fryer's own status.
+        assert self.run_in_loop(fryer.set_mode, cook_time=900, cook_temp=350)
+        assert self._sent_body()['jsonCmd']['cookMode']['readyStart'] is True
+        local = self._158_cook_values(fryer)
+        assert local == (AirFryerCookStatus.COOK_STOP, 900, 900, 350)
+        # The poll of the waiting fryer reports the same state.
+        self.mock_api.return_value = (_158_return_status(CS158_WAITING_COOK), 200)
+        self.run_in_loop(fryer.update)
+        assert self._158_cook_values(fryer) == local
+        self.mock_api.return_value = (build_bypass_v1_response(result_dict={}), 200)
         assert self.run_in_loop(fryer.end)
         assert self._sent_body()['jsonCmd'] == {'cookMode': {'cookStatus': 'end'}}
+
+    def test_158_preheat_ready_start_default(self):
+        # VesyncFryer.chls.har #162-#168: the app starts a preheat with readyStart
+        # true, the fryer waits as preheatStop with the preheat time full and no
+        # cook time, and the app ends the preheat with the preheat command.
+        fryer = self._start_fryer('CS158-AF')
+        assert self.run_in_loop(
+            fryer.set_mode, cook_time=300, cook_temp=350, preheat_time=240
+        )
+        preheat = self._sent_body()['jsonCmd']['preheat']
+        assert (preheat['readyStart'], preheat['preheatSetTime']) == (True, 4)
+        local = self._158_preheat_values(fryer)
+        assert local == (AirFryerCookStatus.PREHEAT_STOP, 240, 240, None)
+        # The poll of the waiting fryer reports the same state.
+        self.mock_api.return_value = (_158_return_status(CS158_WAITING_PREHEAT), 200)
+        self.run_in_loop(fryer.update)
+        assert self._158_preheat_values(fryer) == local
+        self.mock_api.return_value = (build_bypass_v1_response(result_dict={}), 200)
+        assert self.run_in_loop(fryer.end)
+        assert self._sent_body()['jsonCmd'] == {'preheat': {'preheatStatus': 'end'}}
+
+    def test_158_ready_preheat_replaces_waiting_cook(self):
+        fryer = self._start_fryer('CS158-AF')
+        assert self.run_in_loop(fryer.set_mode, cook_time=900, cook_temp=350)
+        assert fryer.state.cook_set_time == 900
+        assert self.run_in_loop(
+            fryer.set_mode, cook_time=300, cook_temp=350, preheat_time=240
+        )
+        # A waiting preheat has no cook time (VesyncFryer.chls.har #163), so the
+        # first program's cook time does not carry over.
+        assert self._158_preheat_values(fryer) == (
+            AirFryerCookStatus.PREHEAT_STOP, 240, 240, None
+        )
+        assert fryer.state.cook_time_remaining is None
 
     @pytest.mark.parametrize('setup_entry', ['CAF-DC601S', 'CS358-AF'])
     def test_preheat_ready_start_default(self, setup_entry):

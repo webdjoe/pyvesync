@@ -1288,7 +1288,9 @@ class VeSyncFryer(VeSyncBaseDevice[FryerState]):
                 False without a request.
             ready_start (bool): True (the default) sends the cook without
                 starting it: the fryer shows it and waits for its start
-                button (status ``READY``). False starts the cook at once.
+                button (status ``READY``; the CS137/CS158 reports
+                ``COOK_STOP``, or ``PREHEAT_STOP`` with a preheat). False
+                starts the cook at once.
 
         Returns:
             bool: True if the command was successful, False otherwise.
@@ -1360,7 +1362,9 @@ class VeSyncFryer(VeSyncBaseDevice[FryerState]):
                 False without a request.
             ready_start (bool): True (the default) sends the cook without
                 starting it: the fryer shows it and waits for its start
-                button (status ``READY``). False starts the cook at once.
+                button (status ``READY``; the CS137/CS158 reports
+                ``COOK_STOP``, or ``PREHEAT_STOP`` with a preheat). False
+                starts the cook at once.
 
         Returns:
             bool: True if the command was successful, False otherwise.
