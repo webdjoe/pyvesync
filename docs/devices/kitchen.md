@@ -69,7 +69,8 @@ async def main():
         await fryer.update()
         print(fryer.state.cook_status, fryer.temp_unit)
 
-        # Cook for 15 minutes at 400 °F (converted on Celsius fryers)
+        # Set up 15 minutes at 400 °F (converted on Celsius fryers). The fryer
+        # waits for its Start/Pause button; ready_start=False starts at once.
         if await fryer.set_mode(15 * 60, 400, temp_unit='f'):
             print(fryer.state.cook_time_remaining)
 
@@ -105,7 +106,8 @@ cooking).
 
 ```python
 await fryer.set_mode(cook_time, cook_temp, *, temp_unit=None,
-                     preheat_time=None, cook_mode=None, chamber=CHAMBER_1)
+                     preheat_time=None, cook_mode=None, chamber=CHAMBER_1,
+                     ready_start=True)
 ```
 
 - `cook_time` and `preheat_time` are in **seconds**, as whole numbers (a
@@ -133,9 +135,9 @@ await fryer.set_mode(cook_time, cook_temp, *, temp_unit=None,
   shorter time returns `False` without a request. The CAF-P583S and the
   dual-chamber fryers (CAF-TF101S/TF102S, CAF-DC111S-AEU) have no preheat
   and drop it (with a debug log).
-- pyvesync sends `readyStart` false. The CS137/CS158 capture shows the cook
-  then starts at once, without the start button; the other models are assumed
-  to behave the same.
+- `ready_start` (default `True`) sends the cook without starting it: the fryer
+  waits for its Start/Pause button. `ready_start=False` starts it at once. See
+  [Start on the appliance](#start-on-the-appliance-ready_start).
 
 After a successful command the chamber's state is set from the request
 (status, set time, remaining time, temperature and mode), and the remaining
@@ -181,13 +183,20 @@ app's defaults.
 
 ### Start on the appliance (`ready_start`)
 
-By default a cook starts at once. On fryers with the `READY_START` feature
-(CAF-DC111S-AEU), `set_mode_from_recipe(recipe, ready_start=True)` and
-`set_chamber_modes(..., ready_start=True)` only send the settings: the fryer
-shows them, reports `READY` and starts when its Start/Pause button is pressed.
-In the EU the VeSync app starts cooks this way, referring to IEC/EN 60335-1
-and IEC/EN 60335-2-9. Other fryers return `False` without a request when
-`ready_start=True`. Verified on the CAF-DC111S-AEU, firmware 2.0.02.
+`set_mode()`, `set_mode_from_recipe()` and `set_chamber_modes()` take
+`ready_start`, which defaults to `True` on every fryer. The request then sends
+`readyStart` true: the fryer receives and shows the settings, reports `READY`,
+and starts when its Start/Pause button is pressed. In the EU the VeSync app
+starts cooks this way, referring to IEC/EN 60335-1 and IEC/EN 60335-2-9. Pass
+`ready_start=False` to start the cook at once, without the button.
+
+After a successful request the chamber state is set to `READY` locally; the
+next `update()` replaces it with what the fryer reports.
+
+Both values were tested on the CAF-DC111S-AEU. The VeSync app's captured start
+requests send `readyStart` true on the CAF-TF101S, CAF-DC111S-AEU and
+CAF-DC601S. The CS137/CS158 captures send it false only, and that fryer
+reports no `ready` status, so how it handles a waiting cook is not known.
 
 ## Controlling a cook
 
@@ -344,8 +353,8 @@ other fryers return `False` without a request.
   for the upper basket, the second for the lower. They can differ in mode,
   temperature and time. The shorter recipe waits in `HOLD` so both finish
   together.
-- `AirFryerSyncType.OFF` takes one recipe per chamber, and each starts at once
-  and runs on its own time.
+- `AirFryerSyncType.OFF` takes one recipe per chamber, and each runs on its
+  own time.
 - `AirFryerSyncType.MATCH` takes one recipe and uses it for both chambers.
 
 ```python

@@ -32,6 +32,8 @@ from pyvesync.const import (
 from pyvesync.const import AirFryerChamber as Ch
 from pyvesync.device_map import air_fryer_modules
 
+FRYERS = [m.setup_entry for m in air_fryer_modules]
+
 
 def _158_status(**temp: int) -> dict:
     """Build a 158 cooking status response with the given temperature keys."""
@@ -286,7 +288,12 @@ class TestFryerCaptures(TestBase):
     def test_158_set_mode_matches_capture(self):
         fryer = self.get_device('air_fryers', 'CS158-AF')
         self.mock_api.return_value = (build_bypass_v1_response(result_dict={}), 200)
-        assert self.run_in_loop(fryer.set_mode, cook_time=900, cook_temp=350) is True
+        assert (
+            self.run_in_loop(
+                fryer.set_mode, cook_time=900, cook_temp=350, ready_start=False
+            )
+            is True
+        )
         body = parse_args(self.mock_api)['json_object']
         assert body['jsonCmd'] == {
             'cookMode': {
@@ -429,7 +436,7 @@ class TestFryerCaptures(TestBase):
         fryer = self.get_device('air_fryers', 'CAF-DC111S-AEU')
         self.mock_api.return_value = (build_bypass_v2_response(), 200)
         recipe = replace(fryer.get_mode_recipe('AirFry'), target_temp=180, cook_time=300)
-        assert self.run_in_loop(fryer.set_mode_from_recipe, recipe, ready_start=True)
+        assert self.run_in_loop(fryer.set_mode_from_recipe, recipe)
         data = self._sent_body()['payload']['data']
         assert data['readyStart'] is True
         assert data['workChamber'] == 1
@@ -447,22 +454,80 @@ class TestFryerCaptures(TestBase):
             first,
             second,
             sync_type=AirFryerSyncType.SYNC,
-            ready_start=True,
         )
         assert self._sent_body()['payload']['data']['readyStart'] is True
         assert fryer.state_chamber_1.cook_status == AirFryerCookStatus.READY
         assert fryer.state_chamber_2.cook_status == AirFryerCookStatus.READY
 
-    @pytest.mark.parametrize('setup_entry', ['CS158-AF', 'CAF-DC601S', 'CAF-TF101S'])
-    def test_ready_start_unsupported_sends_nothing(self, setup_entry):
+    def _start_fryer(self, setup_entry: str) -> VeSyncFryer:
+        """Build a fryer whose next start request is accepted."""
         fryer = self.get_device('air_fryers', setup_entry)
-        self.mock_api.reset_mock()
-        recipe = fryer.get_mode_recipe()
-        assert (
-            self.run_in_loop(fryer.set_mode_from_recipe, recipe, ready_start=True)
-            is False
+        if setup_entry == 'CS158-AF':
+            response = build_bypass_v1_response(result_dict={})
+        else:
+            response = build_bypass_v2_response()
+        self.mock_api.return_value = (response, 200)
+        return fryer
+
+    def _sent_ready_start(self) -> bool:
+        """Return ``readyStart`` from the start request of any fryer class."""
+        body = self._sent_body()
+        if 'jsonCmd' in body:
+            # CS137/CS158: one cookMode or preheat command.
+            (command,) = body['jsonCmd'].values()
+            return command['readyStart']
+        return body['payload']['data']['readyStart']
+
+    @pytest.mark.parametrize('setup_entry', FRYERS)
+    def test_ready_start_is_the_default(self, setup_entry):
+        """Every fryer sends readyStart true by default and waits for its button."""
+        fryer = self._start_fryer(setup_entry)
+        assert self.run_in_loop(fryer.set_mode_from_recipe, fryer.get_mode_recipe())
+        assert self._sent_ready_start() is True
+        assert fryer.state_chamber_1.cook_status == AirFryerCookStatus.READY
+
+    @pytest.mark.parametrize('setup_entry', FRYERS)
+    def test_ready_start_false_starts_at_once(self, setup_entry):
+        fryer = self._start_fryer(setup_entry)
+        assert self.run_in_loop(
+            fryer.set_mode_from_recipe, fryer.get_mode_recipe(), ready_start=False
         )
-        assert self.mock_api.call_count == 0
+        assert self._sent_ready_start() is False
+        assert fryer.state_chamber_1.cook_status in (
+            AirFryerCookStatus.COOKING,
+            AirFryerCookStatus.HEATING,
+        )
+
+    @pytest.mark.parametrize('ready_start', [True, False])
+    @pytest.mark.parametrize('setup_entry', FRYERS)
+    def test_set_mode_sends_ready_start(self, setup_entry, ready_start):
+        fryer = self._start_fryer(setup_entry)
+        recipe = fryer.get_mode_recipe()
+        assert self.run_in_loop(
+            fryer.set_mode,
+            cook_time=recipe.cook_time,
+            cook_temp=recipe.target_temp,
+            temp_unit=recipe.temp_unit,
+            cook_mode=recipe.cook_mode,
+            ready_start=ready_start,
+        )
+        assert self._sent_ready_start() is ready_start
+
+    def test_dc111s_chamber_modes_ready_start_false(self):
+        fryer = self._start_fryer('CAF-DC111S-AEU')
+        first = replace(fryer.get_mode_recipe('AirFry'), cook_time=300)
+        second = replace(fryer.get_mode_recipe('Bake'), cook_time=120)
+        assert self.run_in_loop(
+            fryer.set_chamber_modes,
+            first,
+            second,
+            sync_type=AirFryerSyncType.SYNC,
+            ready_start=False,
+        )
+        assert self._sent_ready_start() is False
+        assert fryer.state_chamber_1.cook_status == AirFryerCookStatus.COOKING
+        # The shorter chamber waits so both finish together.
+        assert fryer.state_chamber_2.cook_status == AirFryerCookStatus.HOLD
 
     def test_tf101s_grill_sends_grill_recipe(self):
         # Structure: TF101S startMultiCook capture; values: APK i61.C67928f0.
@@ -701,7 +766,7 @@ class TestFryerCaptures(TestBase):
         fryer = self.get_device('air_fryers', 'CS158-AF')
         self.mock_api.return_value = (build_bypass_v1_response(result_dict={}), 200)
         recipe = replace(AirFryerPresets.custom, cook_time=600, preheat_time=300)
-        assert self.run_in_loop(fryer.set_mode_from_recipe, recipe)
+        assert self.run_in_loop(fryer.set_mode_from_recipe, recipe, ready_start=False)
         preheat = self._sent_body()['jsonCmd']['preheat']
         assert preheat['cookSetTime'] == 10
         assert preheat['preheatSetTime'] == 5
@@ -751,7 +816,7 @@ class TestFryerCaptures(TestBase):
         fryer = self.get_device('air_fryers', 'CAF-TF101S')
         self.mock_api.return_value = (build_bypass_v2_response(), 200)
         assert self.run_in_loop(
-            fryer.set_mode, cook_time=1200, cook_temp=200, chamber=3
+            fryer.set_mode, cook_time=1200, cook_temp=200, chamber=3, ready_start=False
         )
         assert fryer.state_chamber_1.cook_status == AirFryerCookStatus.COOKING
 
@@ -840,7 +905,8 @@ class TestFryerCaptures(TestBase):
         assert payload['subDeviceType'] == ''
         assert payload['data']['workChamber'] == 3
         assert payload['data']['syncType'] == 0
-        assert payload['data']['readyStart'] is False
+        # The capture has readyStart true, the default.
+        assert payload['data']['readyStart'] is True
 
     def test_p583_start_payload(self):
         # P583-KUS cook/request.json 2025-05-21: accountID, hasLinkage, sub-device.
@@ -889,7 +955,11 @@ class TestFryerCaptures(TestBase):
         fryer = self.get_device('air_fryers', 'CAF-DC601S')
         self.mock_api.return_value = (build_bypass_v2_response(), 200)
         assert self.run_in_loop(
-            fryer.set_mode, cook_time=720, cook_temp=425, preheat_time=240
+            fryer.set_mode,
+            cook_time=720,
+            cook_temp=425,
+            preheat_time=240,
+            ready_start=False,
         )
         assert fryer.state.cook_status == AirFryerCookStatus.HEATING
         assert fryer.state.is_in_preheat_mode is True
@@ -898,7 +968,9 @@ class TestFryerCaptures(TestBase):
     def test_dc601s_start_without_preheat_sets_cooking(self):
         fryer = self.get_device('air_fryers', 'CAF-DC601S')
         self.mock_api.return_value = (build_bypass_v2_response(), 200)
-        assert self.run_in_loop(fryer.set_mode, cook_time=1200, cook_temp=330)
+        assert self.run_in_loop(
+            fryer.set_mode, cook_time=1200, cook_temp=330, ready_start=False
+        )
         assert fryer.state.cook_status == AirFryerCookStatus.COOKING
         assert fryer.state.is_in_preheat_mode is False
         assert fryer.state.preheat_set_time is None
