@@ -1285,7 +1285,8 @@ class AirFryerCookStatus(StrEnum):
 
     Attributes:
         COOKING: Cooking. The CAF-P583S also reports keep-warm as cooking.
-        COOK_STOP: Cook paused.
+        COOK_STOP: Cook paused. The CS137/CS158 also reports it while a
+            ``ready_start`` cook waits for the start button.
         COOK_END: Cook finished.
         PULL_OUT: Basket pulled out.
         COMPLETED: Not reported by any mapped fryer.
@@ -1294,8 +1295,10 @@ class AirFryerCookStatus(StrEnum):
         STANDBY: Idle.
         PREHEAT_END: Preheat finished, waiting for ``cook_from_preheat()``
             (CS137/CS158, CS358).
-        PREHEAT_STOP: Preheat paused.
-        READY: Cook programmed, waiting for the start button.
+        PREHEAT_STOP: Preheat paused. The CS137/CS158 also reports it while
+            a ``ready_start`` preheat waits for the start button.
+        READY: Cook programmed, waiting for the start button. The
+            CS137/CS158 does not report it.
         APPOINTING: Delayed start scheduled; waiting to start (CS158
             ``appointing``).
         HOLD: Sync cook: this chamber waits so both chambers finish
