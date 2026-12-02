@@ -464,6 +464,19 @@ class TestCoreDetails(PurifierTestHelpers, TestBase):
         assert device.state.child_lock is False
         assert device.state.nightlight_status == const.DeviceStatus.OFF
 
+    @pytest.mark.parametrize(
+        "night_light",
+        [const.NightlightModes.ON, const.NightlightModes.OFF, const.NightlightModes.DIM],
+    )
+    def test_status_night_light_modes(self, night_light):
+        """Every night light mode the API reports parses, including dim (issue #651)."""
+        device = self._update(
+            dict(call_json_purifiers.PURIFIER_DETAILS["Core200S"])
+            | {"night_light": night_light.value}
+        )
+        assert "Unexpected error" not in self.caplog.text
+        assert device.state.nightlight_status == night_light
+
 
 class TestVitalPetPro(PurifierTestHelpers, TestBase):
     """Vital Pet Pro (LAP-P501S) behavior not covered by the YAML tests.
