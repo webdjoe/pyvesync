@@ -69,7 +69,8 @@ async def main():
         await fryer.update()
         print(fryer.state.cook_status, fryer.temp_unit)
 
-        # Cook for 15 minutes at 400 °F (converted on Celsius fryers)
+        # Set up 15 minutes at 400 °F (converted on Celsius fryers). The fryer
+        # waits for its Start/Pause button; ready_start=False starts at once.
         if await fryer.set_mode(15 * 60, 400, temp_unit='f'):
             print(fryer.state.cook_time_remaining)
 
@@ -105,7 +106,8 @@ cooking).
 
 ```python
 await fryer.set_mode(cook_time, cook_temp, *, temp_unit=None,
-                     preheat_time=None, cook_mode=None, chamber=CHAMBER_1)
+                     preheat_time=None, cook_mode=None, chamber=CHAMBER_1,
+                     ready_start=True)
 ```
 
 - `cook_time` and `preheat_time` are in **seconds**, as whole numbers (a
@@ -133,9 +135,9 @@ await fryer.set_mode(cook_time, cook_temp, *, temp_unit=None,
   shorter time returns `False` without a request. The CAF-P583S and the
   dual-chamber fryers (CAF-TF101S/TF102S, CAF-DC111S-AEU) have no preheat
   and drop it (with a debug log).
-- pyvesync sends `readyStart` false. The CS137/CS158 capture shows the cook
-  then starts at once, without the start button; the other models are assumed
-  to behave the same.
+- `ready_start` (default `True`) sends the cook without starting it: the fryer
+  waits for its Start/Pause button. `ready_start=False` starts it at once. See
+  [Start on the appliance](#start-on-the-appliance-ready_start).
 
 After a successful command the chamber's state is set from the request
 (status, set time, remaining time, temperature and mode), and the remaining
@@ -179,6 +181,43 @@ fryer. Its own time and temperature are pyvesync defaults and can differ
 from `get_mode_recipe()` for the same mode; use `get_mode_recipe()` for the
 app's defaults.
 
+### Start on the appliance (`ready_start`)
+
+`set_mode()`, `set_mode_from_recipe()` and `set_chamber_modes()` take
+`ready_start`, which defaults to `True` on every fryer. The request then sends
+`readyStart` true: the fryer receives and shows the settings, and starts when
+its Start/Pause button is pressed. In the EU the VeSync app starts cooks this
+way, referring to IEC/EN 60335-1 and IEC/EN 60335-2-9. Pass
+`ready_start=False` to start the cook at once, without the button.
+
+While it waits, the fryer reports `READY`. The CS137/CS158 has no `ready`
+status: it reports `COOK_STOP`, or `PREHEAT_STOP` for a program with preheat,
+with the time not counting down. After a successful request the chamber state
+is set to that status locally; the next `update()` replaces it with what the
+fryer reports.
+
+On the CS137/CS158 the waiting state has the paused statuses, so `can_resume`
+is True and `end()` sends the matching cook or preheat command. Its status has
+no field that tells a waiting cook from a paused one. `resume()` sends the
+app's resume of a paused cook (`cookStatus` `cooking`, or `preheatStatus`
+`heating` for a preheat) and sets `COOKING` or `HEATING` locally with the full
+time.
+
+On the other fryers a `READY` chamber is not paused, so `can_resume` is False.
+`resume()` returns `False` without a request, except on the CAF-DC111S-AEU:
+it sends `resumeWork` and leaves the chamber `READY` until the next
+`update()`.
+
+No capture shows whether either resume starts a waiting cook without the
+button. The VeSync app never sends one while the fryer waits: its waiting
+screens ask for the button on the fryer and offer only Stop.
+
+Both values were tested on the CAF-DC111S-AEU. In the VeSync app's captures,
+every start with `readyStart` true waits for the button: the CAF-TF101S,
+CAF-DC601S, CAF-P583S-KUS and CS358-AF report `ready`, and the CS137/CS158
+reports `cookStop` or `preheatStop`. The CS137/CS158 captures with false start
+at once.
+
 ## Controlling a cook
 
 | Method | What it does | Fryers |
@@ -213,8 +252,10 @@ The CAF-DC111S-AEU pauses and resumes with `pauseWork` / `resumeWork` and a
 both in one request. A paused chamber reports `cookStop` with its remaining
 time held, and during a Sync cook the other chamber's `HOLD` wait stops too.
 `resume()` continues from the held time. Verified on firmware 2.0.02 (MCU
-1.0.10). The TF101S/TF102S have no `RESUMABLE` feature, so `stop()` and
-`resume()` return `False` without a request there.
+1.0.10). A `READY` chamber stays `READY` locally after `stop()` or `resume()`;
+no capture shows either while the fryer waits for its button. The TF101S/TF102S
+have no `RESUMABLE` feature, so `stop()` and `resume()` return `False` without
+a request there.
 
 On the dual-chamber fryers, pulling a basket out pauses that chamber
 (`pullOut`) and pushing it back in resumes it; no TF101S capture of this
@@ -233,12 +274,12 @@ temperatures in the fryer's `temp_unit`.
 | `cook_status` | An `AirFryerCookStatus` member (see below). |
 | `cook_mode`, `recipe` | The API mode string and recipe name of the current or last cook (`cook_mode` is kept in standby). After a local command, `recipe` is set only on the dual-chamber fryers; the other fryers fill it on `update()`. |
 | `cook_set_temp`, `current_temp` | The set and measured temperatures. The dual-chamber fryers' status has no measured-temperature field, so `current_temp` stays `None`. The CS358-AF reports 0, so its `current_temp` is also `None`. |
-| `cook_set_time`, `preheat_set_time` | The set cook and preheat times. |
+| `cook_set_time`, `preheat_set_time` | The set cook and preheat times. The CS137/CS158 reports no cook time during preheat, so after an `update()` in a preheat status its `cook_set_time` is `None`. |
 | `cook_time_remaining`, `preheat_time_remaining` | Remaining cook and preheat time, counting down from the last update while running (and during `HOLD` while the other chamber cooks, where `cook_time_remaining` is the wait before the chamber starts). `None` outside that phase. |
-| `total_time_remaining` | Time until the cook finishes, preheat included. `None` in standby, and on the CS137/CS158 during preheat once an `update()` has run (that fryer reports no cook time then). |
+| `total_time_remaining` | Time until the cook finishes, preheat included. `None` in standby, and on the CS137/CS158 during preheat, which reports no cook time (once an `update()` has run, or right after a default `ready_start=True` preheat start). |
 | `is_cooking`, `is_preheating`, `is_running` | `is_cooking` is True in `COOKING`, `is_preheating` in `HEATING`, `is_running` in either. |
 | `is_in_cook_mode`, `is_in_preheat_mode` | True in any cook or preheat status, running or not (for example `COOK_STOP`, `COOK_END`, `PREHEAT_END`), and with the basket out during that phase. |
-| `can_resume` | True when paused (`COOK_STOP` or `PREHEAT_STOP`). |
+| `can_resume` | True when paused (`COOK_STOP` or `PREHEAT_STOP`), which includes a CS137/CS158 `ready_start` program that waits for the button. False in `READY`. |
 
 `AirFryerCookStatus` values (from `pyvesync.const`). Not every fryer reports
 every status:
@@ -247,13 +288,13 @@ every status:
 | --- | --- |
 | `STANDBY` | Idle. |
 | `HEATING` | Preheating. |
-| `PREHEAT_STOP` | Preheat paused. |
+| `PREHEAT_STOP` | Preheat paused. On the CS137/CS158 also a preheat waiting for the start button (`ready_start`). |
 | `PREHEAT_END` | Preheat finished, waiting for `cook_from_preheat()` (CS137/CS158, CS358-AF). |
 | `COOKING` | Cooking. |
-| `COOK_STOP` | Cook paused. |
+| `COOK_STOP` | Cook paused. On the CS137/CS158 also a cook waiting for the start button (`ready_start`). |
 | `PULL_OUT` | Basket pulled out. |
 | `COOK_END` | Cook finished. |
-| `READY` | Set up and waiting to start on the fryer. |
+| `READY` | Set up and waiting to start on the fryer (`ready_start`). Not reported by the CS137/CS158, which uses `COOK_STOP` or `PREHEAT_STOP`. |
 | `APPOINTING` | Waiting for a delayed start set in the app (CS137/CS158). pyvesync cannot set one. |
 | `HOLD` | Sync cook with different times: this chamber waits so both finish together (CAF-DC111S-AEU). `cook_time_remaining` is the wait and `total_time_remaining` includes the cook; both count down only while the other chamber is cooking, and stop while it is paused. Counts as cook mode; `is_running` is False. Start one with `set_chamber_modes()`, the app or the fryer; pyvesync's `BOTH` sends the same settings to both chambers, so it does not report this status. |
 
@@ -326,16 +367,18 @@ whole basket.
 
 ### Different recipes per chamber (CAF-DC111S-AEU)
 
-`set_chamber_modes()` starts cooking in both chambers from recipes. It needs
-the `AirFryerFeatures.CHAMBER_MODES` feature, which only the CAF-DC111S-AEU has;
+`set_chamber_modes()` starts a cook in both chambers from recipes. With the
+default `ready_start=True` both chambers are `READY` until the start button is
+pressed, each with its own cook time. It needs the
+`AirFryerFeatures.CHAMBER_MODES` feature, which only the CAF-DC111S-AEU has;
 other fryers return `False` without a request.
 
 - `AirFryerSyncType.SYNC` (the default) takes one recipe per chamber: the first
   for the upper basket, the second for the lower. They can differ in mode,
-  temperature and time. The shorter recipe waits in `HOLD` so both finish
-  together.
-- `AirFryerSyncType.OFF` takes one recipe per chamber, and each starts at once
-  and runs on its own time.
+  temperature and time. Once the cook runs, the shorter recipe waits in `HOLD`
+  so both finish together.
+- `AirFryerSyncType.OFF` takes one recipe per chamber, and each runs on its
+  own time.
 - `AirFryerSyncType.MATCH` takes one recipe and uses it for both chambers.
 
 ```python
