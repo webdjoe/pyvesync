@@ -76,6 +76,34 @@ CAPTURE_KEYS = {
     'userCountryCode', 'deviceId', 'configModel', 'endTs', 'startTs',
 }
 
+# getELECConsumePerMonthLastYear results that are malformed in one month. Each starts
+# with a valid capture month, so a partial year would show.
+YEAR_CAPTURE_MONTH = call_json_outlets.WHOPLUG_YEAR_ENERGY_HISTORY['ELECConsumeList'][-1]
+YEAR_MALFORMED_RESULTS = {
+    'result_null': None,
+    'result_string': 'error',
+    'list_null': {'ELECConsumeList': None},
+    'row_string': {'ELECConsumeList': [YEAR_CAPTURE_MONTH, '2023-10']},
+    'row_null': {'ELECConsumeList': [YEAR_CAPTURE_MONTH, None]},
+    'no_month': {'ELECConsumeList': [YEAR_CAPTURE_MONTH, {'ELECConsume': 0.0281}]},
+    'no_energy': {'ELECConsumeList': [YEAR_CAPTURE_MONTH, {'month': '2023-11'}]},
+    'energy_null': {
+        'ELECConsumeList': [YEAR_CAPTURE_MONTH, {'month': '2023-11', 'ELECConsume': None}]
+    },
+    'energy_text': {
+        'ELECConsumeList': [YEAR_CAPTURE_MONTH, {'month': '2023-11', 'ELECConsume': 'n/a'}]
+    },
+    'month_null': {
+        'ELECConsumeList': [YEAR_CAPTURE_MONTH, {'month': None, 'ELECConsume': 0.0281}]
+    },
+    'month_slash': {
+        'ELECConsumeList': [YEAR_CAPTURE_MONTH, {'month': '2023/11', 'ELECConsume': 0.0281}]
+    },
+    'month_13': {
+        'ELECConsumeList': [YEAR_CAPTURE_MONTH, {'month': '2023-13', 'ELECConsume': 0.0281}]
+    },
+}
+
 
 class TestOutlets(TestBase):
     """Outlets testing class.
@@ -699,6 +727,42 @@ class TestOutlets(TestBase):
         self.run_in_loop(outlet.get_yearly_energy)
         assert outlet.state.yearly_history.energyInfos == []
         assert outlet.state.yearly_history.totalEnergy == 0
+
+    @pytest.mark.parametrize('entry', ['WHOGPLUG', 'BSDOG01'])
+    def test_yearly_energy_month_timestamps(self, entry):
+        """Each month is stamped 23:59:59 UTC on its last day, with the API value."""
+        outlet = self.get_device('outlets', entry)
+        self.mock_api.return_value = (
+            build_bypass_v1_response(
+                result_dict=call_json_outlets.WHOPLUG_YEAR_ENERGY_HISTORY
+            ),
+            200,
+        )
+        self.run_in_loop(outlet.get_yearly_energy)
+        months = outlet.state.yearly_history.energyInfos
+        assert len(months) == 12
+        assert months[0].timestamp == 1669852799  # 2022-11-30 23:59:59 UTC
+        assert months[3].timestamp == 1677628799  # 2023-02-28 23:59:59 UTC
+        assert months[-1].timestamp == 1698796799  # 2023-10-31 23:59:59 UTC
+        assert months[-1].energyKWH == 0.0281
+        assert outlet.state.yearly_history.totalEnergy == 0.0281
+
+    @pytest.mark.parametrize('entry', ['WHOGPLUG', 'BSDOG01'])
+    @pytest.mark.parametrize(
+        'result', list(YEAR_MALFORMED_RESULTS.values()), ids=list(YEAR_MALFORMED_RESULTS)
+    )
+    def test_yearly_energy_malformed_keeps_history(self, entry, result):
+        """A malformed yearly response raises nothing, logs, and keeps the stored year."""
+        outlet = self.get_device('outlets', entry)
+        stored = ResponseEnergyResult(energyInfos=[], totalEnergy=1.5)
+        outlet.state.yearly_history = stored
+        response = build_bypass_v1_response()
+        response['result'] = result
+        self.mock_api.return_value = (response, 200)
+        self.run_in_loop(outlet.get_yearly_energy)
+        assert self.mock_api.call_count == 1
+        assert outlet.state.yearly_history is stored
+        assert 'get_yearly_energy' in self.caplog.text
 
 
 class TestEnergyHistoryBounds:

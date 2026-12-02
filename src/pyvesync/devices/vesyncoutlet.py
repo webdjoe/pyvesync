@@ -28,6 +28,7 @@ from pyvesync.models.bypass_models import (
     TimerModels,
 )
 from pyvesync.models.outlet_models import (
+    ELECConsumeMonth,
     EnergyInfo,
     Request15ADetails,
     Request15ANightlight,
@@ -44,6 +45,7 @@ from pyvesync.models.outlet_models import (
     ResponseESW03Details,
     ResponseOutdoorDetails,
     ResponseWHOGResult,
+    ResultELECConsumePerMonthLastYear,
     ResultESW10Details,
     Timer7AItem,
 )
@@ -999,6 +1001,9 @@ class VeSyncOutletWHOGPlug(BypassV2Mixin, VeSyncOutlet):
 
         The months are stored as the API returns them. `totalEnergy` is their sum
         (`energy_history_total`), because the response has no energy total.
+
+        If the response or any month in it is malformed, the error is logged and the
+        stored yearly history is kept, so a partial year is never stored.
         """
         if not self.supports_energy_history:
             logger.debug('Device does not support energy history.')
@@ -1009,41 +1014,50 @@ class VeSyncOutletWHOGPlug(BypassV2Mixin, VeSyncOutlet):
         r_dict = Helpers.process_dev_response(logger, 'get_yearly_energy', self, r_dict)
         if r_dict is None:
             return
-        if not isinstance(r_dict.get('result', {}).get('ELECConsumeList'), list):
-            logger.debug('Error in last year energy response for %s', self.device_name)
+        result = r_dict.get('result')
+        if not isinstance(result, dict):
+            LibraryLogger.error_device_response_content(
+                logger, self, 'get_yearly_energy', f'result is not an object: {result!r}'
+            )
             return
-
-        history = ResponseEnergyResult.from_dict(
-            self._process_yearly_model(r_dict['result'])
+        result_model = Helpers.model_maker(
+            logger, ResultELECConsumePerMonthLastYear, 'get_yearly_energy', result, self
         )
-        history.totalEnergy = energy_history_total(history.energyInfos)
+        if result_model is None:
+            return
+        history = self._process_yearly_model(result_model.ELECConsumeList)
+        if history is None:
+            return
         self.state.yearly_history = history
         logger.debug('Last year energy for %s updated', self.device_name)
 
     def _process_yearly_model(
-        self, result_dict: dict[str, list[dict[str, str]]]
-    ) -> dict[str, list[dict]]:
-        """Process yearly WHOG energy model from response dict."""
+        self, months: list[ELECConsumeMonth]
+    ) -> ResponseEnergyResult | None:
+        """Build the yearly energy history from the months of the response.
 
-        def end_of_month_utc_timestamp(year: int, month: int) -> int:
-            # Last day number in the month
-            last_day = calendar.monthrange(year, month)[1]
-            # 23:59:59 on the last day, in UTC
-            dt = datetime(year, month, last_day, 23, 59, 59, tzinfo=UTC)
-            return int(dt.timestamp())
-
-        out: dict[str, list[dict]] = {'energyInfos': []}
-        for item in result_dict.get('ELECConsumeList', []):
-            ym = item['month']
-            year, month = map(int, ym.split('-'))
-            ts = end_of_month_utc_timestamp(year, month)
-            out['energyInfos'].append(
-                {
-                    'timestamp': ts,
-                    'energyKWH': item['ELECConsume'],
-                }
+        Each month is stamped 23:59:59 UTC on its last day. Returns None, after
+        logging, if a month is not a valid `YYYY-MM`.
+        """
+        energy_infos: list[EnergyInfo] = []
+        for item in months:
+            try:
+                year, month = map(int, item.month.split('-'))
+                last_day = calendar.monthrange(year, month)[1]
+                month_end = datetime(year, month, last_day, 23, 59, 59, tzinfo=UTC)
+            except ValueError:
+                LibraryLogger.error_device_response_content(
+                    logger, self, 'get_yearly_energy', f'invalid month {item.month!r}'
+                )
+                return None
+            energy_infos.append(
+                EnergyInfo(
+                    timestamp=int(month_end.timestamp()), energyKWH=item.ELECConsume
+                )
             )
-        return out
+        return ResponseEnergyResult(
+            energyInfos=energy_infos, totalEnergy=energy_history_total(energy_infos)
+        )
 
 
 class VeSyncBSDOGPlug(VeSyncOutletWHOGPlug):
