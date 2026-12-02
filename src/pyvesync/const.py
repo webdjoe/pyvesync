@@ -1592,6 +1592,23 @@ The VeSync app sends 6 days for the week view and 29 days for the month view. Th
 server returns one bucket per day with both ends included (7 or 30 buckets).
 """
 
+ENERGY_HISTORY_DAYS_THING_MODEL = {
+    EnergyIntervals.WEEK: 7,
+    EnergyIntervals.MONTH: 30,
+}
+"""Days in a thing-model plug's `getELECConsumeByPeriod` week and month history.
+
+The VeSync app starts the window this many days minus one before local midnight
+(518400 or 2505600 seconds) and ends it now, then sums the hourly records into this
+many local days.
+"""
+
+ENERGY_HISTORY_DECIMALS = 4
+"""Decimal places of the energy (kWh) totals pyvesync computes from history responses.
+
+The VeSync app shows energy history totals with four decimals.
+"""
+
 # ------------------- HUMIDIFIER CONST ------------------ #
 
 

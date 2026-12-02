@@ -34,14 +34,25 @@ from zoneinfo import ZoneInfo
 import pyvesync.const as const
 from pyvesync.base_devices.outlet_base import VeSyncOutlet
 from pyvesync.device_map import get_device_config
-from pyvesync.devices.vesyncoutlet import VeSyncOutletWHOGPlug, energy_history_bounds
+from pyvesync.devices.vesyncoutlet import (
+    VeSyncBSDOGPlug,
+    VeSyncOutletWHOGPlug,
+    energy_history_bounds,
+    thing_model_daily_energy,
+    thing_model_energy_bounds,
+)
+from pyvesync.models.outlet_models import (
+    ELECConsumeRecord,
+    ResponseELECConsumeByPeriod,
+    ResponseEnergyResult,
+)
 from pyvesync.models.vesync_models import ResponseDeviceDetailsModel
 from base_test_cases import TestBase
 from utils import assert_test, parse_args
 import call_json
 import call_json_outlets
 from call_json import ALL_DEVICE_MAP_DICT, DeviceList
-from defaults import build_bypass_v2_response
+from defaults import build_bypass_v1_response, build_bypass_v2_response
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.DEBUG)
@@ -52,6 +63,18 @@ OUTLET_PARAMS = [[dev, method] for dev in OUTLET_DEV_TYPES for method in POWER_M
 
 # Fixed clock for energy history requests, so the recorded fromDay/toDay don't change.
 FROZEN_NOW = datetime(2023, 10, 19, 12, 0, tzinfo=ZoneInfo('America/New_York'))
+
+# The WYSMTOD16A getELECConsumeByPeriod capture (Dev Info ZY_WFBO_OTL_WYSMTOD16A_UN,
+# app 5.1.50). Its startTs/endTs are a hand-repair typo, 100,000,000 too low; these
+# are the corrected values. CAPTURE_NOW is endTs, 20:54:15 CEST.
+CAPTURE_NOW = datetime.fromtimestamp(1715280855, ZoneInfo('Europe/Oslo'))
+CAPTURE_MIDNIGHT = 1715205600
+CAPTURE_KEYS = {
+    'acceptLanguage', 'accountID', 'cid', 'clientInfo', 'clientType',
+    'clientVersion', 'configModule', 'debugMode', 'method', 'osInfo',
+    'subDeviceNo', 'terminalId', 'timeZone', 'token', 'traceId',
+    'userCountryCode', 'deviceId', 'configModel', 'endTs', 'startTs',
+}
 
 
 class TestOutlets(TestBase):
@@ -137,6 +160,21 @@ class TestOutlets(TestBase):
             ['get_yearly_energy']
         ],
         'WHOGPLUG': [
+            ['get_weekly_energy'],
+            ['get_monthly_energy'],
+            ['get_yearly_energy']
+        ],
+        'BSDOG01': [
+            ['get_weekly_energy'],
+            ['get_monthly_energy'],
+            ['get_yearly_energy']
+        ],
+        'WHOGPLUG_S': [
+            ['get_weekly_energy'],
+            ['get_monthly_energy'],
+            ['get_yearly_energy']
+        ],
+        'WYLDR16A1081': [
             ['get_weekly_energy'],
             ['get_monthly_energy'],
             ['get_yearly_energy']
@@ -402,6 +440,266 @@ class TestOutlets(TestBase):
             assert config.class_name == 'VeSyncBSDOGPlug'
             assert config.setup_entry == 'BSDOG01'
 
+    def test_whogplug_s_module_uses_bsdog_requests(self):
+        """A WHOGPLUG on WH_WFBO_OTL_S_WHOGPLUG_UN is a BSDOG plug (issue #599)."""
+        item = DeviceList.device_list_item(ALL_DEVICE_MAP_DICT['WHOGPLUG'])
+        item |= {
+            'deviceType': 'WHOGPLUG',
+            'configModule': 'WH_WFBO_OTL_S_WHOGPLUG_UN',
+        }
+        self.manager.devices.clear()
+        self.manager.devices.add_device_from_model(
+            ResponseDeviceDetailsModel.from_dict(item), self.manager
+        )
+        assert len(self.manager.devices.outlets) == 1
+        outlet = self.manager.devices.outlets[0]
+        assert type(outlet) is VeSyncBSDOGPlug
+        assert outlet.supports_energy
+        assert outlet.supports_energy_history
+
+        self.mock_api.return_value = (
+            build_bypass_v2_response(inner_result=call_json_outlets.WHOGPLUG_S_PROPERTY),
+            200,
+        )
+        self.run_in_loop(outlet.get_details)
+        assert self.mock_api.call_count == 1
+        sent = parse_args(self.mock_api)['json_object']['payload']
+        assert sent['method'] == 'getProperty'
+        assert outlet.state.connection_status == const.ConnectionStatus.ONLINE
+        assert outlet.state.device_status == const.DeviceStatus.OFF
+        assert outlet.state.voltage == 243.3
+        assert outlet.state.power == 0
+
+        self.mock_api.reset_mock()
+        responses = call_json_outlets.METHOD_RESPONSES['WHOGPLUG_S']
+        self.mock_api.side_effect = [
+            (dict(responses['get_weekly_energy']), 200),
+            (dict(responses['get_monthly_energy']), 200),
+            (dict(responses['get_yearly_energy']), 200),
+        ]
+        with patch(
+            'pyvesync.devices.vesyncoutlet.datetime', wraps=datetime
+        ) as mock_datetime:
+            mock_datetime.now.return_value = FROZEN_NOW
+            self.run_in_loop(outlet.update_energy)
+        assert self.mock_api.call_count == 3
+        assert [c.args[0] for c in self.mock_api.call_args_list] == [
+            '/iot/api/energy/v1/getELECConsumeByPeriod',
+            '/iot/api/energy/v1/getELECConsumeByPeriod',
+            '/cloud/v1/outlet/getELECConsumePerMonthLastYear',
+        ]
+        assert outlet.state.weekly_history.totalEnergy is not None
+
+    def test_whogplug_other_modules_stay_whog(self):
+        """WHOGPLUG on DM_WFBO_OTL_WHOGPLUG_UN or an unknown module stays WHOG (#599)."""
+        for config_module in ('DM_WFBO_OTL_WHOGPLUG_UN', 'NOT_A_CONFIG_MODULE', None):
+            config = get_device_config('WHOGPLUG', config_module)
+            assert config is not None
+            assert config.class_name == 'VeSyncOutletWHOGPlug'
+            assert config.setup_entry == 'WHOGPLUG'
+
+    def test_bsdog02_registry_module_uses_whog_requests(self):
+        """A BSDOG02 on BS_WFBO_OTL_BSDOG02_UN is a WHOG plug in the app (#627)."""
+        item = DeviceList.device_list_item(ALL_DEVICE_MAP_DICT['BSDOG01'])
+        item |= {'deviceType': 'BSDOG02', 'configModule': 'BS_WFBO_OTL_BSDOG02_UN'}
+        self.manager.devices.clear()
+        self.manager.devices.add_device_from_model(
+            ResponseDeviceDetailsModel.from_dict(item), self.manager
+        )
+        outlet = self.manager.devices.outlets[0]
+        assert type(outlet) is VeSyncOutletWHOGPlug
+        assert outlet.supports_energy_history
+
+        # WHOGPLUG capture response: no capture exists for this module.
+        self.mock_api.return_value = (call_json_outlets.DETAILS_RESPONSES['WHOGPLUG'], 200)
+        self.run_in_loop(outlet.get_details)
+        sent = parse_args(self.mock_api)['json_object']['payload']
+        assert sent['method'] == 'getOutletStatus'
+        assert outlet.state.connection_status == const.ConnectionStatus.ONLINE
+        assert outlet.state.voltage == call_json_outlets.OUTLET_DETAILS['WHOGPLUG']['voltage']
+
+    def test_bsdog02_other_modules_stay_bsdog(self):
+        """BSDOG02 on BS_WFBO_OTL_S_BSDOG02_UN or an unknown module stays BSDOG (#627)."""
+        for config_module in ('BS_WFBO_OTL_S_BSDOG02_UN', 'NOT_A_CONFIG_MODULE', None):
+            config = get_device_config('BSDOG02', config_module)
+            assert config is not None
+            assert config.class_name == 'VeSyncBSDOGPlug'
+            assert config.setup_entry == 'BSDOG01'
+
+    def test_wyldr16a1080_is_thing_model_plug(self):
+        """WYLDR16A1080 uses the BSDOG class and thing-model energy history (#549)."""
+        item = DeviceList.device_list_item(ALL_DEVICE_MAP_DICT['WYLDR16A1081'])
+        # Own cid: Helpers.get_device_attributes is cached per device (see below).
+        item |= {
+            'cid': 'WYLDR16A1080-CID',
+            'deviceType': 'WYLDR16A1080',
+            'configModule': 'ZY_WFBO_OTL_WYLDR16A1080_UN',
+        }
+        self.manager.devices.clear()
+        self.manager.devices.add_device_from_model(
+            ResponseDeviceDetailsModel.from_dict(item), self.manager
+        )
+        assert len(self.manager.devices.outlets) == 1
+        outlet = self.manager.devices.outlets[0]
+        assert type(outlet) is VeSyncBSDOGPlug
+        assert outlet.supports_energy
+        assert outlet.supports_energy_history
+
+        # No capture of this model: the response is the WYLDR16A1081 test data.
+        self.mock_api.return_value = (
+            call_json_outlets.DETAILS_RESPONSES['WYLDR16A1081'],
+            200,
+        )
+        self.run_in_loop(outlet.get_details)
+        sent = parse_args(self.mock_api)['json_object']['payload']
+        assert sent['method'] == 'getProperty'
+        assert outlet.state.connection_status == const.ConnectionStatus.ONLINE
+
+        self.mock_api.reset_mock()
+        self.mock_api.return_value = (
+            dict(call_json_outlets.METHOD_RESPONSES['WYLDR16A1081']['get_weekly_energy']),
+            200,
+        )
+        self.run_in_loop(outlet.get_weekly_energy)
+        all_kwargs = parse_args(self.mock_api)
+        assert all_kwargs['url'] == '/iot/api/energy/v1/getELECConsumeByPeriod'
+        assert all_kwargs['json_object']['configModule'] == 'ZY_WFBO_OTL_WYLDR16A1080_UN'
+        assert outlet.state.weekly_history is not None
+
+    def test_bsdog_weekly_energy_matches_capture(self):
+        """The week request matches the WYSMTOD16A capture key for key."""
+        item = DeviceList.device_list_item(ALL_DEVICE_MAP_DICT['BSDOG01'])
+        # Own cid: Helpers.get_device_attributes is cached per device, and devices
+        # hash by cid, so the BSDOG01 cid would return another test's configModule.
+        item |= {
+            'cid': 'WYSMTOD16A-CID',
+            'deviceType': 'WYSMTOD16A',
+            'configModule': 'ZY_WFBO_OTL_WYSMTOD16A_UN',
+        }
+        self.manager.devices.clear()
+        self.manager.devices.add_device_from_model(
+            ResponseDeviceDetailsModel.from_dict(item), self.manager
+        )
+        outlet = self.manager.devices.outlets[0]
+        assert type(outlet) is VeSyncBSDOGPlug
+        self.manager.time_zone = 'Europe/Oslo'
+
+        self.mock_api.return_value = (
+            build_bypass_v1_response(
+                result_dict=call_json_outlets.THING_MODEL_HOURLY_ENERGY
+            ),
+            200,
+        )
+        with patch(
+            'pyvesync.devices.vesyncoutlet.datetime', wraps=datetime
+        ) as mock_datetime:
+            mock_datetime.now.return_value = CAPTURE_NOW
+            self.run_in_loop(outlet.get_weekly_energy)
+
+        all_kwargs = parse_args(self.mock_api)
+        assert all_kwargs['url'] == '/iot/api/energy/v1/getELECConsumeByPeriod'
+        assert all_kwargs['method'] == 'post'
+        body = all_kwargs['json_object']
+        assert set(body) == CAPTURE_KEYS
+        assert body['startTs'] == 1714687200
+        assert body['endTs'] == 1715280855
+        assert body['method'] == 'getELECConsumeByPeriod'
+        assert body['subDeviceNo'] == 0
+        assert body['timeZone'] == 'Europe/Oslo'
+        assert body['configModule'] == body['configModel'] == 'ZY_WFBO_OTL_WYSMTOD16A_UN'
+        assert body['deviceId'] == body['cid']
+        assert outlet.state.weekly_history.totalEnergy == 0.9578
+
+    def test_bsdog_energy_error_keeps_history(self):
+        """A failed or malformed response raises nothing and keeps the stored history."""
+        null_result = build_bypass_v1_response()
+        null_result['result'] = None
+        for response in (
+            None,
+            call_json.DETAILS_BADCODE,
+            build_bypass_v1_response(result_dict={}),
+            null_result,
+            build_bypass_v1_response(result_dict={'ELECConsumeList': None}),
+        ):
+            outlet = self.get_device('outlets', 'BSDOG01')
+            stored = ResponseEnergyResult(energyInfos=[], totalEnergy=1.5)
+            outlet.state.weekly_history = stored
+            self.mock_api.reset_mock()
+            self.mock_api.return_value = (
+                dict(response) if response is not None else None,
+                200,
+            )
+            self.run_in_loop(outlet.get_weekly_energy)
+            assert self.mock_api.call_count == 1
+            assert outlet.state.weekly_history is stored
+
+    def test_bsdog_energy_empty_list_stores_zero_days(self):
+        """An empty ELECConsumeList stores seven zero days, as the app shows."""
+        outlet = self.get_device('outlets', 'BSDOG01')
+        self.mock_api.return_value = (
+            build_bypass_v1_response(result_dict={'ELECConsumeList': []}),
+            200,
+        )
+        self.run_in_loop(outlet.get_weekly_energy)
+        assert self.mock_api.call_count == 1
+        history = outlet.state.weekly_history
+        assert [i.energyKWH for i in history.energyInfos] == [0] * 7
+        assert history.totalEnergy == 0
+
+    def test_whog_energy_totals_are_plain_sums(self):
+        """WHOG totals are the sums of the days or months the API returns (#549).
+
+        The responses have no energy total (`total` is the number of days), and Home
+        Assistant reads `totalEnergy`.
+        """
+        outlet = self.get_device('outlets', 'WHOGPLUG')
+        responses = call_json_outlets.METHOD_RESPONSES['WHOGPLUG']
+        self.mock_api.side_effect = [
+            (dict(responses['get_weekly_energy']), 200),
+            (dict(responses['get_monthly_energy']), 200),
+            (dict(responses['get_yearly_energy']), 200),
+        ]
+        self.run_in_loop(outlet.update_energy)
+        assert self.mock_api.call_count == 3
+        # WHOGPLUG capture: seven days that sum to 0.0982 kWh, twelve months to 0.0281.
+        week_days = call_json_outlets.WHOPLUG_ENERGY_HISTORY_COMMON['energyInfos']
+        months = call_json_outlets.WHOPLUG_YEAR_ENERGY_HISTORY['ELECConsumeList']
+        weekly = outlet.state.weekly_history
+        assert [i.energyKWH for i in weekly.energyInfos] == [d['energy'] for d in week_days]
+        assert weekly.totalEnergy == 0.0982
+        assert outlet.state.monthly_history.totalEnergy == 0.0982
+        yearly = outlet.state.yearly_history
+        assert [i.energyKWH for i in yearly.energyInfos] == [m['ELECConsume'] for m in months]
+        assert yearly.totalEnergy == 0.0281
+
+    def test_bsdog_yearly_total_is_plain_sum(self):
+        """The thing-model year total is the sum of the months the API returns (#549)."""
+        outlet = self.get_device('outlets', 'BSDOG01')
+        # No thing-model yearly capture: the WHOGPLUG capture response (same APK DTO).
+        self.mock_api.return_value = (
+            dict(call_json_outlets.METHOD_RESPONSES['BSDOG01']['get_yearly_energy']),
+            200,
+        )
+        self.run_in_loop(outlet.get_yearly_energy)
+        assert outlet.state.yearly_history.totalEnergy == 0.0281
+
+    def test_whog_energy_totals_empty_lists(self):
+        """Empty day or month lists give a zero total, not None."""
+        outlet = self.get_device('outlets', 'WHOGPLUG')
+        self.mock_api.return_value = (
+            build_bypass_v2_response(inner_result={'energyInfos': [], 'total': 0}),
+            200,
+        )
+        self.run_in_loop(outlet.get_weekly_energy)
+        assert outlet.state.weekly_history.totalEnergy == 0
+        self.mock_api.return_value = (
+            build_bypass_v1_response(result_dict={'ELECConsumeList': []}),
+            200,
+        )
+        self.run_in_loop(outlet.get_yearly_energy)
+        assert outlet.state.yearly_history.energyInfos == []
+        assert outlet.state.yearly_history.totalEnergy == 0
+
 
 class TestEnergyHistoryBounds:
     """fromDay/toDay for WHOGPLUG getEnergyHistory, as the VeSync app computes them.
@@ -439,3 +737,43 @@ class TestEnergyHistoryBounds:
         """Time zones west of UTC use the local date, not the UTC date."""
         now = datetime(2023, 10, 19, 22, 0, tzinfo=self.NEW_YORK)  # 02:00Z Oct 20
         assert energy_history_bounds(now, self.WEEK)[1] == 1697673600  # 2023-10-19
+
+
+def test_thing_model_energy_bounds():
+    """Local midnight minus 6 or 29 days, to now (APK ss1.i1.x2; capture corrected)."""
+    assert thing_model_energy_bounds(CAPTURE_NOW, 7) == (1714687200, 1715280855)
+    assert thing_model_energy_bounds(CAPTURE_NOW, 30) == (1712700000, 1715280855)
+
+
+def test_thing_model_daily_energy_capture_rows():
+    """Hourly capture rows sum into the app's day buckets (APK ss1.i1.z1)."""
+    records = ResponseELECConsumeByPeriod.from_dict(
+        build_bypass_v1_response(result_dict=call_json_outlets.THING_MODEL_HOURLY_ENERGY)
+    ).result.ELECConsumeList
+    week = thing_model_daily_energy(records, CAPTURE_MIDNIGHT, 7)
+    assert [i.timestamp for i in week.energyInfos] == [
+        CAPTURE_MIDNIGHT - n * 86400 for n in range(7)
+    ]
+    assert [i.energyKWH for i in week.energyInfos] == [0.1458, 0, 0, 0, 0, 0, 0.812]
+    assert week.totalEnergy == 0.9578
+    month = thing_model_daily_energy(records, CAPTURE_MIDNIGHT, 30)
+    assert len(month.energyInfos) == 30
+    assert month.energyInfos[7].energyKWH == 0.0799  # the 00:00 row of the week start
+    assert month.totalEnergy == 1.0377
+
+
+def test_thing_model_daily_energy_midnight_record():
+    """A record stamped at local midnight counts for the day before, as in the app."""
+    records = [
+        ELECConsumeRecord(recordTimeStamp=CAPTURE_MIDNIGHT, electricalEnergy=1.0),
+        ELECConsumeRecord(recordTimeStamp=CAPTURE_MIDNIGHT + 3600, electricalEnergy=2.0),
+    ]
+    week = thing_model_daily_energy(records, CAPTURE_MIDNIGHT, 7)
+    assert [i.energyKWH for i in week.energyInfos[:2]] == [2.0, 1.0]
+
+
+def test_thing_model_daily_energy_empty():
+    """No records gives zero days, as the app shows, not a missing history."""
+    week = thing_model_daily_energy([], CAPTURE_MIDNIGHT, 7)
+    assert [i.energyKWH for i in week.energyInfos] == [0] * 7
+    assert week.totalEnergy == 0

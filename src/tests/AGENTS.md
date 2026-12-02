@@ -171,6 +171,9 @@ class TestOutlets(TestBase):
 ### New model of an existing device type
 
 1. Add the `device_map.py` entry. The setup entry is picked up automatically.
+   For an entry with no `dev_types`, `DeviceList.device_list_item()` uses
+   `setup_entry` as `deviceType` and the first `config_modules` value as
+   `configModule`.
 2. Add `DETAILS_RESPONSES[setup_entry]` in `call_json_<type>.py`, and
    `METHOD_RESPONSES[setup_entry][...]` for methods that parse a response.
    `test_all_devices.py::test_device_tests` fails until the details response exists.
