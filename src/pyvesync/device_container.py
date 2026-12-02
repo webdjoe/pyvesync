@@ -156,7 +156,7 @@ class DeviceContainer(_DeviceContainerBase):
             VeSyncAPIResponseError: If the model is not an instance of
                 `ResponseDeviceDetailsModel`.
         """
-        device_features = get_device_config(device.deviceType)
+        device_features = get_device_config(device.deviceType, device.configModule)
         if device_features is None:
             logger.debug('Device type %s not found in device map', device.deviceType)
             logger.debug('Device info: \n %s', device.to_json())

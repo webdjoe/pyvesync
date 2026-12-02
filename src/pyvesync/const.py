@@ -36,6 +36,11 @@ from types import MappingProxyType
 from pyvesync.utils.enum_utils import IntEnumMixin
 
 MAX_API_REAUTH_RETRIES = 3
+"""Most re-logins after a rejected token within `REAUTH_WINDOW_SECONDS`."""
+REAUTH_WINDOW_SECONDS = 300
+"""Window for `MAX_API_REAUTH_RETRIES`; the count starts over once it passes."""
+API_TOKEN_KEYS = ('token', 'tk')
+"""Request body (`token`) and header (`tk`) keys that carry the login token."""
 DEFAULT_LANGUAGE = 'en'
 API_BASE_URL = None  # Global URL (non-EU regions): "https://smartapi.vesync.com"
 # If device is out of reach, the cloud api sends a timeout response after 7 seconds,
@@ -81,6 +86,16 @@ KELVIN_MAX = 6500
 # RGB nightlight constants
 RGB_STALE_DATA_TIMEOUT = 180  # Seconds to ignore stale API data after setting values
 RGB_FULL_BRIGHTNESS = 100  # Full brightness percentage
+
+# Timer constants
+DEFAULT_TIMER_ID = 1
+"""Fallback timer id for devices that hold a single timer.
+
+Every captured bypassV2 timer id is 1. Devices that store the id the add response
+returns use this id when the response has none, or when they cancel a timer without
+a known id, as the VeSync app does. These devices hold one timer slot: a second add
+replaces the running timer (id 1), and deleting id 1 with no timer returns success.
+"""
 
 
 class TimeUnits(StrEnum):
@@ -629,6 +644,13 @@ class PurifierFeatures(Features):
         PM1: PM1 level status.
         AQPERCENT: Air quality percentage status.
         RESET_FILTER: Reset filter status.
+        BUZZER: Button buzzer (beep) on/off; the VeSync app's Mute setting.
+        AUTO_CLEAN: Pre-filter self-cleaning (Vital Pet Pro).
+        AQI_LIGHT: Air quality light ring brightness (Core 300S MaxAQ).
+        HEALTH_PROTECT: Health Protect settings, the VeSync app's
+            "Personalized Air Purification" (Core 300S MaxAQ).
+        QUIET_PERIOD_MODE: Quiet Period mode and Customized window can be set
+            (Eleva 500X).
     """
 
     RESET_FILTER = 'reset_filter'
@@ -641,6 +663,93 @@ class PurifierFeatures(Features):
     PM10 = 'pm10'
     PM1 = 'pm1'
     AQPERCENT = 'aq_percent'
+    BUZZER = 'buzzer'
+    AUTO_CLEAN = 'auto_clean'
+    AQI_LIGHT = 'aqi_light'
+    HEALTH_PROTECT = 'health_protect'
+    QUIET_PERIOD_MODE = 'quiet_period_mode'
+
+
+class PurifierAutoCleanState(IntEnum):
+    """`autoCleanState` request values for the `setAutoClean` API call.
+
+    The status response reports `autoCleanState` 1 while a run is active
+    and 0 when idle.
+
+    Attributes:
+        START: Start a self-cleaning run.
+        STOP: Stop the running self-cleaning run.
+    """
+
+    START = 1
+    STOP = 2
+
+
+class PurifierScreenOnType(IntEnum):
+    """`screenOnType` values for the Vital Pet and Vital Pet Pro `setDisplay` call.
+
+    Attributes:
+        ALWAYS_ON: The display stays on.
+        SCHEDULED: The display is on only in a daily time window.
+    """
+
+    ALWAYS_ON = 1
+    SCHEDULED = 2
+
+
+class PurifierAqiLightMode(IntEnum):
+    """`mode` values for the Core 300S MaxAQ `setAqiLight` call (`aqiLightMode`).
+
+    The air quality light ring brightness, from the APK 6.0.10 enum
+    `hoverbottommenus/a`. The library's public string is `member.name.lower()`
+    (`'bright'` or `'dim'`).
+
+    Attributes:
+        BRIGHT: Bright light ring.
+        DIM: Dim light ring.
+    """
+
+    BRIGHT = 1
+    DIM = 2
+
+
+class PurifierHealthProtectProfile(IntEnum):
+    """`group` values for the Core 300S MaxAQ `setHealthProtect` call.
+
+    The Health Protect profile ("Personalized Air Purification" in the VeSync
+    app), from the APK 6.0.10 enum `protectGuide/a`, which names them
+    DAILY_COMFORT, SENSITIVE_CARE and DEEP_PROTECTION. The current app labels
+    are used here; older guide strings call 2 "Sensitive Care" and 3 "Deep
+    Protection". The library's public string is `member.name.lower()`.
+
+    Attributes:
+        DAILY_COMFORT: "Daily Comfort": everyday home comfort with balanced air
+            purification and without specialized purification needs.
+        FOCUSED_CARE: "Focused Care": prioritizes purification for specific
+            pollutants.
+        ADVANCED_CARE: "Advanced Care": prioritizes purification for clean air,
+            with heightened sensitivity to even the slightest air quality changes.
+    """
+
+    DAILY_COMFORT = 1
+    FOCUSED_CARE = 2
+    ADVANCED_CARE = 3
+
+
+class PurifierQuietPeriodMode(IntEnum):
+    """`modeIdx` values for the Core 300S MaxAQ `setQuietPeriod` call.
+
+    How the Quiet Period turns on, from the APK 6.0.10 enum
+    `protectDetail/i`. The library's public string is `member.name.lower()`.
+
+    Attributes:
+        LIGHT_CONTROL: "Light Control": the Quiet Period turns on when dim
+            ambient lighting is detected.
+        CUSTOMIZED: "Customized": the Quiet Period follows a daily time window.
+    """
+
+    LIGHT_CONTROL = 0
+    CUSTOMIZED = 1
 
 
 class PurifierStringLevels(Features):
@@ -741,6 +850,24 @@ class PurifierModes(Features):
     UNKNOWN = 'unknown'
 
 
+class PurifierAutoModeTypes(Features):
+    """Auto mode types for purifiers whose Auto mode is several work modes.
+
+    On these devices (Vital Pet and Vital Pet Pro) each auto mode type is its own API
+    `workMode`. pyvesync reports them as mode `auto`, with the type in
+    `state.auto_mode_type`.
+
+    Attributes:
+        ODOR_SHIELD_QUIET: Auto mode, Quiet preference.
+        ODOR_SHIELD_BALANCED: Auto mode, Balanced preference.
+        ODOR_SHIELD_PERFORMANCE: Auto mode, Performance preference.
+    """
+
+    ODOR_SHIELD_QUIET = 'odorShieldQuiet'
+    ODOR_SHIELD_BALANCED = 'odorShieldBalanced'
+    ODOR_SHIELD_PERFORMANCE = 'odorShieldPerformance'
+
+
 class HumidifierModes(Features):
     """VeSync humidifier modes.
 
@@ -796,6 +923,9 @@ AIRFRYER_PID_MAP = {
     'WiFi_AirFryer_CS158-AF_EU': '8t8op7pcvzlsbosm',
 }
 """PID's for VeSync Air Fryers based on ConfigModule."""
+
+AIRFRYER_CS358_CONFIG_MODULE = 'WiFiBTOnboarding_AirFryer_CS358-AF_US'
+"""configModule of the supported CS358-AF (US); other CS358 modules are skipped."""
 
 
 BYPASSV2_SUB_DEVICE_PAYLOAD: MappingProxyType[str, int | str] = MappingProxyType(
@@ -990,9 +1120,12 @@ class AirFryerPresets:
 
     Attributes:
         custom (AirFryerPresetRecipe): CS137/CS158 Manual Cooking, the
-            ``default_preset`` of the CS137/CS158.
+            ``default_preset`` of the CS137/CS158. The CS358-AF sends its
+            own recipe ID and name for the mode, so there it starts Manual.
         air_fry (AirFryerPresetRecipe): Air Fry, the ``default_preset`` of the
-            bypassV2 fryers.
+            other bypassV2 fryers.
+        cs358_manual (AirFryerPresetRecipe): CS358-AF Manual (Custom mode, ID
+            11, 350 F, 900 s), the ``default_preset`` of the CS358-AF.
         broil (AirFryerPresetRecipe): Broil (bypassV2 mode string).
         roast (AirFryerPresetRecipe): Roast (bypassV2 mode string).
         bake (AirFryerPresetRecipe): Bake (bypassV2 mode string).
@@ -1015,6 +1148,15 @@ class AirFryerPresets:
         target_temp=400,
         temp_unit='f',
         cook_time=10 * 60,
+    )
+    cs358_manual: AirFryerPresetRecipe = AirFryerPresetRecipe(
+        cook_mode='Custom',
+        recipe_name='Manual',
+        recipe_id=11,
+        recipe_type=AIRFRYER_PRESET_RECIPE_TYPE,
+        target_temp=350,
+        temp_unit='f',
+        cook_time=15 * 60,
     )
     # The Broil temperature (450 F) matches the CAF-DC601S Broil preset (its
     # time does not) and is above the CAF-P583S maximum of 400 F;
@@ -1078,6 +1220,7 @@ class AirFryerCookModes(StrEnum):
         SHRIMP: Shrimp preset.
         BREAD: Bread preset.
         FRENCH_FRIES: French fries preset.
+        TOAST: Toast preset.
     """
 
     CUSTOM = 'custom'
@@ -1103,6 +1246,7 @@ class AirFryerCookModes(StrEnum):
     SHRIMP = 'shrimp'
     BREAD = 'bread'
     FRENCH_FRIES = 'french_fries'
+    TOAST = 'toast'
 
 
 class AirFryerFeatures(Features):
@@ -1141,7 +1285,8 @@ class AirFryerCookStatus(StrEnum):
 
     Attributes:
         COOKING: Cooking. The CAF-P583S also reports keep-warm as cooking.
-        COOK_STOP: Cook paused.
+        COOK_STOP: Cook paused. The CS137/CS158 also reports it while a
+            ``ready_start`` cook waits for the start button.
         COOK_END: Cook finished.
         PULL_OUT: Basket pulled out.
         COMPLETED: Not reported by any mapped fryer.
@@ -1149,9 +1294,11 @@ class AirFryerCookStatus(StrEnum):
         UNKNOWN: Not reported by any mapped fryer.
         STANDBY: Idle.
         PREHEAT_END: Preheat finished, waiting for ``cook_from_preheat()``
-            (CS137/CS158).
-        PREHEAT_STOP: Preheat paused.
-        READY: Cook programmed, waiting for the start button.
+            (CS137/CS158, CS358).
+        PREHEAT_STOP: Preheat paused. The CS137/CS158 also reports it while
+            a ``ready_start`` preheat waits for the start button.
+        READY: Cook programmed, waiting for the start button. The
+            CS137/CS158 does not report it.
         APPOINTING: Delayed start scheduled; waiting to start (CS158
             ``appointing``).
         HOLD: Sync cook: this chamber waits so both chambers finish
@@ -1435,10 +1582,35 @@ ENERGY_HISTORY_MAP = {
     EnergyIntervals.YEAR: 'getLastYearEnergy',
 }
 
+SECONDS_PER_DAY = 86400
+"""Number of seconds in a day, used to build day-aligned energy history windows."""
+
 ENERGY_HISTORY_OFFSET_WHOGPLUG = {
-    EnergyIntervals.WEEK: 500000,
-    EnergyIntervals.MONTH: 2500000,
+    EnergyIntervals.WEEK: 6 * SECONDS_PER_DAY,
+    EnergyIntervals.MONTH: 29 * SECONDS_PER_DAY,
 }
+"""Seconds between `fromDay` and `toDay` in a WHOGPLUG `getEnergyHistory` request.
+
+The VeSync app sends 6 days for the week view and 29 days for the month view. The
+server returns one bucket per day with both ends included (7 or 30 buckets).
+"""
+
+ENERGY_HISTORY_DAYS_THING_MODEL = {
+    EnergyIntervals.WEEK: 7,
+    EnergyIntervals.MONTH: 30,
+}
+"""Days in a thing-model plug's `getELECConsumeByPeriod` week and month history.
+
+The VeSync app starts the window this many days minus one before local midnight
+(518400 or 2505600 seconds) and ends it now, then sums the hourly records into this
+many local days.
+"""
+
+ENERGY_HISTORY_DECIMALS = 4
+"""Decimal places of the energy (kWh) totals pyvesync computes from history responses.
+
+The VeSync app shows energy history totals with four decimals.
+"""
 
 # ------------------- HUMIDIFIER CONST ------------------ #
 

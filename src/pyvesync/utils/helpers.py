@@ -248,7 +248,9 @@ class Helpers:
         return r_dict
 
     @staticmethod
-    def get_class_attributes(target_class: object, keys: tuple[str]) -> dict[str, Any]:
+    def get_class_attributes(
+        target_class: object, keys: tuple[str, ...]
+    ) -> dict[str, Any]:
         """Find matching attributes, static methods, and class methods from list of keys.
 
         This function is case insensitive and will remove underscores from the keys before
@@ -318,11 +320,13 @@ class Helpers:
         return cls.get_class_attributes(DefaultValues, keys)
 
     @classmethod
-    @lru_cache(maxsize=128, typed=True)
-    def get_manager_attributes(cls, manager: VeSync, keys: tuple[str]) -> dict[str, Any]:
+    def get_manager_attributes(
+        cls, manager: VeSync, keys: tuple[str, ...]
+    ) -> dict[str, Any]:
         """Get VeSync manager attributes.
 
-        This method uses lru_cache to cache results for faster subsequent lookups.
+        Not cached: the token, time zone and country code change on login, and
+        each request must carry the current values.
 
         Args:
             manager (VeSyncManager): Instance of VeSyncManager.
@@ -582,7 +586,10 @@ class Helpers:
             if hasattr(var, 'items'):
                 for k, v in var.items():
                     if k == key and isinstance(v, int) and v != 0:
-                        msg = var.get('msg') or var.get('result', {}).get('msg')
+                        result = var.get('result')
+                        msg = var.get('msg') or (
+                            result.get('msg') if isinstance(result, dict) else None
+                        )
                         yield v, msg
                     if isinstance(v, dict):
                         yield from extract_all_error_codes(key, v)
@@ -597,7 +604,8 @@ class Helpers:
             outside_msg = response.get('msg')
 
             if str(outside_code) != '0':
-                return ErrorCodes.get_error_info(int(outside_code), outside_msg)
+                # get_error_info() handles a null or non-numeric code.
+                return ErrorCodes.get_error_info(outside_code, outside_msg)
 
         for error_key in error_keys:
             errors.extend(list(extract_all_error_codes(error_key, response)))
@@ -656,7 +664,7 @@ class Timer:
     remaining: InitVar[int | None] = None
     _status: str = field(default='active', init=False, repr=False)
     _remain: int = field(default=0, init=False, repr=False)
-    _update_time: int = int(time.time())
+    _update_time: int = field(default_factory=lambda: int(time.time()))
 
     def __post_init__(self, remaining: int | None) -> None:
         """Set remaining time if provided."""

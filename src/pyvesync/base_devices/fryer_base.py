@@ -85,7 +85,8 @@ class FryerState(DeviceState):
             the next update.
         recipe (str | None): The recipe name the device reports. A local
             command sets it only on dual-chamber fryers.
-        ready_start (bool): Not used by the library; always False.
+        ready_start (bool): Not used by the library; always False. It does
+            not reflect the ``ready_start`` argument of the start methods.
         sync_chambers (bool): True only when the device reports the app's Sync
             mode (``syncType`` 2). Dual-chamber fryers only, always False
             otherwise: set by ``update()``, by a successful ``set_mode()`` /
@@ -197,7 +198,8 @@ class FryerState(DeviceState):
     def can_resume(self) -> bool:
         """Return True if the status is paused (cook or preheat stop).
 
-        Only the CS137/CS158 implements ``resume()``.
+        The CS137/CS158 also reports these statuses while a ``ready_start``
+        program waits for its start button. ``READY`` is not paused.
         """
         return self.cook_status in RESUMABLE_STATUSES
 
@@ -286,6 +288,10 @@ class FryerState(DeviceState):
             preheat = self.preheat_time_remaining
             cook = self.cook_last_time
             return None if preheat is None or cook is None else preheat + cook
+        if self.cook_status == AirFryerCookStatus.READY and self.preheat_last_time:
+            # A waiting program with preheat runs the preheat first.
+            cook = self.cook_last_time
+            return None if cook is None else self.preheat_last_time + cook
         return self.cook_time_remaining if self.is_in_cook_mode else None
 
     def _clear_preheat(self) -> None:
@@ -1230,6 +1236,11 @@ class VeSyncFryer(VeSyncBaseDevice[FryerState]):
         otherwise the cook resume. The remaining time carries over, so a
         resume while running does not restart the countdown.
 
+        While a ``ready_start`` program waits for the start button, the
+        CS137/CS158 sends the same command and the CAF-DC111S-AEU sends
+        ``resumeWork`` and leaves the ``READY`` chamber unchanged. No capture
+        shows whether either starts the waiting cook.
+
         Arguments:
             chamber (AirFryerChamber | int): The chamber to resume for. Default
                 is ``CHAMBER_1``.
@@ -1241,7 +1252,7 @@ class VeSyncFryer(VeSyncBaseDevice[FryerState]):
         logger.info('resume not supported by this fryer.')
         return False
 
-    async def set_mode(
+    async def set_mode(  # noqa: PLR0913
         self,
         cook_time: int,
         cook_temp: int,
@@ -1250,6 +1261,7 @@ class VeSyncFryer(VeSyncBaseDevice[FryerState]):
         preheat_time: int | None = None,
         cook_mode: str | None = None,
         chamber: AirFryerChamber | int = AirFryerChamber.CHAMBER_1,
+        ready_start: bool = True,
     ) -> bool:
         """Start a cook with the given time and temperature.
 
@@ -1285,11 +1297,17 @@ class VeSyncFryer(VeSyncBaseDevice[FryerState]):
             chamber (AirFryerChamber | int): The chamber to cook in. Default is
                 ``CHAMBER_1``. A chamber not in ``supported_chambers`` returns
                 False without a request.
+            ready_start (bool): True (the default) sends the cook without
+                starting it: the fryer shows it and waits for its start
+                button (status ``READY``; the CS137/CS158 reports
+                ``COOK_STOP``, or ``PREHEAT_STOP`` with a preheat). False
+                starts the cook at once.
 
         Returns:
             bool: True if the command was successful, False otherwise.
         """
         del cook_time, cook_temp, chamber, preheat_time, cook_mode, temp_unit
+        del ready_start
         logger.warning('set_mode method not implemented for base fryer class.')
         return False
 
@@ -1299,6 +1317,7 @@ class VeSyncFryer(VeSyncBaseDevice[FryerState]):
         chamber_2: AirFryerPresetRecipe | None = None,
         *,
         sync_type: AirFryerSyncType = AirFryerSyncType.SYNC,
+        ready_start: bool = True,
     ) -> bool:
         """Start a recipe in each chamber, or one recipe in both.
 
@@ -1317,12 +1336,15 @@ class VeSyncFryer(VeSyncBaseDevice[FryerState]):
             sync_type (AirFryerSyncType): ``SYNC`` for separate recipes that
                 finish together, ``OFF`` for separate recipes that each run on
                 their own time, or ``MATCH`` for identical settings.
+            ready_start (bool): True (the default) sends the cook without
+                starting it: the fryer shows it and waits for its start
+                button (status ``READY``). False starts the cook at once.
 
         Returns:
             bool: True if the command was successful. An unsupported fryer or
             an invalid combination returns False without a request.
         """
-        del chamber_1, chamber_2, sync_type
+        del chamber_1, chamber_2, sync_type, ready_start
         logger.debug('Separate chamber modes are not configured for %s', self.device_name)
         return False
 
@@ -1331,6 +1353,7 @@ class VeSyncFryer(VeSyncBaseDevice[FryerState]):
         recipe: AirFryerPresetRecipe,
         *,
         chamber: AirFryerChamber | int = AirFryerChamber.CHAMBER_1,
+        ready_start: bool = True,
     ) -> bool:
         """Start a cook from a recipe.
 
@@ -1348,6 +1371,11 @@ class VeSyncFryer(VeSyncBaseDevice[FryerState]):
             chamber (AirFryerChamber | int): The chamber to cook in. Default is
                 ``CHAMBER_1``. A chamber not in ``supported_chambers`` returns
                 False without a request.
+            ready_start (bool): True (the default) sends the cook without
+                starting it: the fryer shows it and waits for its start
+                button (status ``READY``; the CS137/CS158 reports
+                ``COOK_STOP``, or ``PREHEAT_STOP`` with a preheat). False
+                starts the cook at once.
 
         Returns:
             bool: True if the command was successful, False otherwise.
@@ -1357,7 +1385,7 @@ class VeSyncFryer(VeSyncBaseDevice[FryerState]):
             ``dataclasses.replace``. See
             [AirFryerPresetRecipe][pyvesync.const.AirFryerPresetRecipe].
         """
-        del recipe, chamber
+        del recipe, chamber, ready_start
         logger.warning(
             'set_mode_from_recipe method not implemented for base fryer class.'
         )
@@ -1368,9 +1396,10 @@ class VeSyncFryer(VeSyncBaseDevice[FryerState]):
     ) -> bool:
         """Start cooking after the preheat has finished.
 
-        Only the CS137/CS158 (``VeSyncAirFryer158``) supports this; other
-        fryers return False without a request. The last known
-        ``cook_status`` must be ``PREHEAT_END``, so call ``update()`` after
+        The CS137/CS158 (``VeSyncAirFryer158``) and the CS358
+        (``VeSyncAirFryer358``) support this; other fryers return False
+        without a request. The last known ``cook_status`` must be
+        ``PREHEAT_END``, so call ``update()`` after
         the preheat finishes; otherwise it returns False without a request.
 
         Args:

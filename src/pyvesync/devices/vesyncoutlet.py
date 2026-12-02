@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import calendar
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, tzinfo
 from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from typing_extensions import deprecated
 
 from pyvesync.base_devices.outlet_base import VeSyncOutlet
 from pyvesync.const import (
+    ENERGY_HISTORY_DAYS_THING_MODEL,
+    ENERGY_HISTORY_DECIMALS,
     ENERGY_HISTORY_OFFSET_WHOGPLUG,
+    SECONDS_PER_DAY,
     STATUS_OK,
     ConnectionStatus,
     DeviceStatus,
@@ -24,19 +28,24 @@ from pyvesync.models.bypass_models import (
     TimerModels,
 )
 from pyvesync.models.outlet_models import (
+    ELECConsumeMonth,
+    EnergyInfo,
     Request15ADetails,
     Request15ANightlight,
     Request15AStatus,
+    RequestELECConsumeByPeriod,
     RequestESW03Status,
     RequestOutdoorStatus,
     RequestWHOGYearlyEnergy,
     Response7AOutlet,
     Response15ADetails,
     ResponseBSDGO1OutletResult,
+    ResponseELECConsumeByPeriod,
     ResponseEnergyResult,
     ResponseESW03Details,
     ResponseOutdoorDetails,
     ResponseWHOGResult,
+    ResultELECConsumePerMonthLastYear,
     ResultESW10Details,
     Timer7AItem,
 )
@@ -52,9 +61,112 @@ from pyvesync.utils.logs import LibraryLogger
 if TYPE_CHECKING:
     from pyvesync import VeSync
     from pyvesync.device_map import OutletMap
+    from pyvesync.models.outlet_models import ELECConsumeRecord
     from pyvesync.models.vesync_models import ResponseDeviceDetailsModel
 
 logger = logging.getLogger(__name__)
+
+
+def energy_history_bounds(now: datetime, offset: int) -> tuple[int, int]:
+    """Return the `fromDay` and `toDay` values for a `getEnergyHistory` request.
+
+    This matches the VeSync app. `toDay` is midnight UTC on the local calendar
+    date, found by adding the time zone's standard UTC offset (without daylight
+    saving time) to the current time. `fromDay` is `offset` seconds earlier.
+
+    Because the app ignores daylight saving time, between 00:00 and 01:00 local
+    time during DST the date is still the previous day. That is kept on purpose.
+
+    Args:
+        now (datetime): The current time, timezone-aware.
+        offset (int): Seconds between `fromDay` and `toDay`.
+
+    Returns:
+        tuple[int, int]: `(fromDay, toDay)` as epoch seconds.
+    """
+    standard_offset = (now.utcoffset() or timedelta(0)) - (now.dst() or timedelta(0))
+    local_ts = int(now.timestamp()) + int(standard_offset.total_seconds())
+    to_day = local_ts - local_ts % SECONDS_PER_DAY
+    return to_day - offset, to_day
+
+
+def thing_model_energy_bounds(now: datetime, days: int) -> tuple[int, int]:
+    """Return the `startTs` and `endTs` values for a `getELECConsumeByPeriod` request.
+
+    This matches the VeSync app (APK `ss1.i1.x2`). `startTs` is local midnight
+    today minus `days - 1` steps of 86400 seconds, and `endTs` is now. The steps are
+    fixed seconds, so across a daylight saving change `startTs` is not a local
+    midnight. The app does the same.
+
+    Args:
+        now (datetime): The current time, timezone-aware.
+        days (int): Days in the history: 7 for the week, 30 for the month.
+
+    Returns:
+        tuple[int, int]: `(startTs, endTs)` as epoch seconds.
+    """
+    today_start = int(now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+    return today_start - (days - 1) * SECONDS_PER_DAY, int(now.timestamp())
+
+
+def thing_model_daily_energy(
+    records: list[ELECConsumeRecord], today_start: int, days: int
+) -> ResponseEnergyResult:
+    """Sum hourly `getELECConsumeByPeriod` records into days, as the VeSync app does.
+
+    This follows the app's `ss1.i1.z1`:
+
+    - Day `n` starts at `today_start - n * 86400`, for `n` in `range(days)`, newest
+      first.
+    - A record counts for the day that starts before its `recordTimeStamp` and ends
+      at or after it. The app treats the timestamp as the end of the hour, so a
+      record stamped exactly at local midnight counts for the day before.
+    - Records at or before the start of the oldest day are dropped. The request
+      window starts there, so the server's first record is always dropped.
+    - Each day is rounded to 4 decimals, and the total is the sum of the days.
+
+    Args:
+        records (list[ELECConsumeRecord]): The hourly records.
+        today_start (int): Local midnight today, as epoch seconds.
+        days (int): Days in the history: 7 for the week, 30 for the month.
+
+    Returns:
+        ResponseEnergyResult: The daily `energyInfos` (kWh) and `totalEnergy`. The
+            response has no cost data, so `money` and the other fields stay None.
+    """
+    totals = [0.0] * days
+    for record in records:
+        if record.recordTimeStamp > today_start:
+            day = 0
+        else:
+            day = (today_start - record.recordTimeStamp) // SECONDS_PER_DAY + 1
+        if day < days:
+            totals[day] += record.electricalEnergy
+    daily = [round(total, ENERGY_HISTORY_DECIMALS) for total in totals]
+    energy_infos = [
+        EnergyInfo(timestamp=today_start - n * SECONDS_PER_DAY, energyKWH=energy)
+        for n, energy in enumerate(daily)
+    ]
+    return ResponseEnergyResult(
+        energyInfos=energy_infos, totalEnergy=energy_history_total(energy_infos)
+    )
+
+
+def energy_history_total(energy_infos: list[EnergyInfo]) -> float:
+    """Return the total energy (kWh) of an energy history, rounded to 4 decimals.
+
+    The total is the plain sum of the days or months in the history. The WHOG
+    `getEnergyHistory` and `getELECConsumePerMonthLastYear` responses carry no energy
+    total (`total` in `getEnergyHistory` is the number of days), so pyvesync adds up
+    the values the API returned.
+
+    Args:
+        energy_infos (list[EnergyInfo]): The days or months of the history.
+
+    Returns:
+        float: The total energy in kWh, 0 for an empty history.
+    """
+    return round(sum(info.energyKWH for info in energy_infos), ENERGY_HISTORY_DECIMALS)
 
 
 class VeSyncOutlet7A(VeSyncOutlet):
@@ -703,6 +815,17 @@ class VeSyncOutdoorPlug(BypassV1Mixin, VeSyncOutlet):
 class VeSyncOutletWHOGPlug(BypassV2Mixin, VeSyncOutlet):
     """VeSync WHOG smart plug.
 
+    Used by the Greensun WHOGPLUG, WYZYOGMINIPLUG and WYZYOG-HWPLUG16A (PE-01E)
+    and the Sagewe 15A smart plug (F3s202-USVC), which share the same Bypass V2
+    API. A WHOGPLUG on config module `WH_WFBO_OTL_S_WHOGPLUG_UN` uses
+    `VeSyncBSDOGPlug` instead, and a BSDOG02 on `BS_WFBO_OTL_BSDOG02_UN` uses this
+    class.
+
+    Weekly and monthly energy history use `getEnergyHistory` with day-aligned
+    `fromDay`/`toDay` bounds, computed in the account time zone the same way as
+    the VeSync app (see `energy_history_bounds`). Yearly energy history uses
+    `getELECConsumePerMonthLastYear`.
+
     Args:
         details (ResponseDeviceDetailsModel): The device details.
         manager (VeSync): The VeSync manager.
@@ -817,8 +940,27 @@ class VeSyncOutletWHOGPlug(BypassV2Mixin, VeSyncOutlet):
         self.state.connection_status = ConnectionStatus.ONLINE
         return True
 
+    def _energy_time_zone(self) -> tzinfo:
+        """Return the account time zone, or UTC if it cannot be loaded.
+
+        The VeSync app uses the device's time zone. pyvesync has no per-device
+        time zone, so the account time zone (`manager.time_zone`) is used.
+        """
+        try:
+            return ZoneInfo(self.manager.time_zone)
+        except (ZoneInfoNotFoundError, ValueError):
+            logger.debug(
+                'Time zone %s not found, using UTC for energy history',
+                self.manager.time_zone,
+            )
+            return UTC
+
     async def _get_energy_history(self, history_interval: str | EnergyIntervals) -> None:
-        """Get energy history for BSDGO1 outlet."""
+        """Get weekly, monthly or yearly energy history for the outlet.
+
+        The days are stored as the API returns them. `totalEnergy` is their sum
+        (`energy_history_total`), because the response has no energy total.
+        """
         if not self.supports_energy_history:
             logger.debug('Device does not support energy history.')
             return
@@ -830,13 +972,15 @@ class VeSyncOutletWHOGPlug(BypassV2Mixin, VeSyncOutlet):
 
         if history_interval == EnergyIntervals.YEAR:
             await self.get_yearly_energy()
+            return
 
-        offset = ENERGY_HISTORY_OFFSET_WHOGPLUG[history_interval]
-        current_ts = int(datetime.now().timestamp())
-        start_ts = current_ts - offset
+        from_day, to_day = energy_history_bounds(
+            datetime.now(self._energy_time_zone()),
+            ENERGY_HISTORY_OFFSET_WHOGPLUG[history_interval],
+        )
         payload_data = {
-            'fromDay': start_ts,
-            'toDay': current_ts,
+            'fromDay': from_day,
+            'toDay': to_day,
         }
         r_dict = await self.call_bypassv2_api('getEnergyHistory', data=payload_data)
         result_model = process_bypassv2_result(
@@ -844,6 +988,7 @@ class VeSyncOutletWHOGPlug(BypassV2Mixin, VeSyncOutlet):
         )
         if result_model is None:
             return
+        result_model.totalEnergy = energy_history_total(result_model.energyInfos)
         match history_interval:
             case EnergyIntervals.WEEK:
                 self.state.weekly_history = result_model
@@ -852,7 +997,14 @@ class VeSyncOutletWHOGPlug(BypassV2Mixin, VeSyncOutlet):
         logger.debug('Energy history for %s updated', self.device_name)
 
     async def get_yearly_energy(self) -> None:
-        """Get yearly energy for WHOG outlet."""
+        """Get yearly energy for WHOG outlet.
+
+        The months are stored as the API returns them. `totalEnergy` is their sum
+        (`energy_history_total`), because the response has no energy total.
+
+        If the response or any month in it is malformed, the error is logged and the
+        stored yearly history is kept, so a partial year is never stored.
+        """
         if not self.supports_energy_history:
             logger.debug('Device does not support energy history.')
             return
@@ -862,47 +1014,64 @@ class VeSyncOutletWHOGPlug(BypassV2Mixin, VeSyncOutlet):
         r_dict = Helpers.process_dev_response(logger, 'get_yearly_energy', self, r_dict)
         if r_dict is None:
             return
-        if not isinstance(r_dict.get('result', {}).get('ELECConsumeList'), list):
-            logger.debug('Error in last year energy response for %s', self.device_name)
+        result = r_dict.get('result')
+        if not isinstance(result, dict):
+            LibraryLogger.error_device_response_content(
+                logger, self, 'get_yearly_energy', f'result is not an object: {result!r}'
+            )
             return
-
-        self.state.yearly_history = ResponseEnergyResult.from_dict(
-            self._process_yearly_model(r_dict['result'])
+        result_model = Helpers.model_maker(
+            logger, ResultELECConsumePerMonthLastYear, 'get_yearly_energy', result, self
         )
+        if result_model is None:
+            return
+        history = self._process_yearly_model(result_model.ELECConsumeList)
+        if history is None:
+            return
+        self.state.yearly_history = history
         logger.debug('Last year energy for %s updated', self.device_name)
 
     def _process_yearly_model(
-        self, result_dict: dict[str, list[dict[str, str]]]
-    ) -> dict[str, list[dict]]:
-        """Process yearly WHOG energy model from response dict."""
+        self, months: list[ELECConsumeMonth]
+    ) -> ResponseEnergyResult | None:
+        """Build the yearly energy history from the months of the response.
 
-        def end_of_month_utc_timestamp(year: int, month: int) -> int:
-            # Last day number in the month
-            last_day = calendar.monthrange(year, month)[1]
-            # 23:59:59 on the last day, in UTC
-            dt = datetime(year, month, last_day, 23, 59, 59, tzinfo=UTC)
-            return int(dt.timestamp())
-
-        out: dict[str, list[dict]] = {'energyInfos': []}
-        for item in result_dict.get('ELECConsumeList', []):
-            ym = item['month']
-            year, month = map(int, ym.split('-'))
-            ts = end_of_month_utc_timestamp(year, month)
-            out['energyInfos'].append(
-                {
-                    'timestamp': ts,
-                    'energyKWH': item['ELECConsume'],
-                }
+        Each month is stamped 23:59:59 UTC on its last day. Returns None, after
+        logging, if a month is not a valid `YYYY-MM`.
+        """
+        energy_infos: list[EnergyInfo] = []
+        for item in months:
+            try:
+                year, month = map(int, item.month.split('-'))
+                last_day = calendar.monthrange(year, month)[1]
+                month_end = datetime(year, month, last_day, 23, 59, 59, tzinfo=UTC)
+            except ValueError:
+                LibraryLogger.error_device_response_content(
+                    logger, self, 'get_yearly_energy', f'invalid month {item.month!r}'
+                )
+                return None
+            energy_infos.append(
+                EnergyInfo(
+                    timestamp=int(month_end.timestamp()), energyKWH=item.ELECConsume
+                )
             )
-        return out
+        return ResponseEnergyResult(
+            energyInfos=energy_infos, totalEnergy=energy_history_total(energy_infos)
+        )
 
 
 class VeSyncBSDOGPlug(VeSyncOutletWHOGPlug):
-    """VeSync BSDOG01/WYZYOG smart plugs.
+    """VeSync thing-model smart plugs.
 
-    Also used by the WYLDR16A1081 smart plug, which shares the same API but
-    does not support energy history retrieval (its device map entry omits
-    the `OutletFeatures.ENERGY_HISTORY` feature).
+    Used by the device types in the `BSDOG01` device map entry, the WYLDR16A1080 and
+    WYLDR16A1081 smart plugs, and Greensun WHOGPLUG plugs on config module
+    `WH_WFBO_OTL_S_WHOGPLUG_UN`. They read state with `getProperty` and switch with
+    `setProperty`.
+
+    Weekly and monthly energy history use `getELECConsumeByPeriod`: hourly records
+    are summed into days of the account time zone, as the VeSync app does (see
+    `thing_model_daily_energy`). Yearly energy history uses
+    `getELECConsumePerMonthLastYear`, as on the WHOG class.
 
     Args:
         details (ResponseDeviceDetailsModel): The device details.
@@ -997,6 +1166,74 @@ class VeSyncBSDOGPlug(VeSyncOutletWHOGPlug):
         self.state.device_status = DeviceStatus.ON if toggle else DeviceStatus.OFF
         self.state.connection_status = ConnectionStatus.ONLINE
         return True
+
+    async def _get_energy_history(self, history_interval: str | EnergyIntervals) -> None:
+        """Get weekly, monthly or yearly energy history for the plug.
+
+        Week and month use `getELECConsumeByPeriod`, the request the VeSync app sends
+        to thing-model plugs. The year uses the inherited `get_yearly_energy`.
+        """
+        if not self.supports_energy_history:
+            logger.debug('Device does not support energy history.')
+            return
+        if history_interval not in self._energy_intervals:
+            logger.error('Invalid energy history interval - %s', history_interval)
+            return
+        if not isinstance(history_interval, EnergyIntervals):
+            history_interval = EnergyIntervals(history_interval)
+
+        if history_interval == EnergyIntervals.YEAR:
+            await self.get_yearly_energy()
+            return
+
+        days = ENERGY_HISTORY_DAYS_THING_MODEL[history_interval]
+        start_ts, end_ts = thing_model_energy_bounds(
+            datetime.now(self._energy_time_zone()), days
+        )
+        keys = (
+            'acceptLanguage',
+            'accountID',
+            'cid',
+            'configModule',
+            'debugMode',
+            'timeZone',
+            'token',
+            'userCountryCode',
+            'deviceId',
+            'configModel',
+        )
+        body = dict(Helpers.get_defaultvalues_attributes(keys))
+        body.update(Helpers.get_manager_attributes(self.manager, keys))
+        body.update(Helpers.get_device_attributes(self, keys))
+        body.update(
+            {'method': 'getELECConsumeByPeriod', 'startTs': start_ts, 'endTs': end_ts}
+        )
+        request = RequestELECConsumeByPeriod.from_dict(body)
+        r_dict, _ = await self.manager.async_call_api(
+            '/iot/api/energy/v1/getELECConsumeByPeriod',
+            'post',
+            request,
+            Helpers.req_header_bypass(),
+        )
+        r_dict = Helpers.process_dev_response(logger, '_get_energy_history', self, r_dict)
+        if r_dict is None:
+            return
+        resp_model = Helpers.model_maker(
+            logger, ResponseELECConsumeByPeriod, '_get_energy_history', r_dict, self
+        )
+        if resp_model is None:
+            return
+        history = thing_model_daily_energy(
+            resp_model.result.ELECConsumeList,
+            start_ts + (days - 1) * SECONDS_PER_DAY,
+            days,
+        )
+        match history_interval:
+            case EnergyIntervals.WEEK:
+                self.state.weekly_history = history
+            case EnergyIntervals.MONTH:
+                self.state.monthly_history = history
+        logger.debug('Energy history for %s updated', self.device_name)
 
 
 class VeSyncESW10USA(BypassV2Mixin, VeSyncOutlet):

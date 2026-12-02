@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyvesync"
-version = "3.5.1"
+version = "3.6.0"
 description = "pyvesync is a library to manage Etekcity Devices, Cosori Air Fryers, and Levoit Air Purifiers run on the VeSync app."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -36,7 +36,7 @@ dev = [
     "pyyaml",
     "pylint",
     "mypy",
-    "ruff==0.15.21",
+    "ruff==0.17.6",
     "pre-commit",
     "tox",
     "requests",
@@ -45,7 +45,7 @@ dev = [
 docs = [
     "mkdocstrings-python",
     "mkdocs",
-    "ruff==0.15.21",
+    "ruff==0.17.6",
     "Pygments",
     "mkdocs-material",
     "mkdocstrings",

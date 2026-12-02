@@ -4,8 +4,10 @@ These models inherit from `ResponseBaseModel` and `RequestBaseModel` from the
 `base_models` module.
 
 The `InnerPurifierBaseResult` class is used as a base class for the inner purifier
-result models for all models and the mashumaro discriminator determines the correct
-subclass when deserializing.
+result models. Each device class parses its status with its own concrete result
+class. Do not deserialize through `InnerPurifierBaseResult`: its discriminator tries
+the subclasses in order, and a status can match more than one of them (a Core 300S
+MaxAQ status parses as `PurifierVitalPetProResult`).
 """
 
 from __future__ import annotations
@@ -100,6 +102,151 @@ class PurifierSproutResult(InnerPurifierBaseResult):
 
 
 @dataclass
+class PurifierVitalPetProResult(InnerPurifierBaseResult):
+    """Vital Pet (LAP-P201S) and Vital Pet Pro (LAP-P501S) status result model.
+
+    The `getPurifierStatus` result. The Vital Pet reports no
+    `autoCleanPreference`.
+
+    `odorLevel`, `resetFilterDate`, `cumulativeCleanAir` and `totalCleanAir`
+    are parsed but not used: their meaning or unit is not known.
+    """
+
+    powerSwitch: int
+    workMode: str
+    manualSpeedLevel: int
+    fanSpeedLevel: int
+    AQLevel: int
+    PM25: int
+    filterLifePercent: int
+    screenState: int
+    screenSwitch: int
+    childLockSwitch: int
+    scheduleCount: int
+    timerRemain: int
+    errorCode: int
+    VOC: int | None = None
+    buzzerSwitch: int | None = None  # VeSync app Mute switch: 1 = muted, 0 = beep on
+    filterRemainDay: int | None = None
+    filterOpenState: int | None = None
+    screenPreference: PurifierScreenPreference | None = None
+    childLockPreference: PurifierChildLockPreference | None = None
+    autoCleanPreference: PurifierAutoCleanPreference | None = None
+    errorCodes: list[int] | None = None
+    odorLevel: int | None = None
+    resetFilterDate: int | None = None
+    cumulativeCleanAir: int | None = None
+    totalCleanAir: int | None = None
+
+
+@dataclass
+class PurifierElevaAutoPreference(ResponseBaseModel):
+    """Auto preference in the Eleva status response.
+
+    Separate from `V2AutoPreferences` because the device reports no `roomSize`.
+    """
+
+    autoPreferenceType: str
+
+
+@dataclass
+class PurifierQuietPeriod(ResponseBaseModel):
+    """Quiet Period in the Eleva status response.
+
+    `modeIdx` is `PurifierQuietPeriodMode`. The times are the Customized
+    window, in seconds since midnight.
+    """
+
+    quietPeriodSwitch: int
+    modeIdx: int
+    startTime: int | None = None
+    endTime: int | None = None
+
+
+@dataclass
+class PurifierElevaResult(InnerPurifierBaseResult):
+    """Eleva 300X (LAP-C341S) and Eleva 500X (LAP-C511S) status result model.
+
+    The 300X is also sold as the Core 300S MaxAQ. The `getPurifierStatus`
+    result. The required fields are in both the US capture and the EU status
+    (issue #545). The EU unit reports no `group`, so the Health Protect fields
+    are optional. The 500X also reports `VOC` and `NO2`; the 300X does not.
+
+    Parse with this class, as `VeSyncAirEleva.get_details()` does. The status
+    also has every field `PurifierVitalPetProResult` requires, so parsing
+    through `InnerPurifierBaseResult` returns that model instead.
+
+    `carbonFilterResetDate`, `preFilterLastCleanDate`, `curFilterCert`,
+    `authenticatedTsInSec`, `resetFilterDate`, `totalCleanAir`,
+    `dataScheduleRules`, `sensorInfos`, `supportTrendType` and `buzzerSwitch`
+    are not modelled; they are ignored because `forbid_extra_keys` is False.
+    """
+
+    powerSwitch: int
+    filterLifePercent: int
+    workMode: str
+    manualSpeedLevel: int
+    fanSpeedLevel: int
+    AQLevel: int
+    PM25: int
+    screenState: int
+    childLockSwitch: int
+    screenSwitch: int
+    lightDetectionSwitch: int
+    environmentLightState: int
+    timerRemain: int
+    scheduleCount: int
+    errorCode: int
+    filterRemainDay: int | None = None
+    carbonFilterLifePercent: int | None = None
+    preFilterLifePercent: int | None = None
+    PM1: int | None = None
+    PM10: int | None = None
+    AQI: int | None = None
+    VOC: int | None = None
+    NO2: int | None = None
+    aqiLightMode: int | None = None
+    group: int | None = None
+    standbyGuardSwitch: int | None = None
+    manualGuardSwitch: int | None = None
+    sleepGuardSwitch: int | None = None
+    autoPreference: PurifierElevaAutoPreference | None = None
+    quietPeriod: PurifierQuietPeriod | None = None
+    errorCodes: list[int] | None = None
+
+
+@dataclass
+class PurifierScreenPreference(ResponseBaseModel):
+    """Display preference in the Vital Pet and Vital Pet Pro status response."""
+
+    screenOnType: int
+    screenStartTime: int | None = None
+    screenEndTime: int | None = None
+
+
+@dataclass
+class PurifierChildLockPreference(ResponseBaseModel):
+    """Auto child lock preference in the Vital Pet and Vital Pet Pro status response."""
+
+    childLockAutoSwitch: int
+    childLockAutoSwitchTime: int
+
+
+@dataclass
+class PurifierAutoCleanPreference(ResponseBaseModel):
+    """Self-cleaning state in the Vital Pet Pro status response.
+
+    `autoCleanState` is 1 while a run is active and 0 when idle; the
+    times are in seconds.
+    """
+
+    autoCleanState: int
+    autoCleanRemainTime: int | None = None
+    autoCleanTotalTime: int | None = None
+    previousCleanTime: int | None = None
+
+
+@dataclass
 class PurifierNightlight(ResponseBaseModel):
     """Purifier Nightlight Response Dict."""
 
@@ -116,7 +263,7 @@ class PurifierCoreDetailsResult(InnerPurifierBaseResult):
     filter_life: int
     mode: str
     level: int
-    device_error_code: int
+    device_error_code: int | None = None
     levelNew: int | None = None
     air_quality: int | None = None
     display: bool | None = None
