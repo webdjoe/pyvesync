@@ -252,7 +252,7 @@ assert api_bool == True
 
 ## Device Map
 
-All features and configuration options for devices are held in the `pyvesync.device_map` module. Older versions of pyvesync held the device configuration in each device module, all of these have moved to the `device_map` module. Each product type has a dataclass structure that is used to define all of the configuration options for each type. The `device_map.get_device_config(device_type: str)` method is used to lookup the configuration dataclass instance by the `deviceType` value in the device list response.
+All features and configuration options for devices are held in the `pyvesync.device_map` module. Older versions of pyvesync held the device configuration in each device module, all of these have moved to the `device_map` module. Each product type has a dataclass structure that is used to define all of the configuration options for each type. The `device_map.get_device_config(device_type: str, config_module: str | None = None)` method looks up the configuration dataclass instance: first by the `configModule` value, for entries that list it in `config_modules`, then by the `deviceType` value in the device list response.
 
 There are also methods for each device to return the device configuration with the correct type, such as `get_outlet()`, `get_switch()`, `get_bulb()`, `get_fan()`, `get_purifier()`, `get_humidifier()`, `get_air_fryer()` and `get_thermostat()`. For example, `get_outlet()` returns the configuration for the outlet device. The configuration is a dataclass that contains all of the attributes for that device type. The configuration is used to define the attributes in the device state class.
 

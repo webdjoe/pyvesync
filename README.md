@@ -212,9 +212,9 @@ pip install pyvesync
 4. Voltson Smart WiFi Outlet - Round (10A model ESW10-USA)
 5. Voltson Smart WiFi Outlet - Rectangle (15A model ESW15-USA)
 6. Two Plug Outdoor Outlet (ESO15-TB) (Each plug is a separate `VeSyncOutlet` object, energy readings are for both plugs combined)
-7. BSDOG / Greensun Smart Outlet Series (BSDOG01, BSDOG02, WYSMTOD16A, WM-PLUG and more)
-8. WHOGPLUG / Greensun Smart Plug
-9. WYLDR Smart Plug (WYLDR16A1081) (Supports energy monitoring but not energy history)
+7. BSDOG / Greensun Smart Outlet Series (BSDOG01, BSDOG02, WYSMTOD16A, WM-PLUG and more). A BSDOG02 on config module `BS_WFBO_OTL_BSDOG02_UN` uses the WHOG class.
+8. WHOGPLUG / Greensun Smart Plug (WHOGPLUG, WYZYOGMINIPLUG, WYZYOG-HWPLUG16A). A WHOGPLUG on config module `WH_WFBO_OTL_S_WHOGPLUG_UN` uses the BSDOG class.
+9. WYLDR Smart Plug (WYLDR16A1080, WYLDR16A1081)
 10. Sagewe 15A Smart Plug with Energy Monitoring (F3s202-USVC)
 
 <!--SUPPORTED OUTLETS END-->
@@ -240,6 +240,10 @@ pip install pyvesync
 7. Vital 100S / 200S
 8. Everest Air
 9. Sprout Air Purifier
+10. Vital Pet Pro (LAP-P501S)
+11. Vital Pet (LAP-P201S-WUS)
+12. Core 300S MaxAQ / Eleva 300X (LAP-C341S)
+13. Eleva 500X (LAP-C511S)
 
 ### Etekcity / Valceno Bulbs
 
@@ -272,6 +276,7 @@ pip install pyvesync
 4. Cosori Dual Blaze 6.8 Quart Air Fryer (CAF-P583S)
 5. Cosori Dual Air Fryer (CAF-TF101S)
 6. Cosori Turbo Tower Pro Smart Air Fryer (CAF-DC111S-AEU)
+7. Cosori Smart 5.8 Quart Air Fryer (CS358-AF)
 
 ### Thermostats
 
@@ -476,7 +481,7 @@ if __name__ == "__main__":
 Contributions — from humans and AI coding assistants alike — must follow three rules. These keep the library correct and maintainable. See the [contributing guide](https://webdjoe.github.io/pyvesync/latest/development/contributing) for full detail.
 
 1. **Follow the intended architecture.** New devices are added through the three-tier hierarchy (base class → concrete device + API mixin → device map), with state in the device's `DeviceState` subclass, models in `models/`, and constants in `pyvesync.const`. API request/response shapes must come from a real packet capture — never invented.
-2. **Verify on real hardware before merge.** New device support and any change to device behavior must be tested on the physical device, and the pull request must state the model and firmware version tested. Testing only through Home Assistant does not count.
+2. **Verify on real hardware before merge.** New device support and any change to device behavior must be tested on the physical device, and the pull request must state the model tested. Testing only through Home Assistant does not count.
 3. **One change per pull request.** Each PR must be a single feature, fix, or edit. Large or mixed PRs that bundle unrelated changes will be asked to be broken up before review.
 
 > **Using an AI assistant?** Agent instructions live in [`AGENTS.md`](AGENTS.md), which Codex and most tools read directly; [`CLAUDE.md`](CLAUDE.md) imports it for Claude Code. Point your assistant at it and the [contributing guide](https://webdjoe.github.io/pyvesync/latest/development/contributing). You are responsible for the result: it must follow the architecture, must not fabricate API fields, must not be submitted without real-device testing, and must be a single focused change.

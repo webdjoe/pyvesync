@@ -3,6 +3,7 @@
 - ``VeSyncAirFryer158``: CS137/CS158 (Bypass V1 API, times in minutes).
 - ``VeSyncTurboBlazeFryer``: CAF-DC601S (bypassV2 ``startCook``).
 - ``VeSyncDualBlazeFryer``: CAF-P583S (bypassV2 ``startCook``).
+- ``VeSyncAirFryer358``: CS358-AF (TurboBlaze protocol, preheat handoff).
 - ``VeSyncDualAirFryer``: CAF-TF101S / CAF-TF102S / CAF-DC111S (bypassV2
   ``startMultiCook``, two chambers).
 
@@ -11,18 +12,21 @@ not call ``update()``. Call ``update()`` to read what the device reports. A
 failed or unreadable poll logs and leaves the state unchanged. The CS137/CS158
 ``end()``, ``stop()``, ``resume()`` and ``cook_from_preheat()`` choose the cook
 or preheat command from the last known state, which every successful command
-keeps in the phase it sent.
+keeps in the phase it sent. The CS358 ``cook_from_preheat()`` sends
+``preheatCook`` only from ``PREHEAT_END``.
 """
 
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from typing_extensions import deprecated
 
 from pyvesync.base_devices import VeSyncFryer
 from pyvesync.const import (
+    AIRFRYER_CS358_CONFIG_MODULE,
     AIRFRYER_PID_MAP,
     BYPASSV2_SUB_DEVICE_PAYLOAD,
     AirFryer158Command,
@@ -60,12 +64,12 @@ class VeSyncAirFryer158(VeSyncFryer):
     """Cosori CS137/CS158 air fryer (Bypass V1 API).
 
     The API counts time in whole minutes, so times are truncated to the minute
-    when sent, and a cook time under 60 seconds is rejected. This is the only
-    fryer class that implements ``stop()``, ``resume()`` and
-    ``cook_from_preheat()``. They and ``end()`` choose the cook or preheat
-    command from the last known state. ``stop()`` and ``resume()`` are sent in
-    any state (the cook command when not preheating), and every successful
-    command sets the state to the phase it sent, so the next command matches.
+    when sent, and a cook time under 60 seconds is rejected. ``stop()``,
+    ``resume()``, ``cook_from_preheat()`` and ``end()`` choose the cook or
+    preheat command from the last known state. ``stop()`` and ``resume()`` are
+    sent in any state (the cook command when not preheating), and every
+    successful command sets the state to the phase it sent, so the next
+    command matches.
     A device whose config module is not in ``AIRFRYER_PID_MAP`` raises
     ``VeSyncError``, and the device container skips it with a warning.
 
@@ -202,7 +206,11 @@ class VeSyncAirFryer158(VeSyncFryer):
         return resp_dict
 
     def _build_base_request(
-        self, cook_set_time: int, recipe: AirFryerPresetRecipe | None = None
+        self,
+        cook_set_time: int,
+        recipe: AirFryerPresetRecipe | None = None,
+        *,
+        ready_start: bool,
     ) -> dict[str, int | str | bool]:
         """Build base cook or preheat request body.
 
@@ -226,7 +234,7 @@ class VeSyncAirFryer158(VeSyncFryer):
         cook_base['accountId'] = self.manager.account_id
         cook_base['tempUnit'] = self.temp_unit.label
         # readyStart False starts the cook at once; True waits for the start button.
-        cook_base['readyStart'] = False
+        cook_base['readyStart'] = ready_start
         return cook_base
 
     def _build_cook_request(
@@ -234,9 +242,11 @@ class VeSyncAirFryer158(VeSyncFryer):
         cook_time: int,
         cook_temp: int,
         recipe: AirFryerPresetRecipe | None = None,
+        *,
+        ready_start: bool,
     ) -> dict[str, int | str | bool]:
         """Internal command to build cookMode API command."""
-        cook_mode = self._build_base_request(cook_time, recipe)
+        cook_mode = self._build_base_request(cook_time, recipe, ready_start=ready_start)
         cook_mode['appointmentTs'] = 0
         cook_mode['cookSetTemp'] = cook_temp
         cook_mode['cookStatus'] = AirFryer158Command.COOKING
@@ -248,12 +258,16 @@ class VeSyncAirFryer158(VeSyncFryer):
         preheat_time: int,
         cook_temp: int,
         recipe: AirFryerPresetRecipe | None = None,
+        *,
+        ready_start: bool,
     ) -> dict[str, int | str | bool]:
         """Internal command to build preheat API command.
 
         Both times are in the device's API time units.
         """
-        preheat_mode = self._build_base_request(cook_time, recipe)
+        preheat_mode = self._build_base_request(
+            cook_time, recipe, ready_start=ready_start
+        )
         preheat_mode['targetTemp'] = cook_temp
         preheat_mode['preheatSetTime'] = preheat_time
         preheat_mode['preheatStatus'] = AirFryer158Command.HEATING
@@ -300,6 +314,15 @@ class VeSyncAirFryer158(VeSyncFryer):
             return None
         if return_status.tempUnit is not None:
             self.temp_unit = return_status.tempUnit
+        if (
+            return_status.preheatSetTime is not None
+            and return_status.cookSetTime is None
+            and return_status.cookLastTime is None
+        ):
+            # The preheat statuses (heating, preheatStop, preheatEnd, pullOut
+            # during preheat) report no cook time, so drop the last program's.
+            self.state.cook_set_time = None
+            self.state.cook_last_time = None
         return self.state.set_state(
             cook_status=self.status_map[return_status.cookStatus],
             cook_time=return_status.cookSetTime,
@@ -391,6 +414,7 @@ class VeSyncAirFryer158(VeSyncFryer):
         recipe: AirFryerPresetRecipe,
         *,
         chamber: AirFryerChamber | int = AirFryerChamber.CHAMBER_1,
+        ready_start: bool = True,
     ) -> bool:
         if self._validate_chamber(chamber) is None:
             return False
@@ -404,19 +428,34 @@ class VeSyncAirFryer158(VeSyncFryer):
             if recipe.preheat_time is not None
             else None
         )
+        # With readyStart this fryer has no ready status: it waits for its start
+        # button as cookStop, or preheatStop for a preheat, with the time not
+        # counting down.
         if preheat_time is not None and preheat_time > 0:
-            cook_status = AirFryerCookStatus.HEATING
+            cook_status = (
+                AirFryerCookStatus.PREHEAT_STOP
+                if ready_start
+                else AirFryerCookStatus.HEATING
+            )
             preheat_req = self._build_preheat_request(
                 cook_time=cook_time,
                 preheat_time=preheat_time,
                 cook_temp=recipe.target_temp,
                 recipe=recipe,
+                ready_start=ready_start,
             )
             cmd = {'preheat': preheat_req}
         else:
-            cook_status = AirFryerCookStatus.COOKING
+            cook_status = (
+                AirFryerCookStatus.COOK_STOP
+                if ready_start
+                else AirFryerCookStatus.COOKING
+            )
             cook_req = self._build_cook_request(
-                cook_time=cook_time, cook_temp=recipe.target_temp, recipe=recipe
+                cook_time=cook_time,
+                cook_temp=recipe.target_temp,
+                recipe=recipe,
+                ready_start=ready_start,
             )
             cmd = {'cookMode': cook_req}
         json_cmd = {'jsonCmd': cmd}
@@ -424,6 +463,10 @@ class VeSyncAirFryer158(VeSyncFryer):
         r = Helpers.process_dev_response(logger, 'set_mode_from_recipe', self, resp)
         if r is None:
             return False
+        if cook_status == AirFryerCookStatus.PREHEAT_STOP:
+            # The waiting preheat reports no cook time, and the stop state keeps
+            # the stored one, so clear what the last program left.
+            self.state.set_standby()
         self.state.set_state(
             cook_status=cook_status,
             cook_time=cook_time,
@@ -435,7 +478,7 @@ class VeSyncAirFryer158(VeSyncFryer):
         )
         return True
 
-    async def set_mode(
+    async def set_mode(  # noqa: PLR0913
         self,
         cook_time: int,
         cook_temp: int,
@@ -444,6 +487,7 @@ class VeSyncAirFryer158(VeSyncFryer):
         preheat_time: int | None = None,
         cook_mode: str | None = None,
         chamber: AirFryerChamber | int = AirFryerChamber.CHAMBER_1,
+        ready_start: bool = True,
     ) -> bool:
         unit = self._resolve_temp_unit(temp_unit)
         if unit is None:
@@ -453,7 +497,9 @@ class VeSyncAirFryer158(VeSyncFryer):
         )
         if recipe is None:
             return False
-        return await self.set_mode_from_recipe(recipe, chamber=chamber)
+        return await self.set_mode_from_recipe(
+            recipe, chamber=chamber, ready_start=ready_start
+        )
 
     async def cook_from_preheat(
         self, chamber: AirFryerChamber | int = AirFryerChamber.CHAMBER_1
@@ -499,7 +545,7 @@ class VeSyncTurboBlazeFryer(BypassV2Mixin, VeSyncFryer):
         return None
 
     def _cook_request_dict(
-        self, recipe: AirFryerPresetRecipe
+        self, recipe: AirFryerPresetRecipe, *, ready_start: bool
     ) -> dict[str, int | str | bool | dict]:
         """Build the startCook data values from a recipe."""
         cook_req: dict[str, int | str | bool | dict] = {}
@@ -509,7 +555,7 @@ class VeSyncTurboBlazeFryer(BypassV2Mixin, VeSyncFryer):
         cook_req['hasWarm'] = False
         cook_req['mode'] = recipe.cook_mode
         # readyStart False starts the cook at once; True waits for the start button.
-        cook_req['readyStart'] = False
+        cook_req['readyStart'] = ready_start
         cook_req['recipeId'] = recipe.recipe_id
         cook_req['recipeName'] = recipe.recipe_name
         cook_req['recipeType'] = recipe.recipe_type
@@ -522,9 +568,11 @@ class VeSyncTurboBlazeFryer(BypassV2Mixin, VeSyncFryer):
         }
         return cook_req
 
-    def _build_cook_request(self, recipe: AirFryerPresetRecipe) -> RequestBaseModel:
+    def _build_cook_request(
+        self, recipe: AirFryerPresetRecipe, *, ready_start: bool
+    ) -> RequestBaseModel:
         return models.FryerTurboBlazeRequestData.from_dict(
-            self._cook_request_dict(recipe)
+            self._cook_request_dict(recipe, ready_start=ready_start)
         )
 
     async def get_details(self) -> None:
@@ -620,6 +668,7 @@ class VeSyncTurboBlazeFryer(BypassV2Mixin, VeSyncFryer):
         recipe: AirFryerPresetRecipe,
         *,
         chamber: AirFryerChamber | int = AirFryerChamber.CHAMBER_1,
+        ready_start: bool = True,
     ) -> bool:
         if self._validate_chamber(chamber) is None:
             return False
@@ -628,7 +677,7 @@ class VeSyncTurboBlazeFryer(BypassV2Mixin, VeSyncFryer):
             return False
         recipe = prepared
         payload_method = 'startCook'
-        data = self._build_cook_request(recipe)
+        data = self._build_cook_request(recipe, ready_start=ready_start)
         resp = await self.call_bypassv2_api(
             payload_method=payload_method,
             data=data.to_dict(),
@@ -643,11 +692,16 @@ class VeSyncTurboBlazeFryer(BypassV2Mixin, VeSyncFryer):
             if recipe.preheat_time
             else None
         )
-        self.state.set_state(
+        if ready_start:
+            # The fryer waits for its start button.
+            cook_status = AirFryerCookStatus.READY
+        elif preheat_time:
             # A program with preheat runs the preheat phase first.
-            cook_status=AirFryerCookStatus.HEATING
-            if preheat_time
-            else AirFryerCookStatus.COOKING,
+            cook_status = AirFryerCookStatus.HEATING
+        else:
+            cook_status = AirFryerCookStatus.COOKING
+        self.state.set_state(
+            cook_status=cook_status,
             cook_time=cook_time,
             cook_last_time=cook_time,
             cook_temp=recipe.target_temp,
@@ -657,7 +711,7 @@ class VeSyncTurboBlazeFryer(BypassV2Mixin, VeSyncFryer):
         )
         return True
 
-    async def set_mode(
+    async def set_mode(  # noqa: PLR0913
         self,
         cook_time: int,
         cook_temp: int,
@@ -666,6 +720,7 @@ class VeSyncTurboBlazeFryer(BypassV2Mixin, VeSyncFryer):
         preheat_time: int | None = None,
         cook_mode: str | None = None,
         chamber: AirFryerChamber | int = AirFryerChamber.CHAMBER_1,
+        ready_start: bool = True,
     ) -> bool:
         unit = self._resolve_temp_unit(temp_unit)
         if unit is None:
@@ -675,7 +730,9 @@ class VeSyncTurboBlazeFryer(BypassV2Mixin, VeSyncFryer):
         )
         if recipe is None:
             return False
-        return await self.set_mode_from_recipe(recipe, chamber=chamber)
+        return await self.set_mode_from_recipe(
+            recipe, chamber=chamber, ready_start=ready_start
+        )
 
 
 class VeSyncDualBlazeFryer(VeSyncTurboBlazeFryer):
@@ -694,11 +751,100 @@ class VeSyncDualBlazeFryer(VeSyncTurboBlazeFryer):
     def _payload_update(self) -> dict | None:
         return dict(BYPASSV2_SUB_DEVICE_PAYLOAD)
 
-    def _build_cook_request(self, recipe: AirFryerPresetRecipe) -> RequestBaseModel:
-        cook_req = self._cook_request_dict(recipe)
+    def _build_cook_request(
+        self, recipe: AirFryerPresetRecipe, *, ready_start: bool
+    ) -> RequestBaseModel:
+        cook_req = self._cook_request_dict(recipe, ready_start=ready_start)
         cook_req['accountID'] = cook_req.pop('accountId')
         cook_req['hasLinkage'] = False
         return models.FryerDualBlazeRequestData.from_dict(cook_req)
+
+
+class VeSyncAirFryer358(VeSyncTurboBlazeFryer):
+    """Cosori CS358-AF air fryer (US), on the TurboBlaze bypassV2 protocol.
+
+    The start, end and status requests are the ``VeSyncTurboBlazeFryer`` ones.
+    Only the ``AIRFRYER_CS358_CONFIG_MODULE`` (US) is supported; any other
+    config module raises ``VeSyncError``, and the device container skips the
+    device with a warning. A recipe is sent with its mode's own recipe ID,
+    name and type, as the app sends it.
+    ``current_temp`` is None. ``cook_from_preheat()`` starts the loaded cook
+    from ``PREHEAT_END``; ``stop()`` and ``resume()`` are not implemented and
+    return False.
+
+    Args:
+        details (ResponseDeviceDetailsModel): Device details.
+        manager (VeSync): Manager class.
+        feature_map (AirFryerMap): Device feature map.
+    """
+
+    __slots__ = ()
+
+    def __init__(
+        self,
+        details: ResponseDeviceDetailsModel,
+        manager: VeSync,
+        feature_map: AirFryerMap,
+    ) -> None:
+        """Init the VeSync CS358 Air Fryer class."""
+        super().__init__(details, manager, feature_map)
+        if self.config_module != AIRFRYER_CS358_CONFIG_MODULE:
+            msg = (
+                'Report this error as an issue - '
+                f'{self.config_module} is not a supported config module for '
+                f'{self.device_type}'
+            )
+            raise VeSyncError(msg)
+
+    def _prepare_recipe(
+        self, recipe: AirFryerPresetRecipe
+    ) -> AirFryerPresetRecipe | None:
+        """Check a recipe and give it its mode's own recipe ID, name and type.
+
+        The app sends each mode with one recipe only (Custom is ID 11,
+        ``Manual``), so a recipe from another fryer, such as
+        ``AirFryerPresets.custom``, is sent as this fryer's.
+
+        Args:
+            recipe (AirFryerPresetRecipe): The caller's recipe, not changed.
+
+        Returns:
+            AirFryerPresetRecipe | None: The copy to send, or None (after a
+            warning) if a check fails.
+        """
+        prepared = super()._prepare_recipe(recipe)
+        mode = self.get_cook_mode(recipe.cook_mode)
+        if prepared is None or mode is None:
+            return None
+        return replace(
+            prepared,
+            recipe_id=mode.recipe_id,
+            recipe_name=mode.recipe_name,
+            recipe_type=mode.recipe_type,
+        )
+
+    async def get_details(self) -> None:
+        await super().get_details()
+        # currentTemp is 0 in every captured CS358 poll; it is not a reading.
+        self.state.current_temp = None
+
+    async def cook_from_preheat(
+        self, chamber: AirFryerChamber | int = AirFryerChamber.CHAMBER_1
+    ) -> bool:
+        if self._validate_chamber(chamber) is None:
+            return False
+        if self.state.cook_status != AirFryerCookStatus.PREHEAT_END:
+            logger.debug('Cannot start cook from preheat for %s', self.device_name)
+            return False
+        resp = await self.call_bypassv2_api(
+            payload_method='preheatCook',
+            payload_update=self._payload_update(),
+        )
+        r = Helpers.process_dev_response(logger, 'cook_from_preheat', self, resp)
+        if r is None:
+            return False
+        self.state.set_state(cook_status=AirFryerCookStatus.COOKING)
+        return True
 
 
 class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
@@ -719,12 +865,14 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
     a Sync cook with different settings per chamber, on fryers with the
     ``CHAMBER_MODES`` feature; other fryers need the app or the fryer for that.
 
-    The device has no preheat, pause, or resume API: ``preheat_time`` and a
-    recipe's ``preheat_time`` are ignored, and ``stop()`` / ``resume()``
-    return False. Pausing is handled physically by pulling the basket out,
-    which triggers a ``cookStop`` or ``pullOut`` state. Pushing the basket
-    back in resumes cooking automatically. The status has no temperature
-    reading, so ``current_temp`` stays None.
+    The device has no preheat API: ``preheat_time`` and a recipe's
+    ``preheat_time`` are ignored. ``stop()`` / ``resume()`` send
+    ``pauseWork`` / ``resumeWork`` on fryers with the ``RESUMABLE`` feature
+    (CAF-DC111S-AEU) and return False without a request on the others.
+    Pulling the basket out also pauses a cook, which triggers a ``cookStop``
+    or ``pullOut`` state. Pushing the basket back in resumes cooking
+    automatically. The status has no temperature reading, so
+    ``current_temp`` stays None.
 
     Args:
         details (ResponseDeviceDetailsModel): Device details.
@@ -981,7 +1129,8 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
         Needs the ``RESUMABLE`` feature. ``BOTH`` pauses both chambers in one
         request. During a Sync cook the other chamber's ``HOLD`` wait stops
         counting down too. The paused chamber reports ``cookStop`` and keeps
-        its remaining time.
+        its remaining time. A ``READY`` chamber, which waits for the start
+        button, stays ``READY`` locally: no capture shows a pause there.
 
         Args:
             chamber (AirFryerChamber | int): Chamber to pause.
@@ -993,7 +1142,7 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
         if states is None:
             return False
         for state in states:
-            if state.is_in_cook_mode:
+            if state.is_in_cook_mode and state.cook_status != AirFryerCookStatus.READY:
                 state.set_cook_stop_state()
         return True
 
@@ -1061,6 +1210,7 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
         recipe: AirFryerPresetRecipe,
         *,
         chamber: AirFryerChamber | int = AirFryerChamber.CHAMBER_1,
+        ready_start: bool = True,
     ) -> bool:
         """Start cooking with a preset recipe.
 
@@ -1068,6 +1218,8 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
             recipe: The preset recipe to use. Its ``preheat_time`` is ignored.
             chamber (AirFryerChamber | int): Chamber to cook in. ``BOTH``
                 cooks both chambers in sync.
+            ready_start (bool): True (the default) waits for the start button
+                on the fryer; False starts the cook at once.
 
         Returns:
             True if the command was successful.
@@ -1080,7 +1232,7 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
             return False
         cook_configs = self._build_cook_configs(prepared, member)
         return await self._start_cook_configs(
-            cook_configs, member, self._get_sync_type(member)
+            cook_configs, member, self._get_sync_type(member), ready_start=ready_start
         )
 
     async def _start_cook_configs(
@@ -1088,6 +1240,8 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
         configs: list[models.FryerDualCookConfig],
         chamber: AirFryerChamber,
         sync_type: AirFryerSyncType,
+        *,
+        ready_start: bool,
     ) -> bool:
         """Send validated configs to ``startMultiCook`` and update the state.
 
@@ -1095,6 +1249,7 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
             configs: The chamber configs to start.
             chamber: Validated chamber sent as ``workChamber``.
             sync_type: The ``syncType`` to send.
+            ready_start: Send ``readyStart``: wait for the start button.
 
         Returns:
             True if the command was successful.
@@ -1105,7 +1260,7 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
                 'cookConfigs': [c.to_dict() for c in configs],
                 # readyStart False starts the cook at once; True waits for the
                 # start button.
-                'readyStart': False,
+                'readyStart': ready_start,
                 'syncType': int(sync_type),
                 'tempUnit': self.temp_unit.code,
                 'workChamber': int(chamber),
@@ -1127,20 +1282,26 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
         elif self.work_chamber == AirFryerChamber.WHOLE:
             self._set_reported_work_chamber(None)
         # In a Sync cook with different times, the shorter chamber waits for the
-        # difference so both finish together.
+        # difference so both finish together. With ready_start that wait starts
+        # only with the cook, so a READY chamber keeps its own cook time.
         longest = max(config.cookSetTime for config in configs)
         separate_times = sync_type == AirFryerSyncType.SYNC and any(
             config.cookSetTime != longest for config in configs
         )
         for config in configs:
             wait_time = longest - config.cookSetTime if separate_times else 0
-            # readyStart is False, so the cook starts without the start button.
+            if ready_start:
+                cook_status = AirFryerCookStatus.READY
+            elif wait_time:
+                cook_status = AirFryerCookStatus.HOLD
+            else:
+                cook_status = AirFryerCookStatus.COOKING
             self._chamber_state(AirFryerChamber(config.chamber)).set_state(
-                cook_status=(
-                    AirFryerCookStatus.HOLD if wait_time else AirFryerCookStatus.COOKING
-                ),
+                cook_status=cook_status,
                 cook_time=config.cookSetTime,
-                cook_last_time=wait_time or config.cookSetTime,
+                cook_last_time=wait_time
+                if cook_status == AirFryerCookStatus.HOLD
+                else config.cookSetTime,
                 total_last_time=longest if separate_times else None,
                 cook_temp=config.cookTemp,
                 cook_mode=config.mode,
@@ -1154,10 +1315,11 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
         chamber_2: AirFryerPresetRecipe | None = None,
         *,
         sync_type: AirFryerSyncType = AirFryerSyncType.SYNC,
+        ready_start: bool = True,
     ) -> bool:
         if AirFryerFeatures.CHAMBER_MODES not in self.features:
             return await super().set_chamber_modes(
-                chamber_1, chamber_2, sync_type=sync_type
+                chamber_1, chamber_2, sync_type=sync_type, ready_start=ready_start
             )
         if sync_type not in (
             AirFryerSyncType.OFF,
@@ -1181,9 +1343,11 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
             *self._build_cook_configs(first, AirFryerChamber.CHAMBER_1),
             *self._build_cook_configs(second, AirFryerChamber.CHAMBER_2),
         ]
-        return await self._start_cook_configs(configs, AirFryerChamber.BOTH, sync_type)
+        return await self._start_cook_configs(
+            configs, AirFryerChamber.BOTH, sync_type, ready_start=ready_start
+        )
 
-    async def set_mode(
+    async def set_mode(  # noqa: PLR0913
         self,
         cook_time: int,
         cook_temp: int,
@@ -1192,6 +1356,7 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
         preheat_time: int | None = None,
         cook_mode: str | None = None,
         chamber: AirFryerChamber | int = AirFryerChamber.CHAMBER_1,
+        ready_start: bool = True,
     ) -> bool:
         """Set cooking mode with manual parameters.
 
@@ -1206,6 +1371,8 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
                 mode string (e.g. 'AirFry'). None uses the default preset.
             chamber (AirFryerChamber | int): Chamber to cook in. ``BOTH``
                 cooks both chambers in sync.
+            ready_start (bool): True (the default) waits for the start button
+                on the fryer; False starts the cook at once.
 
         Returns:
             True if the command was successful.
@@ -1219,4 +1386,6 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
         )
         if recipe is None:
             return False
-        return await self.set_mode_from_recipe(recipe, chamber=chamber)
+        return await self.set_mode_from_recipe(
+            recipe, chamber=chamber, ready_start=ready_start
+        )

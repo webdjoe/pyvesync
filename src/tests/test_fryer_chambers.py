@@ -9,6 +9,7 @@ import pytest
 from base_test_cases import TestBase
 from call_json_fryers import AIR_FRYER_COOKING_DETAILS
 from defaults import build_bypass_v2_response
+from test_fryer_captures import _cs358_status
 from utils import parse_args
 
 from pyvesync.const import AirFryerChamber, AirFryerCookStatus, AirFryerFeatures, AirFryerSyncType
@@ -280,13 +281,25 @@ class TestChamberInterface(TestBase):
         assert fryer.get_chamber_state(chamber) is None
         assert 'chamber' in self.caplog.text.lower()
 
-    @pytest.mark.parametrize('setup_entry', ['CS158-AF', 'CAF-DC601S', 'CAF-P583S'])
+    @pytest.mark.parametrize(
+        'setup_entry', ['CS158-AF', 'CAF-DC601S', 'CAF-P583S', 'CS358-AF']
+    )
     @pytest.mark.parametrize('chamber', [Ch.CHAMBER_2, Ch.WHOLE, Ch.BOTH, 5])
     def test_single_chamber_rejects_other_chambers(self, setup_entry, chamber):
         fryer = self.get_device('air_fryers', setup_entry)
         self.mock_api.reset_mock()
         assert self.run_in_loop(fryer.set_mode, cook_time=600, cook_temp=fryer.min_temp, chamber=chamber) is False
         assert self.run_in_loop(fryer.end, chamber) is False
+        assert self.mock_api.call_count == 0
+
+    @pytest.mark.parametrize('chamber', [Ch.CHAMBER_2, Ch.WHOLE, Ch.BOTH, 5])
+    def test_cs358_handoff_rejects_other_chambers(self, chamber):
+        fryer = self.get_device('air_fryers', 'CS358-AF')
+        status = _cs358_status('preheatEnd', preheat=(240, 0, 350))
+        self.mock_api.return_value = (status, 200)
+        self.run_in_loop(fryer.update)
+        self.mock_api.reset_mock()
+        assert self.run_in_loop(fryer.cook_from_preheat, chamber) is False
         assert self.mock_api.call_count == 0
 
     def _start(self, fryer, chamber):
@@ -452,7 +465,7 @@ class TestChamberInterface(TestBase):
         fryer = self._dc111s()
         first = replace(fryer.get_mode_recipe('AirFry'), target_temp=180, cook_time=180)
         second = replace(fryer.get_mode_recipe('Bake'), target_temp=160, cook_time=300)
-        assert self.run_in_loop(fryer.set_chamber_modes, first, second)
+        assert self.run_in_loop(fryer.set_chamber_modes, first, second, ready_start=False)
         held, cooking = fryer.state_chamber_1, fryer.state_chamber_2
         assert held.cook_status == AirFryerCookStatus.HOLD
         assert held.cook_set_time == 180
@@ -470,7 +483,7 @@ class TestChamberInterface(TestBase):
         fryer = self._dc111s()
         first = replace(fryer.get_mode_recipe('AirFry'), cook_time=300)
         second = replace(fryer.get_mode_recipe('Bake'), cook_time=300)
-        assert self.run_in_loop(fryer.set_chamber_modes, first, second)
+        assert self.run_in_loop(fryer.set_chamber_modes, first, second, ready_start=False)
         for state in (fryer.state_chamber_1, fryer.state_chamber_2):
             assert state.cook_status == AirFryerCookStatus.COOKING
             assert state.total_last_time is None
@@ -487,7 +500,9 @@ class TestChamberInterface(TestBase):
     def test_match_copies_one_recipe_to_both_chambers(self):
         fryer = self._dc111s()
         source = replace(fryer.get_mode_recipe('Bake'), target_temp=180, cook_time=180)
-        assert self.run_in_loop(fryer.set_chamber_modes, source, sync_type=AirFryerSyncType.MATCH)
+        assert self.run_in_loop(
+            fryer.set_chamber_modes, source, sync_type=AirFryerSyncType.MATCH, ready_start=False
+        )
         data = self._start_data()
         assert data['syncType'] == AirFryerSyncType.MATCH
         assert data['workChamber'] == Ch.BOTH
@@ -507,7 +522,9 @@ class TestChamberInterface(TestBase):
         fryer = self._dc111s()
         first = replace(fryer.get_mode_recipe('AirFry'), target_temp=180, cook_time=180)
         second = replace(fryer.get_mode_recipe('Bake'), target_temp=160, cook_time=300)
-        assert self.run_in_loop(fryer.set_chamber_modes, first, second, sync_type=AirFryerSyncType.OFF)
+        assert self.run_in_loop(
+            fryer.set_chamber_modes, first, second, sync_type=AirFryerSyncType.OFF, ready_start=False
+        )
         data = self._start_data()
         assert data['syncType'] == AirFryerSyncType.OFF
         assert data['workChamber'] == Ch.BOTH
