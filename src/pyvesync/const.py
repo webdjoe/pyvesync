@@ -484,6 +484,7 @@ class AirQualityLevel(Enum):
 
     Note:
         Alias for "very good" is "excellent".
+        Alias for "fine" is "moderate".
         Alias for "bad" is "poor".
 
     Usage:
@@ -528,8 +529,8 @@ class AirQualityLevel(Enum):
 
         Note:
             Values are excellent, good, moderate and poor. Aliases are:
-            very good for excellent and bad for poor. Unknown is returned
-            if value is None or not in the list.
+            very good for excellent, fine for moderate, and bad for poor.
+            Unknown is returned if value is None or not in the list.
         """
         _string_to_enum = MappingProxyType(
             {
@@ -537,6 +538,7 @@ class AirQualityLevel(Enum):
                 'very good': cls.EXCELLENT,  # Alias
                 'good': cls.GOOD,
                 'moderate': cls.MODERATE,
+                'fine': cls.MODERATE,  # Alias
                 'poor': cls.POOR,
                 'bad': cls.POOR,  # Alias
                 'unknown': cls.UNKNOWN,
