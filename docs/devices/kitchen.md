@@ -194,9 +194,10 @@ After a successful request the chamber state is set to `READY` locally; the
 next `update()` replaces it with what the fryer reports.
 
 Both values were tested on the CAF-DC111S-AEU. The VeSync app's captured start
-requests send `readyStart` true on the CAF-TF101S, CAF-DC111S-AEU and
-CAF-DC601S. The CS137/CS158 captures send it false only, and that fryer
-reports no `ready` status, so how it handles a waiting cook is not known.
+requests send `readyStart` true on the CAF-TF101S, CAF-DC111S-AEU, CAF-DC601S,
+CAF-P583S-KUS and CS358-AF, and the CAF-DC601S and CS358-AF then report
+`ready`. The CS137/CS158 captures send it false only, and that fryer reports
+no `ready` status, so how it handles a waiting cook is not known.
 
 ## Controlling a cook
 

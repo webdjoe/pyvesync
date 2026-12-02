@@ -462,6 +462,7 @@ class TestFryerCaptures(TestBase):
     def _start_fryer(self, setup_entry: str) -> VeSyncFryer:
         """Build a fryer whose next start request is accepted."""
         fryer = self.get_device('air_fryers', setup_entry)
+        assert isinstance(fryer, VeSyncFryer)
         if setup_entry == 'CS158-AF':
             response = build_bypass_v1_response(result_dict={})
         else:
@@ -512,6 +513,36 @@ class TestFryerCaptures(TestBase):
             ready_start=ready_start,
         )
         assert self._sent_ready_start() is ready_start
+
+    def test_158_preheat_ready_start_default(self):
+        fryer = self._start_fryer('CS158-AF')
+        recipe = replace(AirFryerPresets.custom, cook_time=600, preheat_time=300)
+        assert self.run_in_loop(fryer.set_mode_from_recipe, recipe)
+        preheat = self._sent_body()['jsonCmd']['preheat']
+        assert preheat['readyStart'] is True
+        assert preheat['preheatSetTime'] == 5
+        assert fryer.state.cook_status == AirFryerCookStatus.READY
+        assert fryer.state.preheat_set_time == 300
+        # No capture shows a CS158 waiting with readyStart true. READY counts as
+        # cook mode, so end() sends the cookMode command until update() reports
+        # the fryer's own status.
+        assert self.run_in_loop(fryer.end)
+        assert self._sent_body()['jsonCmd'] == {'cookMode': {'cookStatus': 'end'}}
+
+    @pytest.mark.parametrize('setup_entry', ['CAF-DC601S', 'CS358-AF'])
+    def test_preheat_ready_start_default(self, setup_entry):
+        # DC601S capture 2026-01-01 20:38:51 and Air Fryer CS358.har entry 251:
+        # the app starts a preheat program with readyStart true and the fryer
+        # reports ready.
+        fryer = self._start_fryer(setup_entry)
+        assert self.run_in_loop(
+            fryer.set_mode, cook_time=720, cook_temp=350, preheat_time=240
+        )
+        data = self._sent_body()['payload']['data']
+        assert data['readyStart'] is True
+        assert data['hasPreheat'] == 1
+        assert fryer.state.cook_status == AirFryerCookStatus.READY
+        assert fryer.state.preheat_set_time == 240
 
     def test_dc111s_chamber_modes_ready_start_false(self):
         fryer = self._start_fryer('CAF-DC111S-AEU')
