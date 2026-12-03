@@ -32,19 +32,19 @@ All attributes and methods should be named using snake_case and follow the namin
 
 ### On/Off States
 
-States that have a string value, such as "on" or "off", should be appended with `_status`. For example, `device_status` or `connection_status`. The use of bool for on/off state attributes should be avoided. The `status` attributes should use a `StrEnum` constant from the `pyvesync.const` module.
+A state that is strictly on or off can be a bool named for the feature, such as `child_lock`. A state that can take more than two values, such as a night light that is on, off or dim, or a setting that is on, off or auto, must hold an enum member from the `pyvesync.const` module, such as `NightlightModes`, never a bool or a raw string. States that have a string value, such as "on" or "off", end in `_status`, for example `device_status`, `connection_status` or `nightlight_status`, and use a `StrEnum` constant from the `pyvesync.const` module.
 
-The general method to act on an on/off attribute should be `toggle_` and accept a boolean value. The method should be named `toggle_<attribute>` and the attribute should be set to the appropriate value. For example, `toggle_power` or `toggle_light_detection`. The method should accept a boolean value and set the attribute to the appropriate value.
+The general method to act on an on/off attribute is named `toggle_<attribute>` and takes `toggle: bool | None = None`. `True` or `False` sets the state, and `None` flips the current state. For example, `toggle_switch` or `toggle_light_detection`.
 
-The methods that specifically turn a device or or off should be named `turn_on_<attribute>` or `turn_off_<attribute>`. The attribute should be set to the appropriate value. For example, `turn_on_power` or `turn_off_light_detection`. The method should accept a boolean value and set the attribute to the appropriate value.
+The methods that specifically turn a feature on or off are named `turn_on_<attribute>` and `turn_off_<attribute>`. They take no arguments and call `toggle_<attribute>(True)` or `toggle_<attribute>(False)`. For example, `turn_on_child_lock` or `turn_off_light_detection`. Power uses `turn_on` and `turn_off`. The older `turn_<attribute>_on` names are deprecated aliases.
 
 With the exception of Air Fryers and Thermostats, all devices inherit from the `VeSyncBaseToggleDevice` class, which includes the `toggle_switch`, `turn_on` and `turn_off` methods.
 
 ### Named Modes and Levels
 
-For modes or levels, such as `fan_level` or `mode` attributes should use a `StrEnum` defined in the `pyvesync.const` module.
+Mode attributes such as `mode` hold a `StrEnum` value defined in the `pyvesync.const` module. Level attributes such as `fan_level` and `mist_level` are integers, checked against the levels in the device's `device_map` entry.
 
-To change the mode or level, the methods should be named as `set_<attribute>` and accept a string value. The method should be named `set_<attribute>` and the attribute should be set to the appropriate value. For example, `set_fan_level` or `set_mode`. The method should accept a string value and set the attribute to the appropriate value.
+To change a mode or level, the methods are named `set_<attribute>`. `set_mode(mode)` takes a mode string or `StrEnum` member. Level setters take an integer: `set_fan_speed(speed)` and `set_mist_level(level)`. Common modes also have shortcuts named `set_<mode>_mode()`, such as `set_sleep_mode()` and `set_auto_mode()`, which call `set_mode()`.
 
 ## Library Utils Module
 
@@ -56,7 +56,7 @@ The helpers module contains the `Validators`, `Helpers` and `Timer` classes that
 
 ## STRONG Typing of responses and requests
 
-All data coming in or going out should be strongly typed by a dataclass or TypedDict. The data models are located in the `pyvesync.models` module. The `pyvesync.models.base_models` contains the `DefaultValues` class that is used to hold the constant values that do not change with each API call. It can also contain class or static methods that do not accept any arguments.
+All data coming in or going out should be strongly typed by a dataclass or TypedDict. The data models are located in the `pyvesync.models` module. Responses are parsed into models, and request bodies are built from request models. Most Bypass V2 request `data` payloads are still plain dicts; they will be migrated to models, and new code builds them from a `RequestBaseModel` subclass. The `pyvesync.models.base_models` contains the `DefaultValues` class that is used to hold the constant values that do not change with each API call. It can also contain class or static methods that do not accept any arguments.
 
 The helper function `pyvesync.utils.helpers.Helpers.get_class_attributes` is used to fill the values of the API calls by looking up class attributes, such as `token` in the `VeSync` instance and `cid` in the device instance. It accepts a tuple of keys and pulls the values of each key as they are found in the passed object:
 
