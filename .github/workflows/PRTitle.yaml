@@ -15,3 +15,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           wip: true
+          types: |
+            feat
+            fix
+            docs
+            refactor
+            test
+            chore

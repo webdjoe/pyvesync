@@ -46,7 +46,7 @@ ignore = [
   "FBT002",  # boolean-default-value-positional-argument - IGNORE
   "INP001", # Implicit Namespace error  - IGNORE
   "TC003",  # Bug in TYPE_CHECKING recommendation for dataclasses - IGNORE
-  "D102",  # Missing docstring in public method - HANDLED BY flake8-docstrings
+  "D102",  # Missing docstring in public method - checked by pylint C0116
   "EXE002", # Use of exec - IGNORE
   "DTZ005",  # Use of datetime.now() without tz - IGNORE
   "CPY001",  # Missing copyright notice at top of file - IGNORE
@@ -56,8 +56,7 @@ ignore = [
 
 
 ]
-# Todo: Add exception classes EM102, BLE001, EM101
-# Todo: Fix import sorting issue I001
+# Todo: stop ignoring EM101 (raw strings in exception messages)
 unfixable = ["B"]
 
 [lint.flake8-quotes]
