@@ -35,31 +35,40 @@ class PurifierState(DeviceState):
     Attributes:
         active_time (int): Active time of device, defaults to None.
         connection_status (str): Connection status of device.
-        device (VeSyncOutlet): Device object.
+        device (VeSyncPurifier): Device object.
         device_status (str): Device status.
-        features (dict): Features of device.
+        features (list[str]): Features of device.
         last_update_ts (int): Last update timestamp of device, defaults to None.
         mode (str): Current mode of the purifier.
         fan_level (int): Current fan level of the purifier.
         fan_set_level (int): Set fan level of the purifier.
         filter_life (int): Filter life percentage of the purifier.
+        filter_open_state (bool): True when the device reports its filter
+            cover open (`filterOpenState`), defaults to False.
         auto_preference_type (str): Auto preference type of the purifier.
         auto_room_size (int): Auto room size of the purifier.
         auto_mode_type (str): Last known auto mode type on devices whose Auto
             mode is several work modes (`PurifierAutoModeTypes`).
-        air_quality_level (AirQualityLevel): Air quality level of the purifier.
+        air_quality_level (int): Air quality level (`AirQualityLevel`), from 1
+            (excellent) to 4 (poor), -1 when the reported level is not
+            recognised, or None when not reported. `air_quality_string` gives
+            the level name.
         child_lock (bool): Child lock status of the purifier.
-        display_status (str): Display status of the purifier.
-        display_set_status (str): Display set status of the purifier.
+        display_status (str): Whether the display is lit, 'on' or 'off'.
+        display_set_status (str): Display setting, 'on' or 'off'.
         display_forever (bool): Display forever status of the purifier.
         timer (Timer): Timer object for the purifier.
         pm25 (int): PM2.5 value of the purifier.
         pm1 (int): PM1 value of the purifier.
         pm10 (int): PM10 value of the purifier.
-        aq_percent (int): Air quality percentage of the purifier.
-        light_detection_switch (str): Light detection switch status of the purifier.
-        light_detection_status (str): Light detection status of the purifier.
-        nightlight_status (str): Nightlight status of the purifier.
+        aq_percent (int): Air quality percentage (`AQPercent`) on the Vital and
+            Everest purifiers. On the Sprout Air and Eleva purifiers it holds the
+            reported AQI (`AQI`).
+        light_detection_switch (str): Light detection setting, 'on' or 'off'.
+        light_detection_status (str): Whether the light sensor detects light
+            (`environmentLightState`), 'on' or 'off'.
+        nightlight_status (str): Night light status: 'on', 'off' or 'dim'
+            (`NightlightModes`) on the Core 200S, 'on' or 'off' on the Sprout Air.
         fan_rotate_angle (int): Fan rotate angle of the purifier.
         temperature (int): Temperature value of the purifier.
         humidity (int): Humidity value of the purifier.
@@ -225,7 +234,8 @@ class PurifierState(DeviceState):
     def air_quality_level(self) -> int | None:
         """Return air quality level in integer from 1-4.
 
-        Returns None if unknown.
+        Returns None if not reported, or -1 if the reported level is not
+        recognised.
         """
         if self._air_quality_level is None:
             return None
@@ -324,7 +334,7 @@ class VeSyncPurifier(VeSyncBaseToggleDevice):
         pid (str): Product ID of device, pulled by some devices on update.
         sub_device_no (int): Sub-device number of device.
         product_type (str): Product type of device.
-        features (dict): Features of device.
+        features (list[str]): Features of device.
         modes (list[str]): List of modes supported by the device.
         fan_levels (list[int]): List of fan levels supported by the device.
         nightlight_modes (list[str]): List of nightlight modes supported by the device.
@@ -714,21 +724,25 @@ class VeSyncPurifier(VeSyncBaseToggleDevice):
         return await self.set_nightlight_mode(NightlightModes.OFF)
 
     async def toggle_child_lock(self, toggle: bool | None = None) -> bool:
-        """Toggle Child Lock (Display Lock).
+        """Turn the child lock on or off.
 
         Args:
-            toggle (bool | None): Toggle child lock. If None, toggle state.
+            toggle (bool | None): True to lock, False to unlock. If None,
+                toggle the current state.
+
+        Returns:
+            bool: True if successful, False otherwise.
         """
         del toggle
         logger.debug('Child lock not configured for this device.')
         return False
 
     async def turn_on_child_lock(self) -> bool:
-        """Set child lock (display lock) to ON."""
+        """Turn the child lock on."""
         return await self.toggle_child_lock(True)
 
     async def turn_off_child_lock(self) -> bool:
-        """Set child lock (display lock) to OFF."""
+        """Turn the child lock off."""
         return await self.toggle_child_lock(False)
 
     @abstractmethod
@@ -749,7 +763,10 @@ class VeSyncPurifier(VeSyncBaseToggleDevice):
         """Set Purifier Fan Speed.
 
         Args:
-            speed (int | None): Fan speed to set. If None, use default speed.
+            speed (int | None): Fan speed to set, one of `self.fan_levels`. If
+                None, step up one level, wrapping from the highest level to the
+                lowest. The lowest level is sent when the current level is
+                unknown or not in `self.fan_levels`.
 
         Returns:
             bool: True if successful, False otherwise.
@@ -796,7 +813,9 @@ class VeSyncPurifier(VeSyncBaseToggleDevice):
         Args:
             preference (str): Auto preference to set, available preference is
                 found in `self.auto_preferences`.
-            room_size (int): Room size to set, defaults to 800ft2.
+            room_size (int): Room size to set in square feet, defaults to 800.
+                Some classes use a different default (600 on `VeSyncAirBaseV2`
+                and its subclasses).
 
         Returns:
             bool: True if successful, False otherwise.
@@ -896,7 +915,7 @@ class VeSyncPurifier(VeSyncBaseToggleDevice):
 
     @deprecated('Use `toggle_child_lock()` instead.')
     async def set_child_lock(self, toggle: bool) -> bool:
-        """Set child lock (display lock).
+        """Set the child lock.
 
         This has been deprecated in favor of `toggle_child_lock()`.
         """
@@ -904,7 +923,7 @@ class VeSyncPurifier(VeSyncBaseToggleDevice):
 
     @deprecated('Use `turn_on_child_lock()` instead.')
     async def child_lock_on(self) -> bool:
-        """Turn on child lock (display lock).
+        """Turn the child lock on.
 
         This has been deprecated, use `turn_on_child_lock()` instead.
         """

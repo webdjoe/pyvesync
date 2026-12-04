@@ -39,11 +39,13 @@ Authoritative references (read when the topic comes up):
    cannot be implemented. Say so instead of guessing.
 3. **Real-hardware verification is required before merge.** New device support
    and any device-behavior change must be tested on the physical device, and the
-   PR must state the model. Testing only through Home Assistant does not count.
+   PR must state the model. Testing through Home Assistant on the physical
+   device counts.
    An agent cannot verify hardware: never claim a device works, and flag that a
    human with the device must test it.
-4. **One change per PR.** A single feature, fix, or edit per branch/PR. Do not
-   batch unrelated or speculative edits into one large PR; split them.
+4. **Keep each PR's scope focused.** A PR covers one feature, fix or topic.
+   Related changes belong together (a group of doc fixes, or a device with its
+   timers and features); unrelated or speculative edits go in separate PRs.
 5. **Provide diagnostic info** when adding a device/feature or diagnosing a bug:
    model, `product_type`, region, pyvesync and Python version, a
    redacted `DEBUG` log, and `device.last_response`. See contributing.md for the
@@ -282,7 +284,8 @@ details in [src/tests/AGENTS.md](src/tests/AGENTS.md).
 ## Code style
 
 Config: `ruff.toml`, `mypy.ini`, `.pylintrc`, `setup.cfg` (flake8). Ruff and the
-pre-commit hooks apply to `src/pyvesync` only; `src/tests` is excluded.
+pre-commit hooks apply to `src/pyvesync` only (check-yaml and check-toml check
+every YAML and TOML file); `src/tests` is excluded.
 
 - Ruff `select = ["ALL"]` with a short ignore list; line length 90; 4-space indent.
 - Single quotes for strings, double quotes for docstrings.

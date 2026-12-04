@@ -1,10 +1,10 @@
 # Color Handlers
 
-The `pyvesync.utils.colors` module provides classes and functions for handling color conversions and representations. It includes the `Color` class, which serves as a base for color manipulation, and the `HSV` and `RGB` classes for specific color models. The `RGBNightlightColor` class provides the color helpers used by humidifiers with an RGB nightlight. The module is designed for internal use within the library and is not intended for public use.
+The `pyvesync.utils.colors` module provides classes and functions for handling color conversions and representations. It includes the `Color` class, which holds a color in both RGB and HSV form, and the `HSV` and `RGB` dataclasses that hold the values of each color model. The `RGBNightlightColor` class provides the color helpers used by humidifiers with an RGB nightlight. The module is designed for internal use within the library and is not intended for public use.
 
 ## Color class
 
-This is the primary class that holds the color data and provides methods for conversion between different color models (RGB, HSV). It also includes methods for validating color values and generating color strings in various formats.
+This is the primary class that holds the color data and provides methods for conversion between different color models (RGB, HSV). Create it with `Color.from_rgb()` or `Color.from_hsv()`, which validate the values and return `None` if they are out of range. RGB values are 0-255. HSV hue is 0-360, and saturation and value are 0-100.
 
 ::: pyvesync.utils.colors.Color
     handler: python

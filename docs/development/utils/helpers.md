@@ -4,13 +4,15 @@ The `pyvesync.utils.helpers` module contains utility functions and classes that 
 
 ## Timer class
 
+Holds a device timer in `state.timer`. See [Timers](../timers.md).
+
 ::: pyvesync.utils.helpers.Timer
     handler: python
     options:
-      members:
-        - update_ts
       show_root_heading: true
       show_source: true
+      filters:
+      - "!^_"
 
 ## Helper class
 
@@ -46,4 +48,41 @@ Contains common method to validate numerical values.
       filters:
       - "!Config"
       - "!^__.*"
+      - "!^_.*"
+
+## Converters Class
+
+Converts units: color temperature between Kelvin and percent, temperature between Celsius, Fahrenheit and Kelvin, and time between minutes and seconds.
+
+::: pyvesync.utils.helpers.Converters
+    handler: python
+    options:
+      show_root_heading: true
+      show_category_heading: true
+      show_root_toc_entry: true
+      inherited_members: false
+      show_source: true
+      filters:
+      - "!^_.*"
+
+## Oscillation Classes
+
+Dataclasses that hold the fan oscillation state, `state.oscillation_coordinates` and `state.oscillation_range`.
+
+::: pyvesync.utils.helpers.OscillationCoordinates
+    handler: python
+    options:
+      show_root_heading: true
+      show_if_no_docstring: true
+      show_source: true
+      filters:
+      - "!^_.*"
+
+::: pyvesync.utils.helpers.OscillationRange
+    handler: python
+    options:
+      show_root_heading: true
+      show_if_no_docstring: true
+      show_source: true
+      filters:
       - "!^_.*"

@@ -2,22 +2,15 @@
 
 This module provides classes for VeSync Switch Devices:
 
-    1. VeSyncSwitch: Abstract Base class for VeSync Switch Devices.
-    2. VeSyncWallSwitch: Class for VeSync Wall Switch Devices ESWL01 and ESWL03.
-    3. VeSyncDimmerSwitch: Class for VeSync Dimmer Switch Devices ESWD16.
+    1. VeSyncWallSwitch: Class for VeSync Wall Switch Devices ESWL01 and ESWL03.
+    2. VeSyncDimmerSwitch: Class for VeSync Dimmer Switch Devices ESWD16.
 
-
-Attributes:
-    feature_dict (dict): Dictionary of switch models and their supported features.
-        Defines the class to use for each switch model and the list of features
-    switch_modules (dict): Dictionary of switch models as keys and their associated
-        classes as string values.
+The abstract base class `VeSyncSwitch` is in `pyvesync.base_devices.switch_base`.
 
 Note:
-    The switch device is built from the `feature_dict` dictionary and used by the
-    `vesync.object_factory` during initial call to pyvesync.vesync.update() and
-    determines the class to instantiate for each switch model. These classes should
-    not be instantiated manually.
+    The manager creates switch devices from the `switch_modules` list in
+    `pyvesync.device_map` when it gets the device list (`VeSync.get_devices()`).
+    These classes should not be instantiated manually.
 """
 
 from __future__ import annotations
@@ -322,7 +315,7 @@ class VeSyncDimmerSwitch(BypassV1Mixin, VeSyncSwitch):
         return True
 
     async def set_brightness(self, brightness: int) -> bool:
-        """Set brightness of dimmer - 1 - 100."""
+        """Set brightness of dimmer, 0-100."""
         if not Validators.validate_zero_to_hundred(brightness):
             _LOGGER.warning('Invalid brightness - must be between 0 and 100')
             return False

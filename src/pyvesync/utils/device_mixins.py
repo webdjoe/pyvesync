@@ -41,17 +41,19 @@ def process_bypassv1_result(
     """Process the Bypass V1 API response.
 
     This will gracefully handle errors in the response and error codes,
-    logging them as needed. The return value is the built model.
+    logging them as needed. The `result` value of the response is built into
+    `model`.
 
     Args:
         device (VeSyncBaseDevice): The device object.
         logger (Logger): The logger to use for logging.
         method (str): The method used in the payload.
-        resp_dict (dict | str): The api response.
+        resp_dict (dict | None): The api response.
         model (type[T_MODEL]): The model to use for the response.
 
     Returns:
-        dict: The response data
+        T_MODEL | None: An instance of the result model, or None if the response
+            has an error or no `result`.
     """
     r_dict = Helpers.process_dev_response(logger, method, device, resp_dict)
     if r_dict is None or 'result' not in r_dict:
@@ -92,21 +94,22 @@ def process_bypassv2_result(
     resp_dict: dict | None,
     model: type[T_MODEL],
 ) -> T_MODEL | None:
-    """Process the Bypass V1 API response.
+    """Process the Bypass V2 API response.
 
     This will gracefully handle errors in the response and error codes,
-    logging them as needed. The return dictionary is the **inner** result value of
-    the API response.
+    logging them as needed. The **inner** result value of the API response
+    (`result.result`) is built into `model`.
 
     Args:
         device (VeSyncBaseDevice): The device object.
         logger (Logger): The logger to use for logging.
         method (str): The method used in the payload.
-        resp_dict (dict | str): The api response.
+        resp_dict (dict | None): The api response.
         model (type[T_MODEL]): The model to use for the response.
 
     Returns:
-        T_MODEL: An instance of the inner result model.
+        T_MODEL | None: An instance of the inner result model, or None if the
+            response or the inner result has an error.
     """
     r_dict = Helpers.process_dev_response(logger, method, device, resp_dict)
     if r_dict is None:
@@ -159,6 +162,9 @@ class BypassV2Mixin:
             data (dict | None): The data dict inside the payload value.
             method (str): The method to use in the outer body, defaults to bypassV2.
             payload_update (dict | None): Additional keys to add to the payload.
+
+        Returns:
+            RequestBypassV2: The request body for the Bypass V2 endpoint.
         """
         body = {}
         body = Helpers.get_defaultvalues_attributes(self.request_keys).copy()
@@ -185,12 +191,12 @@ class BypassV2Mixin:
             payload_method (str): The method to use in the payload dict.
             data (dict | None): The data to send in the request.
             method (str): The method to use in the outer body.
-            endpoint (str | None): The last part of the API url, defaults to
+            endpoint (str): The last part of the API url, defaults to
                 `bypassV2`, e.g. `/cloud/v2/deviceManaged/bypassV2`.
             payload_update (dict | None): Additional keys to add to the payload.
 
         Returns:
-            bytes: The response from the API request.
+            dict | None: The response from the API request.
         """
         request = self._build_request(payload_method, data, method, payload_update)
         endpoint = BYPASS_V2_BASE + endpoint
@@ -245,8 +251,8 @@ class BypassV1Mixin:
             method (str): The method to use in the outer body, defaults to bypass.
 
         Returns:
-            RequestBypassV1: The request body for the Bypass V1 endpoint, the correct
-            model is determined from the RequestBypassV1 discriminator.
+            RequestBypassV1: The request body for the Bypass V1 endpoint, built
+                from `request_model`.
         """
         body = Helpers.get_defaultvalues_attributes(self.request_keys).copy()
         body.update(Helpers.get_manager_attributes(self.manager, self.request_keys))
@@ -269,13 +275,13 @@ class BypassV1Mixin:
 
         Args:
             request_model (type[RequestBypassV1]): The request model to use.
-            update_dict (dict): Additional keys to add on.
+            update_dict (dict | None): Additional keys to add on.
             method (str): The method to use in the outer body.
-            endpoint (str | None): The last part of the url path, defaults to
+            endpoint (str): The last part of the url path, defaults to
                 `bypass`, e.g. `/cloud/v1/deviceManaged/bypass`.
 
         Returns:
-            bytes: The response from the API request.
+            dict | None: The response from the API request.
         """
         request = self._build_request(request_model, update_dict, method)
         url_path = BYPASS_V1_PATH + endpoint

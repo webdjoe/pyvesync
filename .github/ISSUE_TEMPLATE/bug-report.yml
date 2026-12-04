@@ -12,9 +12,14 @@ body:
 
         Redaction is on by default. While it is on, the `DEBUG` log replaces tokens,
         account IDs, email addresses and device identifiers with `##_REDACTED_##`.
-        It is set by the `redact` argument, `VeSync(username, password, redact=True)`,
-        and can be changed at any time with `manager.redact = True` (on) or
-        `manager.redact = False` (off). Keep it on for anything you post here.
+        Redaction is set by the `redact` argument,
+        `VeSync(username, password, redact=True)`, and can be changed at any time
+        with `manager.redact = True` (on) or `manager.redact = False` (off).
+        Keep it on for anything you post here.
+
+        This setting does not cover `device.to_json()`. Its output is not redacted
+        unless you call it with `redact=True`, which replaces the device `cid` and
+        name with `##_REDACTED_##`.
   - type: textarea
     id: description
     attributes:
@@ -36,14 +41,22 @@ body:
       placeholder: "e.g. 3.12"
     validations:
       required: true
+  - type: input
+    id: device_model
+    attributes:
+      label: Device model
+      description: The model number from the device label or the VeSync app.
+      placeholder: "e.g. LAP-C401S-WUSR"
+    validations:
+      required: true
   - type: textarea
     id: device_details
     attributes:
       label: Device details
       description: >-
-        Output of `device.to_json(state=True, indent=True)`. Redaction applies only
-        to the DEBUG log, not to this output: replace the `cid` and `device_name`
-        values before posting.
+        Output of `device.to_json(state=True, indent=True, redact=True)`.
+        `redact=True` replaces the `cid` and `device_name` values with
+        `##_REDACTED_##`; without it they are not redacted.
       render: json
     validations:
       required: true
@@ -67,5 +80,5 @@ body:
     id: last_response
     attributes:
       label: Last response
-      description: The `device.last_response.to_json(indent=True)` output for the failing call, if applicable.
+      description: The `device.last_response.to_json()` output for the failing device call. Required when a device call fails. It holds the raw API response and is not redacted, so check it before posting.
       render: json

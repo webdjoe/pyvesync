@@ -35,7 +35,7 @@ class SwitchState(DeviceState):
         connection_status (str): Connection status of device.
         device (VeSyncBaseDevice): Device object.
         device_status (str): Device status.
-        features (dict): Features of device.
+        features (list[str]): Features of device.
         last_update_ts (int): Last update timestamp of device, defaults to None.
         backlight_color (Color): The backlight color of the switch.
         brightness (int): The brightness level of the switch.
@@ -125,7 +125,7 @@ class VeSyncSwitch(VeSyncBaseToggleDevice):
         pid (str): Product ID of device, pulled by some devices on update.
         sub_device_no (int): Sub-device number of device.
         product_type (str): Product type of device.
-        features (dict): Features of device.
+        features (list[str]): Features of device.
     """
 
     __slots__ = ()
@@ -145,7 +145,7 @@ class VeSyncSwitch(VeSyncBaseToggleDevice):
 
     @property
     def supports_backlight_color(self) -> bool:
-        """Return True if switch supports backlight."""
+        """Return True if switch has an RGB backlight (`SwitchFeatures.BACKLIGHT_RGB`)."""
         return bool(SwitchFeatures.BACKLIGHT_RGB in self.features)
 
     @property
@@ -155,7 +155,11 @@ class VeSyncSwitch(VeSyncBaseToggleDevice):
 
     @property
     def supports_backlight(self) -> bool:
-        """Return True if switch supports backlight."""
+        """Return True if switch has the `SwitchFeatures.BACKLIGHT` feature.
+
+        This does not test `SwitchFeatures.BACKLIGHT_RGB`. The ESWD16 dimmer has only
+        an RGB backlight, which `supports_backlight_color` reports.
+        """
         return bool(SwitchFeatures.BACKLIGHT in self.features)
 
     @property
@@ -198,7 +202,7 @@ class VeSyncSwitch(VeSyncBaseToggleDevice):
 
         Args:
             status (bool): Backlight status (True for ON, False for OFF).
-            red (int | None): RGB green value (0-255), defaults to None.
+            red (int | None): RGB red value (0-255), defaults to None.
             green (int | None): RGB green value (0-255), defaults to None.
             blue (int | None): RGB blue value (0-255), defaults to None.
 

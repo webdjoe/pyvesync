@@ -2,7 +2,7 @@
 
 Guidance for AI coding agents working in the pyvesync test suite. This file
 adds to the repository-root [AGENTS.md](../../AGENTS.md); the contribution rules
-there (packet captures only, real-hardware verification, one change per PR)
+there (packet captures only, real-hardware verification, focused PRs)
 apply here too. Human-oriented background: [README.md](README.md) and
 [docs/development/testing.md](../../docs/development/testing.md).
 
@@ -88,7 +88,7 @@ fields to make a code path run.
 | `test_all_devices.py` | Each device type's `DETAILS_RESPONSES` has one entry per setup entry (count check, `test_device_tests`); no `configModule` is listed by two map entries, and `get_device_config()` picks a listed `configModule`'s entry, else matches `deviceType`; `get_devices()` request and device counts. Air fryers and thermostats aren't counted |
 | `test_auth.py` | All login tests (`TestApiFunc`, scripted HTTP responses): region mapping, credentials, token file, two-step and cross-region login, `reauthenticate()`, and re-login plus retry after a rejected token in `async_call_api()` |
 | `test_manager_resilience.py` | Device discovery skips a device whose class raises `VeSyncError` or whose type isn't in the device map; `get_devices()` raises `VeSyncAPIResponseError` on a malformed or missing result, keeps known devices, and clears `in_process` on every exit; the parse-error debug log is redacted; `update_all_devices()` logs unexpected errors |
-| `test_logs.py` | `LibraryLogger` redaction: sensitive keys in printed bodies, `redact_value()`, the login debug message |
+| `test_logs.py` | `LibraryLogger` redaction: sensitive keys in printed bodies, `redact_value()`, the login debug message; device `to_json()` / `to_jsonb()` redaction with `redact=True` and none by default |
 | `test_colors.py` | Plain unit tests for `utils/colors.py`, no fixtures |
 | `test_errors.py` | Plain unit tests for `ErrorCodes.get_error_info()` and `Helpers.parse_error_code()`: unknown codes keep their code and message, null and non-numeric codes resolve to an unknown error, known codes match on the thousand |
 | `test_timer.py` | Plain unit test: a `Timer` counts down from its creation time |

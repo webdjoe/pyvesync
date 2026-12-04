@@ -39,7 +39,10 @@ logger = logging.getLogger(__name__)
 class VeSyncHumid200300S(BypassV2Mixin, VeSyncHumidifier):
     """300S Humidifier Class.
 
-    Primary class for VeSync humidifier devices.
+    Class for the Classic 300S (LUH-A601S), Dual 200S (LUH-D301S), LV600S
+    (LUH-A602S) and OasisMist 4.5L (LUH-O451S, LUH-O601S) humidifiers. The
+    Classic 200S, OasisMist 1000S and LV600S (LUH-A603S) have their own
+    classes; the first two subclass this one.
 
     Args:
         details (ResponseDeviceDetailsModel): The device details.
@@ -64,11 +67,12 @@ class VeSyncHumid200300S(BypassV2Mixin, VeSyncHumidifier):
         pid (str): Product ID of device, pulled by some devices on update.
         sub_device_no (int): Sub-device number of device.
         product_type (str): Product type of device.
-        features (dict): Features of device.
-        mist_levels (list): List of mist levels.
-        mist_modes (list): List of mist modes.
-        target_minmax (tuple): Tuple of target min and max values.
-        warm_mist_levels (list): List of warm mist levels.
+        features (list[str]): Features of device.
+        mist_levels (list[int]): List of mist levels.
+        mist_modes (dict[str, str]): Mist modes, mapping the library mode key
+            to the API value.
+        target_minmax (tuple[int, int]): Minimum and maximum target humidity.
+        warm_mist_levels (list[int]): List of warm mist levels.
     """
 
     __slots__ = ()
@@ -232,7 +236,7 @@ class VeSyncHumid200300S(BypassV2Mixin, VeSyncHumidifier):
 
     @deprecated('Use turn_off_automatic_stop() instead.')
     async def automatic_stop_off(self) -> bool:
-        """Turn 200S/300S Humidifier automatic stop on."""
+        """Turn 200S/300S Humidifier automatic stop off."""
         return await self.toggle_automatic_stop(False)
 
     @deprecated('Use toggle_automatic_stop(toggle: bool) instead.')
@@ -540,11 +544,12 @@ class VeSyncHumid200S(VeSyncHumid200300S):
         pid (str): Product ID of device, pulled by some devices on update.
         sub_device_no (int): Sub-device number of device.
         product_type (str): Product type of device.
-        features (dict): Features of device.
-        mist_levels (list): List of mist levels.
-        mist_modes (list): List of mist modes.
-        target_minmax (tuple): Tuple of target min and max values.
-        warm_mist_levels (list): List of warm mist levels.
+        features (list[str]): Features of device.
+        mist_levels (list[int]): List of mist levels.
+        mist_modes (dict[str, str]): Mist modes, mapping the library mode key
+            to the API value.
+        target_minmax (tuple[int, int]): Minimum and maximum target humidity.
+        warm_mist_levels (list[int]): List of warm mist levels.
     """
 
     __slots__ = ()
@@ -601,11 +606,12 @@ class VeSyncSuperior6000S(BypassV2Mixin, VeSyncHumidifier):
         pid (str): Product ID of device, pulled by some devices on update.
         sub_device_no (int): Sub-device number of device.
         product_type (str): Product type of device.
-        features (dict): Features of device.
-        mist_levels (list): List of mist levels.
-        mist_modes (list): List of mist modes.
-        target_minmax (tuple): Tuple of target min and max values.
-        warm_mist_levels (list): List of warm mist levels.
+        features (list[str]): Features of device.
+        mist_levels (list[int]): List of mist levels.
+        mist_modes (dict[str, str]): Mist modes, mapping the library mode key
+            to the API value.
+        target_minmax (tuple[int, int]): Minimum and maximum target humidity.
+        warm_mist_levels (list[int]): List of warm mist levels.
     """
 
     __slots__ = ()
@@ -819,11 +825,12 @@ class VeSyncHumid1000S(VeSyncHumid200300S):
         pid (str): Product ID of device, pulled by some devices on update.
         sub_device_no (int): Sub-device number of device.
         product_type (str): Product type of device.
-        features (dict): Features of device.
-        mist_levels (list): List of mist levels.
-        mist_modes (list): List of mist modes.
-        target_minmax (tuple): Tuple of target min and max values.
-        warm_mist_levels (list): List of warm mist levels.
+        features (list[str]): Features of device.
+        mist_levels (list[int]): List of mist levels.
+        mist_modes (dict[str, str]): Mist modes, mapping the library mode key
+            to the API value.
+        target_minmax (tuple[int, int]): Minimum and maximum target humidity.
+        warm_mist_levels (list[int]): List of warm mist levels.
     """
 
     __slots__ = ()
@@ -1040,7 +1047,7 @@ class VeSyncHumid1000S(VeSyncHumid200300S):
 
 
 class VeSyncSproutHumid(BypassV2Mixin, VeSyncHumidifier):
-    """VeSync Sprout Humidifier class.
+    """VeSync Sprout Humidifier class (LEH-B381S).
 
     Args:
         details (ResponseDeviceDetailsModel): The device details.
@@ -1065,7 +1072,12 @@ class VeSyncSproutHumid(BypassV2Mixin, VeSyncHumidifier):
         pid (str): Product ID of device, pulled by some devices on update.
         sub_device_no (int): Sub-device number of device.
         product_type (str): Product type of device.
-        features (dict): Features of device.
+        features (list[str]): Features of device.
+        mist_levels (list[int]): List of mist levels.
+        mist_modes (dict[str, str]): Mist modes, mapping the library mode key
+            to the API value.
+        target_minmax (tuple[int, int]): Minimum and maximum target humidity.
+        warm_mist_levels (list[int]): List of warm mist levels.
     """
 
     __slots__ = ()
@@ -1355,11 +1367,12 @@ class VeSyncLV600S(BypassV2Mixin, VeSyncHumidifier):
         pid (str): Product ID of device, pulled by some devices on update.
         sub_device_no (int): Sub-device number of device.
         product_type (str): Product type of device.
-        features (dict): Features of device.
-        mist_levels (list): List of mist levels.
-        mist_modes (list): List of mist modes.
-        target_minmax (tuple): Tuple of target min and max values.
-        warm_mist_levels (list): List of warm mist levels.
+        features (list[str]): Features of device.
+        mist_levels (list[int]): List of mist levels.
+        mist_modes (dict[str, str]): Mist modes, mapping the library mode key
+            to the API value.
+        target_minmax (tuple[int, int]): Minimum and maximum target humidity.
+        warm_mist_levels (list[int]): List of warm mist levels.
     """
 
     __slots__ = ()

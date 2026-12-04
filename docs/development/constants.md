@@ -7,11 +7,6 @@
       members: true
       show_source: true
       filters:
-        - "!.*_dev_test"
-        - "!set_dev_id"
-        - "!process_devices"
-        - "!remove_old_devices"
-        - "!device_time_check"
         - "!__doc__*"
         - "!__module__"
         - "!__class__"

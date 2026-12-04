@@ -64,7 +64,7 @@ class VeSyncBaseDevice(ABC, Generic[VS_STATE_T]):
         pid (str): Product ID of device, pulled by some devices on update.
         sub_device_no (int): Sub-device number of device.
         product_type (str): Product type of device.
-        features (dict): Features of device.
+        features (list[str]): Features of device.
 
     Methods:
         set_timer: Set timer for device.
@@ -74,8 +74,8 @@ class VeSyncBaseDevice(ABC, Generic[VS_STATE_T]):
         get_state: Get device state attribute.
         update: Update device details.
         display: Print formatted static device info to stdout.
-        to_json: Print JSON API string
-        to_jsonb: JSON API bytes device details
+        to_json: Return device details as a JSON string.
+        to_jsonb: Return device details as JSON bytes.
         to_dict: Return device information as a dictionary.
 
     Note:
@@ -84,7 +84,7 @@ class VeSyncBaseDevice(ABC, Generic[VS_STATE_T]):
         base_devices module.
 
         The `last_response` attribute is used to store the last response and error
-        information from the API call. See the `pyvesync.errors` module for more
+        information from the API call. See the `pyvesync.utils.errors` module for more
         information.
     """
 
@@ -195,7 +195,10 @@ class VeSyncBaseDevice(ABC, Generic[VS_STATE_T]):
 
         Args:
             duration (int): Duration in seconds.
-            action (str | None): Action to take when timer expires.
+            action (str | None): Action to take when timer expires, `DeviceStatus.ON`
+                or `DeviceStatus.OFF` ('on' or 'off'). Devices that implement it
+                default to the opposite of the current power state when None.
+                Purifiers support only 'off'.
 
         Returns:
             bool: True if successful, False otherwise.
@@ -206,7 +209,7 @@ class VeSyncBaseDevice(ABC, Generic[VS_STATE_T]):
         return False
 
     async def get_timer(self) -> Timer | None:
-        """Get timer for device from API and set the `state.Timer` attribute.
+        """Get timer for device from API and set the `state.timer` attribute.
 
         This may not be implemented for all devices. Please open an issue
         if there is an error.
@@ -259,13 +262,17 @@ class VeSyncBaseDevice(ABC, Generic[VS_STATE_T]):
             state (bool): If True, include state in display, defaults to True.
 
         Example:
-        ```
-        Device Name:..................Living Room Lamp
-        Model:........................ESL100
-        Subdevice No:.................0
-        Type:.........................wifi
-        CID:..........................1234567890abcdef
-        ```
+            The first lines of the output. With `state=True`, the state attributes
+            follow.
+            ```
+            Device Name:.................. Living Room Lamp
+            Product Type: ................ bulb
+            Model: ....................... ESL100
+            Subdevice No: ................ None
+            Type: ........................ wifi
+            CID: ......................... 1234567890abcdef
+            ...
+            ```
         """
         # noinspection SpellCheckingInspection
         display_list = [
@@ -405,7 +412,7 @@ class VeSyncBaseToggleDevice(VeSyncBaseDevice, Generic[VS_STATE_T]):
         pid (str): Product ID of device, pulled by some devices on update.
         sub_device_no (int): Sub-device number of device.
         product_type (str): Product type of device.
-        features (dict): Features of device.
+        features (list[str]): Features of device.
 
     Methods:
         set_timer: Set timer for device.
@@ -415,8 +422,8 @@ class VeSyncBaseToggleDevice(VeSyncBaseDevice, Generic[VS_STATE_T]):
         get_state: Get device state attribute.
         update: Update device details.
         display: Print formatted static device info to stdout.
-        to_json: Print JSON API string
-        to_jsonb: JSON API bytes device details
+        to_json: Return device details as a JSON string.
+        to_jsonb: Return device details as JSON bytes.
         to_dict: Return device information as a dictionary.
         toggle_switch: Toggle device power on or off.
         turn_on: Turn device on.
@@ -428,7 +435,7 @@ class VeSyncBaseToggleDevice(VeSyncBaseDevice, Generic[VS_STATE_T]):
         base_devices module.
 
         The `last_response` attribute is used to store the last response and error
-        information from the API call. See the `pyvesync.errors` module for more
+        information from the API call. See the `pyvesync.utils.errors` module for more
         information.
     """
 
@@ -468,15 +475,17 @@ class DeviceState:
         connection_status (str): Connection status of device.
         device (VeSyncBaseDevice): Device object.
         device_status (str): Device status.
-        features (dict): Features of device.
+        features (list[str]): Features of device.
         last_update_ts (int): Last update timestamp in UTC, defaults to None.
+        timer (Timer | None): Timer running on the device, None if there is none.
 
     Methods:
         update_ts: Update last update timestamp.
-        to_dict: Dump state to JSON.
+        to_dict: Dump state to a dictionary.
         to_json: Dump state to JSON string.
         to_jsonb: Dump state to JSON bytes.
         as_tuple: Convert state to tuple of (name, value) tuples.
+        display: Print formatted state to stdout.
 
     Note:
         This cannot be instantiated directly. It should be inherited by the state class

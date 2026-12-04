@@ -24,14 +24,24 @@ known. `Timer` holds the `timer_duration` in seconds, the `action` (`on` or
 `time_remaining`, `running` and `done` are computed from the time the timer
 was last set or read (`update_ts()`).
 
+The Classic 200S, Classic 300S, Dual 200S, LV600S (LUH-A602S), OasisMist 4.5L
+(LUH-O451S and LUH-O601S) and OasisMist 1000S humidifier classes don't count
+down correctly yet, and will be corrected separately: `set_timer()` stores the timer with no time remaining,
+so it reads as done at once, and `get_timer()` stores the full timer length
+instead of the time remaining.
+
 `state.timer` is set in up to three ways, depending on the device:
 
 1. `get_timer()` reads the timer list and keeps the first timer.
 2. `set_timer()` stores the new timer after the API accepts it.
-3. Some devices report the remaining seconds in their status (for example
-   `timerRemain`), so `update()` builds or refreshes the timer. A status
-   timer keeps the id and duration of a timer set earlier, and becomes `None`
-   when the status reports 0.
+3. Some devices report the remaining seconds in their status (`timerRemain`),
+   so `update()` builds or refreshes the timer while it runs. On the
+   [`VeSyncAirTimerV2`][pyvesync.devices.vesyncpurifier.VeSyncAirTimerV2]
+   purifiers, a status timer keeps the id and duration of a timer set earlier,
+   and becomes `None` when the status reports 0. The Vital 100S, Vital 200S
+   and Everest Air purifiers, the tower fan, and the Superior 6000S and LV600S
+   (LUH-A603S) humidifiers store a new timer with the remaining seconds as its
+   duration and id 1, and don't clear `state.timer` when the status reports 0.
 
 ## Timer APIs
 
@@ -43,15 +53,17 @@ shapes are in `models/bypass_models.py` and the device modules.
 | Bypass V1 cloud (ESW15 and outdoor outlets, wall and dimmer switches, ESL100 bulbs) | `timer/getTimers` | `timer/addTimer` (`counterTime`, `action`) | `timer/deleteTimer` (`timerId`) | Large id assigned by the cloud |
 | 7A outlet | `GET /v2/device/{cid}/timer` | `POST /v2/device/{cid}/timer` | `DELETE /v2/device/{cid}/timer/{id}` | Assigned by the cloud |
 | Bypass V2, V1-style timer (Core purifiers, ESW10 outlet, Classic 200S, Classic 300S, Dual 200S, LUH-A602S, LUH-O451S and LUH-M101S humidifiers) | `getTimer` | `addTimer` (`action`, `total`) | `delTimer` (`id`) | 1 |
-| Bypass V2, V2 timer (Vital, EverestAir, Sprout, Vital Pet, Vital Pet Pro and Core 300S MaxAQ purifiers, LV600S humidifier) | `getTimerV2` | `addTimerV2` (`startAct`, `total`) | `delTimerV2` (`id`) | 1 (`VeSyncAirTimerV2` purifiers: the id the add response returns, else 1) |
+| Bypass V2, V2 timer (Vital Pet, Vital Pet Pro, Core 300S MaxAQ and Eleva 500X purifiers, LV600S LUH-A603S humidifier) | `getTimerV2` | `addTimerV2` (`startAct`, `total`) | `delTimerV2` (`id`) | 1 (`VeSyncAirTimerV2` purifiers: the id the add response returns, else 1) |
+| Bypass V2, Vital 100S, Vital 200S, EverestAir and Sprout Air purifiers | `getTimer` | `addTimerV2` (`startAct`, `tmgEvt.clkSec`) | `delTimerV2` (`id`, `subDeviceNo`) | 1 |
 
 The tower fan (LTF-F422S) uses its own `getTimer`, `setTimer` and
 `clearTimer` requests.
 
 Two classes differ from the app captures and will be corrected separately:
 the Vital, EverestAir and Sprout classes read the timer with `getTimer`
-instead of `getTimerV2`, and the LUH-M101S class uses the V1-style requests
-although an EU capture shows the V2 timer requests.
+instead of `getTimerV2` and send the timer length as `tmgEvt.clkSec` instead
+of `total`, and the LUH-M101S class uses the V1-style requests although an EU
+capture shows the V2 timer requests.
 
 ## Single-timer devices
 
@@ -84,8 +96,11 @@ list before adding or cancelling a timer:
 The purifiers built on the shared
 [`VeSyncAirTimerV2`][pyvesync.devices.vesyncpurifier.VeSyncAirTimerV2] class
 follow this: the Vital Pet family (Vital Pet LAP-P201S and Vital Pet Pro
-LAP-P501S) and the Core 300S MaxAQ (LAP-C341S). Other device families are
-being moved to it one family at a time.
+LAP-P501S), the Core 300S MaxAQ (LAP-C341S) and the Eleva 500X (LAP-C511S).
+The LV600S (LUH-A603S) humidifier follows it in part: it doesn't read the
+timer list before adding or cancelling a timer, and `clear_timer()` sends id 1
+when no timer is known, but a status poll doesn't keep the known id. Other
+device families are being moved to it one family at a time.
 
 Bypass V1 cloud devices and the 7A outlet use large ids assigned by the
 cloud, so `DEFAULT_TIMER_ID` does not apply to them. They need the id from

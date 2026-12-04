@@ -1,8 +1,8 @@
-# pyvesync [![build status](https://img.shields.io/pypi/v/pyvesync.svg)](https://pypi.python.org/pypi/pyvesync) [![Open Source? Yes!](https://badgen.net/badge/Open%20Source%20%3F/Yes%21/blue?icon=github)](https://github.com/Naereen/badges/) [![PyPI license](https://img.shields.io/pypi/l/ansicolortags.svg)](https://pypi.python.org/pypi/ansicolortags/) <!-- omit in toc -->
+# pyvesync [![PyPI version](https://img.shields.io/pypi/v/pyvesync.svg)](https://pypi.org/project/pyvesync/) [![Open Source? Yes!](https://badgen.net/badge/Open%20Source%20%3F/Yes%21/blue?icon=github)](https://github.com/webdjoe/pyvesync) [![PyPI license](https://img.shields.io/pypi/l/pyvesync.svg)](https://github.com/webdjoe/pyvesync/blob/master/LICENSE) <!-- omit in toc -->
 
 pyvesync is a library to manage VeSync compatible [smart home devices](#supported-devices)
 
-<a href="https://webdjoe.github.io/pyvesync/latest"><img src="./docs/assets/docs.svg"></a>
+<a href="https://webdjoe.github.io/pyvesync/latest"><img src="https://raw.githubusercontent.com/webdjoe/pyvesync/master/docs/assets/docs.svg" alt="pyvesync documentation"></a>
 
 **Check out the new [pyvesync documentation](https://webdjoe.github.io/pyvesync/latest/) for usage and full API details.**
 
@@ -34,7 +34,7 @@ Some of the changes are:
 - Standardized the API for all device to follow a common naming convention. No more devices with different names for the same functionality.
 - Implemented custom exceptions and error (code) handling for API responses.
 - `const` module to hold all library constants
-- Built the `DeviceMap` class to hold the mapping and features of devices.
+- Added the `device_map` module to hold the mapping and features of devices.
 
 See [pyvesync V3](https://webdjoe.github.io/pyvesync/latest/pyvesync3/) for more information on the changes.
 
@@ -44,7 +44,6 @@ Library is now asynchronous, using aiohttp as a replacement for requests. The `p
 
 ```python
 import asyncio
-import aiohttp
 from pyvesync import VeSync
 
 async def main():
@@ -52,7 +51,6 @@ async def main():
         username="user",
         password="password",
         country_code="US",  # Optional - country Code to select correct server
-        session=session,  # Optional - aiohttp.ClientSession
         time_zone="America/New_York",  # Optional - Timezone, defaults to America/New_York
         redact=True  # Optional - Redact sensitive information from logs
         ) as manager:
@@ -63,10 +61,8 @@ async def main():
         # To print logs to file
         manager.log_to_file("pyvesync.log")
 
+        # Returns True, or raises an exception if the login fails
         await manager.login()
-        if not manager.enabled:
-            print("Not logged in.")
-            return
         await manager.get_devices() # Instantiates supported devices in device list
         await manager.update() # Updates the state of all devices
 
@@ -97,14 +93,22 @@ async def main():
             # and other response information
 
 
-# Or use your own session
-session = aiohttp.ClientSession()
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+Or pass in your own session. The library does not close a session that is passed in, so create it with `async with`:
+
+```python
+import asyncio
+import aiohttp
+from pyvesync import VeSync
 
 async def main():
-    async with VeSync("user", "password", session=session) as manager:
-        await manager.login()
-        await manager.update()
-
+    async with aiohttp.ClientSession() as session:
+        async with VeSync("user", "password", session=session) as manager:
+            await manager.login()
+            await manager.update()
 
 
 if __name__ == "__main__":
@@ -148,7 +152,7 @@ VeSync(
 ### Product Types
 
 There is a new nomenclature for product types that defines the device class. The
-`device.product_type` attribute defines the product type based on the VeSync API. The product type is used to determine the device class and module. The currently supported product types are:
+`device.product_type` attribute defines the product type, which comes from the library's device map (`pyvesync.device_map`). The product type is used to determine the device class and module. The currently supported product types are:
 
 1. `outlet` - Outlet devices
 2. `switch` - Wall switches
@@ -163,32 +167,39 @@ See [Supported Devices](#supported-devices) for a complete list of supported dev
 
 ### Custom Exceptions
 
-Exceptions are no longer caught by the library and must be handled by the user. Exceptions are raised by server errors and aiohttp connection errors.
+Most exceptions are raised to the user and must be handled by the user. The custom exceptions inherit from `pyvesync.utils.errors.VeSyncError`.
 
-Errors that occur at the aiohttp level are raised automatically and propagated to the user. That means exceptions raised by aiohttp that inherit from `aiohttp.ClientError` are propagated.
+Connection errors and timeouts are raised as `VeSyncServerError`, with the aiohttp exception chained as its cause. An `aiohttp.ClientResponseError` is re-raised unchanged.
 
-When the connection to the VeSync API succeeds but returns an error code that prevents the library from functioning a custom exception inherited from `pyvesync.utils.errors.VeSyncError` is raised.
+Custom Exceptions that any API call can raise:
 
-Custom Exceptions raised by all API calls:
-
-- `pyvesync.utils.errors.VeSyncServerError` - The API connected and returned a code indicated there is a server-side error.
+- `pyvesync.utils.errors.VeSyncServerError` - The API returned a code indicating there is a server-side error, or the request could not reach the API or timed out.
 - `pyvesync.utils.errors.VeSyncRateLimitError` - The API's rate limit has been exceeded.
 - `pyvesync.utils.errors.VeSyncAPIStatusCodeError` - The API returned a non-200 status code.
-- `pyvesync.utils.errors.VeSyncAPIResponseError` - The response from the API was not in an expected format.
+- `pyvesync.utils.errors.VeSyncTokenError` - The API rejected the token. The library first logs in again with the username and password and repeats the call once. The error is raised only if that login fails, the re-login limit has been reached, or the API rejects the new token too.
+- `pyvesync.utils.errors.VeSyncInvalidCredentialsError` - The API rejected the username or password.
 
-Login API Exceptions
+Login API Exceptions - `login()` returns `True` or raises one of these:
 
-- `pyvesync.utils.errors.VeSyncLoginError` - The username or password is incorrect.
+- `pyvesync.utils.errors.VeSyncLoginError` - The login failed. Other errors during login, such as a rate limit or a non-200 status code, are also raised as `VeSyncLoginError`.
+- `pyvesync.utils.errors.VeSyncInvalidCredentialsError` - A `VeSyncLoginError` raised when the username or password is incorrect. During an automatic re-login it also stops further re-logins until `login()` succeeds.
+- `pyvesync.utils.errors.VeSyncServerError` - The API returned a server error, or could not be reached.
+- `pyvesync.utils.errors.VeSyncAPIResponseError` - The response from the API was not in an expected format. This is raised only by `login()`, `get_devices()` and `check_firmware()`.
+
+Where errors are handled by the library:
+
+- `update_all_devices()`, which `update()` calls, logs an error updating one device and continues with the others. It raises only `VeSyncInvalidCredentialsError`, after all devices are updated, when an automatic re-login was rejected.
+- Device methods return `False` when the API returns an error code for the device, and store the response information in `device.last_response`. The exceptions above are still raised.
 
 See the [errors](https://webdjoe.github.io/pyvesync/latest/development/utils/errors/) documentation for a complete list of error codes and exceptions.
 
-The `raise_api_errors()` function is called for every API call and checks for general response errors. It can raise the following exceptions:
+The `raise_api_errors()` function is called for every API response and checks the response code. It can raise the following exceptions:
 
-- `VeSyncServerError` - The API connected and returned a code indicated there is a server-side error.
+- `VeSyncServerError` - The API returned a code indicating there is a server-side error.
 - `VeSyncRateLimitError` - The API's rate limit has been exceeded.
-- `VeSyncAPIStatusCodeError` - The API returned a non-200 status code.
-- `VeSyncTokenError` - The API returned a token error and requires `login()` to be called again.
-- `VeSyncLoginError` - The username or password is incorrect.
+- `VeSyncInvalidCredentialsError` - The API rejected the username or password.
+
+A token error is raised as `VeSyncTokenError` before `raise_api_errors()` is called, and a non-200 status code as `VeSyncAPIStatusCodeError`.
 
 ## Installation
 
@@ -204,18 +215,17 @@ pip install pyvesync
 
 <!--SUPPORTED OUTLETS START-->
 
-### Etekcity Outlets
+### Outlets (Etekcity, Greensun, WYLDR and Sagewe)
 
-1. Voltson Smart WiFi Outlet - Round (7A model ESW01-USA)
-2. Voltson Smart WiFi Outlet - Round (10A model ESW01-EU)
-3. Voltson Smart WiFi Outlet - Round (10A model ESW03-USA)
-4. Voltson Smart WiFi Outlet - Round (10A model ESW10-USA)
-5. Voltson Smart WiFi Outlet - Rectangle (15A model ESW15-USA)
-6. Two Plug Outdoor Outlet (ESO15-TB) (Each plug is a separate `VeSyncOutlet` object, energy readings are for both plugs combined)
-7. BSDOG / Greensun Smart Outlet Series (BSDOG01, BSDOG02, WYSMTOD16A, WM-PLUG and more). A BSDOG02 on config module `BS_WFBO_OTL_BSDOG02_UN` uses the WHOG class.
-8. WHOGPLUG / Greensun Smart Plug (WHOGPLUG, WYZYOGMINIPLUG, WYZYOG-HWPLUG16A). A WHOGPLUG on config module `WH_WFBO_OTL_S_WHOGPLUG_UN` uses the BSDOG class.
-9. WYLDR Smart Plug (WYLDR16A1080, WYLDR16A1081)
-10. Sagewe 15A Smart Plug with Energy Monitoring (F3s202-USVC)
+1. Etekcity Voltson Smart WiFi Outlet - Round (7A model, device type `wifi-switch-1.3`)
+2. Etekcity Voltson Smart WiFi Outlet - Round (10A models ESW01-USA, ESW01-EU, ESW03-USA, ESW03-EU)
+3. Etekcity Voltson Smart WiFi Outlet - Round (10A models ESW10-USA, ESW10-EU)
+4. Etekcity Voltson Smart WiFi Outlet - Rectangle (15A model ESW15-USA)
+5. Etekcity Two Plug Outdoor Outlet (ESO15-TB) (Each plug is a separate `VeSyncOutlet` object, energy readings are for both plugs combined)
+6. BSDOG / Greensun Smart Outlet Series (BSDOG01, BSDOG02, WYSMTOD16A, WM-PLUG and more). A BSDOG02 on config module `BS_WFBO_OTL_BSDOG02_UN` uses the WHOG class.
+7. WHOGPLUG / Greensun Smart Plug (WHOGPLUG, WYZYOGMINIPLUG, WYZYOG-HWPLUG16A). A WHOGPLUG on config module `WH_WFBO_OTL_S_WHOGPLUG_UN` uses the BSDOG class.
+8. WYLDR Smart Plug (WYLDR16A1080, WYLDR16A1081)
+9. Sagewe 15A Smart Plug with Energy Monitoring (F3s202-USVC)
 
 <!--SUPPORTED OUTLETS END-->
 
@@ -257,8 +267,8 @@ pip install pyvesync
 1. Classic 200S
 2. Dual 200S
 3. Classic 300S
-4. LV600S / LV603S
-5. OasisMist 450S / 600S
+4. LV600S (LUH-A602S / LUH-A603S)
+5. OasisMist 4.5L (LUH-O451S) and OasisMist 600S (LUH-O601S)
 6. OasisMist 1000S
 7. Superior 6000S
 8. Sprout Humidifier
@@ -275,8 +285,9 @@ pip install pyvesync
 3. Cosori TurboBlaze 6 Quart Air Fryer (CAF-DC601S)
 4. Cosori Dual Blaze 6.8 Quart Air Fryer (CAF-P583S)
 5. Cosori Dual Air Fryer (CAF-TF101S)
-6. Cosori Turbo Tower Pro Smart Air Fryer (CAF-DC111S-AEU)
-7. Cosori Smart 5.8 Quart Air Fryer (CS358-AF)
+6. Cosori Dual Air Fryer (CAF-TF102S) - mapped from the VeSync app, pending hardware verification
+7. Cosori Turbo Tower Pro Smart Air Fryer (CAF-DC111S-AEU)
+8. Cosori Smart 5.8 Quart Air Fryer (CS358-AF) (US)
 
 ### Thermostats
 
@@ -333,8 +344,8 @@ async def main():
         manager.set_credentials(
             token="your_token",
             account_id="your_account_id",
-            country_code="US",
-            region="US",
+            country_code="US",  # Account country, ISO 3166 Alpha-2
+            region="US",  # API region, "US" or "EU" (uppercase)
         )
 
         # No login needed if token is valid
@@ -342,6 +353,9 @@ async def main():
 
         # To store credentials to a file after login
         await manager.save_credentials("/path/to/token_file")
+        # With None, the file they were loaded from is written,
+        # or .vesync_auth in the current directory
+        # await manager.save_credentials(None)
 
         # Output credentials as JSON string
         print(manager.output_credentials_json())
@@ -375,17 +389,17 @@ await manager.login()  # Asynchronous
 await manager.update()  # Asynchronous
 
 
-# Acts as set with properties that return product type lists
-manager.devices = DeviceContainer instance
+# Acts as set with read-only properties that return product type lists
+# manager.devices is the DeviceContainer instance
 
-manager.devices.outlets = [VeSyncOutletInstances]
-manager.devices.switches = [VeSyncSwitchInstances]
-manager.devices.fans = [VeSyncFanInstances]
-manager.devices.bulbs = [VeSyncBulbInstances]
-manager.devices.air_purifiers = [VeSyncPurifierInstances]
-manager.devices.humidifiers = [VeSyncHumidifierInstances]
-manager.devices.air_fryers = [VeSyncAirFryerInstances]
-manager.devices.thermostats = [VeSyncThermostatInstances]
+# manager.devices.outlets -> [VeSyncOutletInstances]
+# manager.devices.switches -> [VeSyncSwitchInstances]
+# manager.devices.fans -> [VeSyncFanInstances]
+# manager.devices.bulbs -> [VeSyncBulbInstances]
+# manager.devices.air_purifiers -> [VeSyncPurifierInstances]
+# manager.devices.humidifiers -> [VeSyncHumidifierInstances]
+# manager.devices.air_fryers -> [VeSyncAirFryerInstances]
+# manager.devices.thermostats -> [VeSyncThermostatInstances]
 
 # Get device by device name
 dev_name = "My Device"
@@ -405,21 +419,19 @@ See the [device documentation](https://webdjoe.github.io/pyvesync/latest/devices
 
 ## Debug mode and redact
 
-There are three independent knobs that control logging output:
+There are two independent settings that control logging output:
 
-- **Debug logging** - set the `pyvesync` logger level to `DEBUG`. The read-only `manager.debug` property reflects whether debug logging is currently active.
-- **`redact`** - the `redact` argument (default `True`) replaces tokens, account IDs, and other sensitive values (`token`, `password`, `email`, `accountId`, `authKey`, `uuid`, `cid`, `authorizeCode`) with `##_REDACTED_##` so logs can be shared safely. It only has an effect while debug logging is enabled.
-- **`LibraryLogger.verbose`** - set this class attribute to `True` to additionally print the full request & response body of every API call.
+- **Debug logging** - set the `pyvesync` logger level to `DEBUG`. Every API call is then logged with its full request and response headers and bodies. The read-only `manager.debug` property reports whether debug logging was on at the last API call; the library checks the logger level before each request.
+- **`redact`** - the `redact` argument (default `True`) replaces tokens, account IDs, and the values of other sensitive keys (`token`, `tk`, `authorizeCode`, `password`, `email`, `accountId`, `authKey`, `uuid`, `cid`, `deviceId`, `terminalId`, `nickName`) with `##_REDACTED_##` so logs can be shared safely. It applies to the debug log and to the request details logged with an API error. It does not apply to `device.to_json()` and `device.to_jsonb()`: their output is not redacted unless they are called with `redact=True`, which replaces the device `cid` and `device_name`.
 
 ### Debug to the console
 
-Setting the `pyvesync` logger to `DEBUG` sends debug output to wherever your logging is configured (the console by default). `redact` stays on so tokens are not exposed:
+Setting the `pyvesync` logger to `DEBUG` turns on debug logging, but Python drops the records unless a logging handler is configured. Call `logging.basicConfig()` to print them to the console, or use `log_to_file()` below. `redact` stays on so tokens are not exposed:
 
 ```python
 import logging
 import asyncio
 from pyvesync import VeSync
-from pyvesync.utils.logs import LibraryLogger
 
 logger = logging.getLogger("pyvesync")
 logger.setLevel(logging.DEBUG)
@@ -429,7 +441,6 @@ logging.basicConfig()  # Send log records to the console
 async def main():
     async with VeSync("user", "password") as manager:
         manager.redact = True  # True by default
-        LibraryLogger.verbose = True  # Optional - print full request/response content
         await manager.login()
         await manager.update()
 
@@ -450,7 +461,6 @@ The `log_to_file()` method is the simplest way to capture a full debug log. It s
 ```python
 import asyncio
 from pyvesync import VeSync
-from pyvesync.utils.logs import LibraryLogger
 
 
 async def main():
@@ -459,9 +469,6 @@ async def main():
         # Enables DEBUG logging and writes it to pyvesync.log
         # stdout=True (the default) also prints the log to the console
         manager.log_to_file("pyvesync.log", stdout=True)
-
-        # Optional - include the full request & response body of every API call
-        LibraryLogger.verbose = True
 
         await manager.login()
         await manager.update()
@@ -481,14 +488,14 @@ if __name__ == "__main__":
 Contributions — from humans and AI coding assistants alike — must follow three rules. These keep the library correct and maintainable. See the [contributing guide](https://webdjoe.github.io/pyvesync/latest/development/contributing) for full detail.
 
 1. **Follow the intended architecture.** New devices are added through the three-tier hierarchy (base class → concrete device + API mixin → device map), with state in the device's `DeviceState` subclass, models in `models/`, and constants in `pyvesync.const`. API request/response shapes must come from a real packet capture — never invented.
-2. **Verify on real hardware before merge.** New device support and any change to device behavior must be tested on the physical device, and the pull request must state the model tested. Testing only through Home Assistant does not count.
-3. **One change per pull request.** Each PR must be a single feature, fix, or edit. Large or mixed PRs that bundle unrelated changes will be asked to be broken up before review.
+2. **Verify on real hardware before merge.** New device support and any change to device behavior must be tested on the physical device, and the pull request must state the model tested. Testing through Home Assistant on the physical device counts.
+3. **Keep each pull request focused.** A PR covers one feature, fix or topic. Related changes can go together; PRs that mix unrelated changes will be asked to be split before review.
 
-> **Using an AI assistant?** Agent instructions live in [`AGENTS.md`](AGENTS.md), which Codex and most tools read directly; [`CLAUDE.md`](CLAUDE.md) imports it for Claude Code. Point your assistant at it and the [contributing guide](https://webdjoe.github.io/pyvesync/latest/development/contributing). You are responsible for the result: it must follow the architecture, must not fabricate API fields, must not be submitted without real-device testing, and must be a single focused change.
+> **Using an AI assistant?** Agent instructions live in [`AGENTS.md`](https://github.com/webdjoe/pyvesync/blob/master/AGENTS.md), which Codex and most tools read directly; [`CLAUDE.md`](https://github.com/webdjoe/pyvesync/blob/master/CLAUDE.md) imports it for Claude Code. Point your assistant at it and the [contributing guide](https://webdjoe.github.io/pyvesync/latest/development/contributing). You are responsible for the result: it must follow the architecture, must not fabricate API fields, must not be submitted without real-device testing, and must stay focused on one feature, fix or topic.
 
 ## Feature Requests
 
-Before filing an issue to request a new feature or device, please ensure that you will take the time to test the feature thoroughly. New features cannot be simply tested on Home Assistant. A separate integration must be created which is not part of this library. In order to test a new feature, clone the branch and install into a new virtual environment.
+Before filing an issue to request a new feature or device, please ensure that you will take the time to test the feature thoroughly on the physical device, either with a script or through Home Assistant. In order to test a new feature with a script, clone the branch and install into a new virtual environment.
 
 ```bash
 mkdir python_test && cd python_test
@@ -512,7 +519,7 @@ pip install git+https://github.com/webdjoe/pyvesync.git@refs/pull/PR_NUMBER/head
 
 Test functionality with a script, please adjust methods and logging statements to the device you are testing.
 
-See [testing_scripts](./testing_scripts/README.md) for a fully functioning test script for all devices.
+See [testing_scripts](https://github.com/webdjoe/pyvesync/blob/master/testing_scripts/README.md) for a test script that covers outlets, switches, bulbs, fans, air purifiers and humidifiers (not air fryers or thermostats).
 
 ```python
 import asyncio
@@ -524,6 +531,8 @@ vs_logger.setLevel(logging.DEBUG)
 
 logger = logging.getLogger('pyvesync_test')
 logger.setLevel(logging.DEBUG)
+
+logging.basicConfig()  # Send log records to the console
 
 USERNAME = "YOUR USERNAME"
 PASSWORD = "YOUR PASSWORD"
@@ -562,8 +571,8 @@ async def test_device():
             await dev.turn_off()
             logger.debug("Device is on: %s", dev.is_on)
 
-            # Display all device info as JSON
-            logger.debug(dev.to_json(state=True, indent=True))
+            # Display all device info as JSON, with the cid and name redacted for sharing
+            logger.debug(dev.to_json(state=True, indent=True, redact=True))
             dev_dict = dev.to_dict(state=True)
 
 if __name__ == "__main__":
@@ -573,13 +582,13 @@ if __name__ == "__main__":
 
 ## Device Requests
 
-If you would like to request a new device to be added to the library, please open an issue on GitHub. Be sure to include the device model number and a link to the product page. If you are able to provide packet captures or are willing to share the device temporarily, please indicate that in the issue. See the [Packet Capturing for New Device Support](https://webdjoe.github.io/pyvesync/latest/development/capturing) document for more details.
+If you would like to request a new device to be added to the library, please open an issue with the [device request template](https://github.com/webdjoe/pyvesync/issues/new?template=device-request.yml). Be sure to include the device model number and a link to the product page. A packet capture or a shared device is required: either provide packet captures, or share the device temporarily with a maintainer. See the [Packet Capturing for New Device Support](https://webdjoe.github.io/pyvesync/latest/development/capturing) document for more details.
 
 ## Contributing
 
 All [contributions](https://webdjoe.github.io/pyvesync/latest/development/contributing) are welcome.
 
-This project is licensed under [MIT](LICENSE).
+This project is licensed under [MIT](https://github.com/webdjoe/pyvesync/blob/master/LICENSE).
 
 ## Contributors
 

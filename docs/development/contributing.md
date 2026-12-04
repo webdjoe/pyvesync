@@ -45,20 +45,20 @@ Additional non-negotiables:
 physical device before it is merged.** This is a hard requirement.
 
 - The pull request must state the **model** it was tested against.
-- Testing only through Home Assistant (or another downstream integration) does
-  **not** satisfy this requirement. You need a script or session that exercises
-  the library directly against the device.
+- Testing through Home Assistant on the physical device satisfies this
+  requirement. Say in the PR what was tested and what wasn't.
 - If you do not own the device, provide a packet capture and/or share the device
   with a maintainer (see [Capturing](./capturing.md)) so it can be verified
   before merge.
 
-### 3. One change per pull request
+### 3. Keep each pull request focused
 
-Each pull request must be a **single** feature, fix, or edit. Split large or
-mixed changes into separate PRs.
+Each pull request covers **one** feature, fix, or topic. Related changes belong
+together, such as a group of documentation fixes, or a new device with its
+timers and features. Split unrelated changes into separate PRs.
 
-- Do not bundle unrelated changes (e.g. a new device plus a refactor plus a docs
-  overhaul) into one PR.
+- Do not bundle unrelated changes (e.g. a new device plus a refactor of other
+  devices) into one PR.
 - Small, focused PRs are reviewable and verifiable. Large speculative PRs that
   touch many devices at once will be asked to be broken up before review.
 
@@ -140,8 +140,9 @@ async def main():
 asyncio.run(main())
 ```
 
-Set `LibraryLogger.verbose = True` (from `pyvesync.utils.logs`) to include full
-request and response bodies. See [Logging](./utils/logging.md) for more options.
+With `DEBUG` on, every API call logs the full request and response headers and
+bodies, redacted while `redact` is on. See [Logging](./utils/logging.md) for more
+options.
 Review the log before posting it, and never post packet captures publicly.
 
 ## Getting Started
@@ -167,7 +168,8 @@ pip install -e .[dev]
 
 The project uses [pre-commit](https://pre-commit.com/) to enforce code quality on
 every commit. The [pre-commit.ci](https://pre-commit.ci/) service also runs these
-checks automatically on pull requests. The hooks apply to `src/pyvesync` only.
+checks automatically on pull requests. check-yaml and check-toml check every
+YAML and TOML file; the other hooks apply to `src/pyvesync` only.
 
 The hooks include:
 

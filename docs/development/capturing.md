@@ -37,19 +37,18 @@ day trial is sufficient for this purpose. If you do like the software, support t
 
 2. **Set up Charles Proxy**:
     - Open Charles Proxy and go to `Proxy` > `Proxy Settings`. Note the HTTP Proxy port (default is 8888).
-    - Go to `Help` > `SSL Proxying` > `Save Root Certificate` > `cert format`.
-    - Save the certificate to the project directory as `cert-der.crt`.
+    - Go to `Help` > `SSL Proxying` > `Save Charles Root Certificate...` and save it as a binary certificate (`.cer` format) in the project directory, named `cert-der.crt`.
+    - Enable SSL Proxying in Charles by going to `Proxy` > `SSL Proxying Settings` and checking `Enable SSL Proxying`. Add a location with Host: `*` and Port: `*` if not already set.
 
 3. **Set up MuMu Emulator**:
     - Open the Mumu emulator and install the VeSync app by using the down arrow icon on the top right. Select "Install APK" from the bottom of the menu and choose the VeSync apk in the project directory.
-    - Configure the proxy in `System Applications` > `Settings` > `Network & Internet` > `Internet` > Gear icon next to the connected network. If charles is running on the same machine, set the proxy hostname to `localhost:8888` (or the port you noted earlier).
-    - Enable SSL Proxying in Charles by going to `Proxy` > `SSL Proxying Settings` and checking `Enable SSL Proxying`. Add a location with Host: `*` and Port: `*` if not already set.
+    - Configure the proxy in `System Applications` > `Settings` > `Network & Internet` > `Internet` > Gear icon next to the connected network. Set the proxy hostname to the local IP address of the PC running Charles (for example `192.168.1.20`) and the port to `8888` (or the port you noted earlier). `localhost` inside the emulator refers to the emulator itself, not your PC.
 
 4. **Configure MuMu to use Charles Proxy**:
-    - Once the MuMu emulator is running, open a new terminal in the project directory and run:
+    - Once the MuMu emulator is running, open a new terminal in the project directory and run the commands below. MuMu Player 12 listens for adb on `127.0.0.1:16384` by default (older MuMu versions use `7555`); the emulator's settings show the port in use.
 
     ```bash
-       adb connect 127.0.0.1:7555
+       adb connect 127.0.0.1:16384
        adb root
        adb push cert-der.crt /data/local/tmp/
        adb push frida-server /data/local/tmp/

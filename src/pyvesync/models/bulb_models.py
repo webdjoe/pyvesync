@@ -47,19 +47,19 @@ class JSONCMDLight(DataClassORJSONMixin):
 
 @dataclass
 class RequestESL100Detail(RequestBypassV1):
-    """Request model for Etekcity bulb details."""
+    """Request model for ESL100 bulb details (`deviceDetail`)."""
 
 
 @dataclass
 class RequestESL100Status(RequestBypassV1):
-    """Request model for Etekcity bulb details."""
+    """Request model for the ESL100 power switch (`smartBulbPowerSwitchCtl`)."""
 
     status: str
 
 
 @dataclass
 class RequestESL100Brightness(RequestBypassV1):
-    """Request model for Etekcity bulb details."""
+    """Request model for the ESL100 brightness (`smartBulbBrightnessCtl`)."""
 
     status: str
     brightNess: int
@@ -67,14 +67,14 @@ class RequestESL100Brightness(RequestBypassV1):
 
 @dataclass
 class RequestESL100CWBase(RequestBypassV1):
-    """Request model for ESL100CW bulb."""
+    """Request model for ESL100CW bulb requests that send a `jsonCmd`."""
 
     jsonCmd: JSONCMD
 
 
 @dataclass
 class ResponseESL100Detail(ResponseCodeModel):
-    """Response model for Etekcity bulb details."""
+    """Response model for ESL100 bulb details."""
 
     traceId: str
     code: int
@@ -84,7 +84,7 @@ class ResponseESL100Detail(ResponseCodeModel):
 
 @dataclass
 class ResponseESL100DetailResult(ResponseBaseModel):
-    """ESL100 Dimmable Bulb Device Detail Response."""
+    """Result model for ESL100 dimmable bulb details."""
 
     deviceName: str | None
     name: str | None
@@ -97,7 +97,7 @@ class ResponseESL100DetailResult(ResponseBaseModel):
     def __post_deserialize__(  # type: ignore[override]
         cls, obj: Self
     ) -> Self:
-        """Set values depending on color or white mode."""
+        """Set a missing brightness or activeTime to 0."""
         if obj.brightness is None:
             obj.brightness = 0
         if obj.activeTime is None:
@@ -107,14 +107,14 @@ class ResponseESL100DetailResult(ResponseBaseModel):
 
 @dataclass
 class ResponseESL100CWDetail(ResponseCodeModel):
-    """Response model for Etekcity bulb details."""
+    """Response model for ESL100CW tunable bulb details."""
 
     result: ResponseESL100CWDetailResult
 
 
 @dataclass
 class ResponseESL100CWLight(ResponseBaseModel):
-    """ESL100CW Tunable Bulb Device Detail Response."""
+    """Model for the `light` field of the ESL100CW tunable bulb details result."""
 
     brightness: int | None
     action: str = 'on'
@@ -130,14 +130,14 @@ class ResponseESL100CWDetailResult(ResponseBaseModel):
 
 @dataclass
 class ResponseESL100MCStatus(ResponseCodeModel):
-    """Response model for Etekcity bulb status."""
+    """Response model for ESL100MC multicolor bulb status."""
 
     result: ResponseESL100MCOuterResult
 
 
 @dataclass
 class ResponseESL100MCOuterResult:
-    """ESL100MC Multi-Color Bulb Status Response."""
+    """Outer result model for ESL100MC multicolor bulb status."""
 
     traceId: str
     code: int
@@ -146,7 +146,7 @@ class ResponseESL100MCOuterResult:
 
 @dataclass
 class ResponseESL100MCResult(BypassV2InnerResult):
-    """ESL100MC Multi-Color Bulb Status Response."""
+    """Inner result model for ESL100MC multicolor bulb status."""
 
     colorMode: str
     action: str
@@ -165,7 +165,7 @@ class ResponseValcenoStatus(ResponseCodeModel):
 
 @dataclass
 class ResponseValcenoOuterResult(ResponseBaseModel):
-    """Valceno Bulb Status Response."""
+    """Outer result model for Valceno bulb status."""
 
     result: ResponseValcenoStatusResult
     traceId: str = ''
@@ -174,7 +174,7 @@ class ResponseValcenoOuterResult(ResponseBaseModel):
 
 @dataclass
 class ResponseValcenoStatusResult(ResponseBaseModel):
-    """Valceno Bulb Status Result."""
+    """Inner result model for Valceno bulb status."""
 
     colorMode: str = ''
     colorTemp: int = 0

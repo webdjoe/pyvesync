@@ -41,28 +41,27 @@ class BulbState(DeviceState):
         connection_status (str): Connection status of device.
         device (VeSyncBaseDevice): Device object.
         device_status (str): Device status.
-        features (dict): Features of device.
+        features (list[str]): Features of device.
         last_update_ts (int): Last update timestamp of device, defaults to None.
         brightness (int): Brightness of bulb (0-100).
         color_temp (int): White color temperature of bulb in percent (0-100).
         color_temp_kelvin (int): White color temperature of bulb in Kelvin.
-        color (Color): Color of bulb in the form of a dataclass with two namedtuple
-            attributes - `hsv` & `rgb`. See
-            [utils.colors.Colors][pyvesync.utils.colors.Color].
+        color (Color): Color of bulb, a dataclass with `hsv` (`HSV`) and `rgb`
+            (`RGB`) attributes. See [`Color`][pyvesync.utils.colors.Color].
         color_mode (str): Color mode of bulb.
         color_modes (list[str]): List of color modes supported by bulb.
 
     Methods:
         update_ts: Update last update timestamp.
-        to_dict: Dump state to JSON.
+        to_dict: Dump state to a dictionary.
         to_json: Dump state to JSON string.
         to_jsonb: Dump state to JSON bytes.
         as_tuple: Convert state to tuple of (name, value) tuples.
 
     See Also:
         - [`VeSyncBulb`][pyvesync.base_devices.bulb_base.VeSyncBulb]
-        - [`ResponseDeviceDetailsModel`][
-            pyvesync.models.device_list_models.ResponseDeviceDetailsModel]
+        - `ResponseDeviceDetailsModel` in
+          [`pyvesync.models.vesync_models`][pyvesync.models.vesync_models]
         - [`BulbMap`][pyvesync.device_map.BulbMap]
     """
 
@@ -204,7 +203,7 @@ class VeSyncBulb(VeSyncBaseToggleDevice[BulbState]):
         pid (str): Product ID of device, pulled by some devices on update.
         sub_device_no (int): Sub-device number of device.
         product_type (str): Product type of device.
-        features (dict): Features of device.
+        features (list[str]): Features of device.
     """
 
     __slots__ = ()
@@ -228,7 +227,7 @@ class VeSyncBulb(VeSyncBaseToggleDevice[BulbState]):
 
     @property
     def supports_multicolor(self) -> bool:
-        """Return True if bulb supports backlight."""
+        """Return True if bulb supports multicolor (RGB/HSV)."""
         return BulbFeatures.MULTICOLOR in self.features
 
     async def set_hsv(self, hue: float, saturation: float, value: float) -> bool:

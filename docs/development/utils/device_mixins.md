@@ -1,6 +1,6 @@
 # Device Mixins
 
-The `pyvesync.utils.device_mixins` modules are used to add boilerplate code for the common API requests that are used by different devices.
+The `pyvesync.utils.device_mixins` module is used to add boilerplate code for the common API requests that are used by different devices.
 
 Please reference [Development](../index.md#vesync-apis) for more information on how to use the device mixins.
 

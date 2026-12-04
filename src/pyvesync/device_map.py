@@ -14,10 +14,12 @@ and ThermostatMap dataclasses are used to define the mappings for each product t
 with the associated module, class, features and other device specific configuration. The
 [`get_device_config`][pyvesync.device_map.get_device_config] function is used
 to get the device map object from the device type to instantiate the appropriate class.
-The individual `get_<product-type>` functions are used to get the device details
-for the specific to the device type. Both functions return the same model,
-the individual product type functions are used to satisfy type checking in
-the individual devices.
+The individual `get_<product-type>` functions get the device map for one product
+type and return the specific `*Map` type, which satisfies type checking in the
+individual devices. They match `deviceType` only and ignore `config_modules`, so for a
+module listed in `config_modules` they can return a different entry than
+`get_device_config()`. All of them fall back to a prefix match when no `dev_types`
+entry matches exactly (see `get_device_config()`).
 
 Attributes:
     outlet_modules: list[OutletMap]: List of Outlet device mappings.
@@ -47,7 +49,7 @@ Functions:
     get_switch: Get switch device config, returning SwitchMap object.
     get_bulb: Get the bulb device config, returning BulbMap object.
     get_fan: Get the fan device config, returning the FanMap object.
-    get_humidifier: Get the humidfier config, returning the HumidifierMap object.
+    get_humidifier: Get the humidifier config, returning the HumidifierMap object.
     get_purifier: Get the purifier config, returning the PurifierMap object.
     get_air_fryer: Get the Air Fryer config, returning the AirFryerMap object.
     get_thermostat: Get the thermostat config, returning the ThermostatMap object.
@@ -133,12 +135,13 @@ class DeviceMapTemplate:
         dev_types (list[str]): List of device types to match from API.
         class_name (str): Class name of the device.
         product_type (str): Product type of the device.
+        product_line (str): Product line of the device (`ProductLines`).
         module (ModuleType): Module for the device.
         setup_entry (str): Setup entry for the device, if unknown use the device_type
             base without region
         model_display (str): Display name of the model.
         model_name (str): Name of the model.
-        device_alias (str | None): Alias for the device, if any.
+        device_alias (str): Alias for the device.
         features (list[str]): List of features for the device.
         config_modules (list[str]): Exact `configModule` values from the device list
             that select this entry before `dev_types` is checked. List a module only
@@ -166,15 +169,16 @@ class OutletMap(DeviceMapTemplate):
         dev_types (list[str]): List of device types to match from API.
         class_name (str): Class name of the device.
         product_type (str): Product type of the device - ProductTypes.OUTLET
+        product_line (str): Product line of the device - ProductLines.WIFI_LIGHT
         module (ModuleType): Module for the device.
         setup_entry (str): Setup entry for the device, if unknown use the device_type
             base without region
         model_display (str): Display name of the model.
         model_name (str): Name of the model.
-        device_alias (str | None): Alias for the device, if any.
+        device_alias (str): Alias for the device.
         features (list[str]): List of features for the device.
-        product_type (str): Product type of the device.
-        module (ModuleType): Module for the device.
+        energy_intervals (tuple[str, ...]): `EnergyIntervals` values the device
+            accepts for energy history, defaults to year, month and week.
         nightlight_modes (list[str]): List of nightlight modes for the device.
     """
 
@@ -197,15 +201,14 @@ class SwitchMap(DeviceMapTemplate):
         dev_types (list[str]): List of device types to match from API.
         class_name (str): Class name of the device.
         product_type (str): Product type of the device - ProductTypes.SWITCH
+        product_line (str): Product line of the device - ProductLines.SWITCHES
         module (ModuleType): Module for the device.
         setup_entry (str): Setup entry for the device, if unknown use the device_type
             base without region
         model_display (str): Display name of the model.
         model_name (str): Name of the model.
-        device_alias (str | None): Alias for the device, if any.
+        device_alias (str): Alias for the device.
         features (list[str]): List of features for the device.
-        product_type (str): Product type of the device.
-        module (ModuleType): Module for the device.
     """
 
     product_line: str = ProductLines.SWITCHES
@@ -221,12 +224,13 @@ class BulbMap(DeviceMapTemplate):
         dev_types (list[str]): List of device types to match from API.
         class_name (str): Class name of the device.
         product_type (str): Product type of the device - ProductTypes.BULB
+        product_line (str): Product line of the device - ProductLines.WIFI_LIGHT
         module (ModuleType): Module for the device.
         setup_entry (str): Setup entry for the device, if unknown use the device_type
             base without region
         model_display (str): Display name of the model.
         model_name (str): Name of the model.
-        device_alias (str | None): Alias for the device, if any.
+        device_alias (str): Alias for the device.
         features (list[str]): List of features for the device.
         color_model (str | None): Color model for the device.
         color_modes (list[str]): List of color modes for the device.
@@ -247,15 +251,17 @@ class FanMap(DeviceMapTemplate):
         dev_types (list[str]): List of device types to match from API.
         class_name (str): Class name of the device.
         product_type (str): Product type of the device - ProductTypes.FAN
+        product_line (str): Product line of the device - ProductLines.WIFI_AIR
         module (ModuleType): Module for the device.
         setup_entry (str): Setup entry for the device, if unknown use the device_type
             base without region
         model_display (str): Display name of the model.
         model_name (str): Name of the model.
-        device_alias (str | None): Alias for the device, if any.
+        device_alias (str): Alias for the device.
         features (list[str]): List of features for the device.
         fan_levels (list[int]): List of fan levels for the device.
-        modes (list[str]): List of modes for the device.
+        modes (dict[str, str]): Modes for the device, mapping each `FanModes` value
+            to the mode string the API uses.
         sleep_preferences (list[str]): List of sleep preferences for the device.
         set_mode_method (str): Method to set the mode for the device.
     """
@@ -277,17 +283,19 @@ class HumidifierMap(DeviceMapTemplate):
         dev_types (list[str]): List of device types to match from API.
         class_name (str): Class name of the device.
         product_type (str): Product type of the device - ProductTypes.HUMIDIFIER
+        product_line (str): Product line of the device - ProductLines.WIFI_AIR
         module (ModuleType): Module for the device.
         setup_entry (str): Setup entry for the device, if unknown use the device_type
             base without region
         model_display (str): Display name of the model.
         model_name (str): Name of the model.
-        device_alias (str | None): Alias for the device, if any.
+        device_alias (str): Alias for the device.
         features (list[str]): List of features for the device.
-        mist_modes (dict[str, str]): Dictionary of mist modes for the device.
-        mist_levels (list[int | str]): List of mist levels for the device.
+        mist_modes (dict[str, str]): Mist modes for the device, mapping each
+            `HumidifierModes` value to the mode string the API uses.
+        mist_levels (list[int]): List of mist levels for the device.
         target_minmax (tuple[int, int]): Minimum and maximum target humidity levels.
-        warm_mist_levels (list[int | str]): List of warm mist levels for the device.
+        warm_mist_levels (list[int]): List of warm mist levels for the device.
     """
 
     mist_modes: dict[str, str]
@@ -307,13 +315,13 @@ class PurifierMap(DeviceMapTemplate):
         dev_types (list[str]): List of device types to match from API.
         class_name (str): Class name of the device.
         product_type (str): Product type of the device - ProductTypes.PURIFIER
-
+        product_line (str): Product line of the device - ProductLines.WIFI_AIR
         module (ModuleType): Module for the device.
         setup_entry (str): Setup entry for the device, if unknown use the device_type
             base without region
         model_display (str): Display name of the model.
         model_name (str): Name of the model.
-        device_alias (str | None): Alias for the device, if any.
+        device_alias (str): Alias for the device.
         features (list[str]): List of features for the device.
         fan_levels (list[int]): List of fan levels for the device.
         modes (list[str]): List of modes for the device.
@@ -347,7 +355,7 @@ class AirFryerMap(DeviceMapTemplate):
             base without region
         model_display (str): Display name of the model.
         model_name (str): Name of the model.
-        device_alias (str | None): Alias for the device, if any.
+        device_alias (str): Alias for the device.
         features (list[str]): ``AirFryerFeatures`` values for the device.
         time_units (TimeUnits): The time unit of the device's API. Defaults to
             minutes (CS137/CS158); the bypassV2 fryers set seconds.
@@ -393,13 +401,14 @@ class ThermostatMap(DeviceMapTemplate):
     Attributes:
         dev_types (list[str]): List of device types to match from API.
         class_name (str): Class name of the device.
-        product_type (str): Product type of the device.
+        product_type (str): Product type of the device - ProductTypes.THERMOSTAT
+        product_line (str): Product line of the device - ProductLines.THERMOSTAT
         module (ModuleType): Module for the device.
         setup_entry (str): Setup entry for the device, if unknown use the device_type
             base without region
         model_display (str): Display name of the model.
         model_name (str): Name of the model.
-        device_alias (str | None): Alias for the device, if any.
+        device_alias (str): Alias for the device.
         features (list[str]): List of features for the device.
         modes (list[int]): List of modes for the device.
         fan_modes (list[int]): List of fan modes for the device.
@@ -603,7 +612,7 @@ outlet_modules = [
         device_alias='WYLDR Smart Plug',
     ),
 ]
-"""List of ['OutletMap'][pyvesync.device_map.OutletMap] configuration
+"""List of [OutletMap][pyvesync.device_map.OutletMap] configuration
 objects for outlet devices."""
 
 switch_modules = [
@@ -639,7 +648,7 @@ switch_modules = [
         setup_entry='ESWL03',
     ),
 ]
-"""List of ['SwitchMap'][pyvesync.device_map.SwitchMap] configuration
+"""List of [SwitchMap][pyvesync.device_map.SwitchMap] configuration
 objects for switch devices."""
 
 
@@ -696,7 +705,7 @@ bulb_modules = [
         setup_entry='ESL100MC',
     ),
 ]
-"""List of ['BulbMap'][pyvesync.device_map.BulbMap] configuration
+"""List of [BulbMap][pyvesync.device_map.BulbMap] configuration
 objects for bulb devices."""
 
 
@@ -930,7 +939,7 @@ humidifier_modules = [
         setup_entry='LEH-B381S',
     ),
 ]
-"""List of ['HumidifierMap'][pyvesync.device_map.HumidifierMap] configuration
+"""List of [HumidifierMap][pyvesync.device_map.HumidifierMap] configuration
 objects for humidifier devices."""
 
 
@@ -1270,7 +1279,7 @@ purifier_modules: list[PurifierMap] = [
         setup_entry='LAP-C511S',
     ),
 ]
-"""List of ['PurifierMap'][pyvesync.device_map.PurifierMap] configuration
+"""List of [PurifierMap][pyvesync.device_map.PurifierMap] configuration
 objects for purifier devices."""
 
 
@@ -1331,7 +1340,7 @@ fan_modules: list[FanMap] = [
         model_name='Pedestal Fan',
     ),
 ]
-"""List of ['FanMap'][pyvesync.device_map.FanMap] configuration
+"""List of [FanMap][pyvesync.device_map.FanMap] configuration
 objects for fan devices."""
 
 
@@ -2215,7 +2224,7 @@ air_fryer_modules: list[AirFryerMap] = [
         status_map=_DUAL_STATUS_MAP,
     ),
 ]
-"""List of ['AirFryerMap'][pyvesync.device_map.AirFryerMap] configuration
+"""List of [AirFryerMap][pyvesync.device_map.AirFryerMap] configuration
 for air fryer devices."""
 
 
@@ -2226,13 +2235,23 @@ full_device_list = [
     *air_fryer_modules,
     *thermostat_modules,
 ]
-"""List of all device configuration objects."""
+"""List of the fan, purifier, humidifier, air fryer and thermostat configuration
+objects. Outlets, switches and bulbs are not included. Not used by the library;
+`get_device_config()` searches every `*_modules` list."""
 
 
 def get_device_config(
     device_type: str, config_module: str | None = None
 ) -> DeviceMapTemplate | None:
     """Get general device details from device type to create instance.
+
+    Every `*_modules` list is searched in this order:
+
+    1. An entry that lists `config_module` in its `config_modules`.
+    2. An entry that lists `device_type` in its `dev_types`.
+    3. If `device_type` has more than one `-`, its last `-` segment is dropped
+        (`AAA-BBB-CCC` becomes `AAA-BBB`) and the first entry with a
+        `dev_types` value containing the result (case-insensitive) is returned.
 
     Args:
         device_type (str): Device type to match from device list API call.
@@ -2271,6 +2290,9 @@ def get_device_config(
 def get_fan(device_type: str) -> FanMap | None:
     """Get fan device details from device type.
 
+    Matches `dev_types` only; `config_modules` is not checked. Falls back to the
+    same prefix match as `get_device_config()`.
+
     Args:
         device_type (str): Device type to match from device list API call.
 
@@ -2292,6 +2314,9 @@ def get_fan(device_type: str) -> FanMap | None:
 def get_purifier(device_type: str) -> PurifierMap | None:
     """Get purifier device details from device type.
 
+    Matches `dev_types` only; `config_modules` is not checked. Falls back to the
+    same prefix match as `get_device_config()`.
+
     Args:
         device_type (str): Device type to match from device list API call.
 
@@ -2311,6 +2336,9 @@ def get_purifier(device_type: str) -> PurifierMap | None:
 
 def get_humidifier(device_type: str) -> HumidifierMap | None:
     """Get humidifier device details from device type.
+
+    Matches `dev_types` only; `config_modules` is not checked. Falls back to the
+    same prefix match as `get_device_config()`.
 
     Args:
         device_type (str): Device type to match from device list API call.
@@ -2332,6 +2360,9 @@ def get_humidifier(device_type: str) -> HumidifierMap | None:
 def get_outlet(device_type: str) -> OutletMap | None:
     """Get outlet device details from device type.
 
+    Matches `dev_types` only; `config_modules` is not checked. Falls back to the
+    same prefix match as `get_device_config()`.
+
     Args:
         device_type (str): Device type to match from device list API call.
 
@@ -2351,6 +2382,9 @@ def get_outlet(device_type: str) -> OutletMap | None:
 
 def get_switch(device_type: str) -> SwitchMap | None:
     """Get switch device details from device type.
+
+    Matches `dev_types` only; `config_modules` is not checked. Falls back to the
+    same prefix match as `get_device_config()`.
 
     Args:
         device_type (str): Device type to match from device list API call.
@@ -2372,6 +2406,9 @@ def get_switch(device_type: str) -> SwitchMap | None:
 def get_bulb(device_type: str) -> BulbMap | None:
     """Get bulb device details from device type.
 
+    Matches `dev_types` only; `config_modules` is not checked. Falls back to the
+    same prefix match as `get_device_config()`.
+
     Args:
         device_type (str): Device type to match from device list API call.
 
@@ -2392,6 +2429,9 @@ def get_bulb(device_type: str) -> BulbMap | None:
 def get_air_fryer(device_type: str) -> AirFryerMap | None:
     """Get air fryer device details from device type.
 
+    Matches `dev_types` only; `config_modules` is not checked. Falls back to the
+    same prefix match as `get_device_config()`.
+
     Args:
         device_type (str): Device type to match from device list API call.
 
@@ -2411,6 +2451,9 @@ def get_air_fryer(device_type: str) -> AirFryerMap | None:
 
 def get_thermostat(device_type: str) -> ThermostatMap | None:
     """Get the device map for a thermostat.
+
+    Matches `dev_types` only; `config_modules` is not checked. Falls back to the
+    same prefix match as `get_device_config()`.
 
     Args:
         device_type (str): The device type to match.

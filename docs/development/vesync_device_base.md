@@ -2,7 +2,7 @@
 
 This is the base device inherited by all device classes. This should *NOT* be instantiated directly.
 
-All methods and attributes are available on all devices.
+The `VeSyncBaseDevice` methods and attributes are available on all devices. `VeSyncBaseToggleDevice` adds `toggle_switch()`, `turn_on()` and `turn_off()`; every product type except air fryers and thermostats derives from it.
 
 ::: pyvesync.base_devices.vesyncbasedevice.VeSyncBaseToggleDevice
     handler: python
@@ -21,7 +21,6 @@ All methods and attributes are available on all devices.
       filters:
         - "!.*pid"
         - "!^__*"
-        - "!displayJSON"
 
 ::: pyvesync.base_devices.vesyncbasedevice.VeSyncBaseDevice
     handler: python
@@ -34,12 +33,10 @@ All methods and attributes are available on all devices.
       show_signature_annotations: true
       merge_init_into_class: true
       show_if_no_docstring: true
-      show_signature_annotations: true
       docstring_options:
         ignore_init_summary: false
       filters:
         - "!^__*"
-        - "!displayJSON"
 
 ::: pyvesync.base_devices.vesyncbasedevice.DeviceState
     handler: python

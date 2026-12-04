@@ -46,6 +46,7 @@ nav:
       - Device Mixins: development/utils/device_mixins.md
       - Errors & Exceptions: development/utils/errors.md
       - Logging: development/utils/logging.md
+      - Enum Utils: development/utils/enum_utils.md
 - Devices:
     - devices/index.md
     - Outlets: devices/outlets.md

@@ -1,10 +1,20 @@
-# VeSync Fans (NOT Purifiers or Humidifiers)
+# VeSync Fans
+
+## Contents
+
+<!-- markdownlint-disable MD052 -->
+
+Tower and pedestal fans. Air purifiers and humidifiers have their own pages.
+
+- [FanState Class][pyvesync.base_devices.fan_base.FanState]
+- [VeSync Tower Fan][pyvesync.devices.vesyncfan.VeSyncTowerFan] - Classic 42-Inch Tower Fan (LTF-F422S)
+- [VeSync Pedestal Fan][pyvesync.devices.vesyncfan.VeSyncPedestalFan] - Pedestal Fan (LPF-R432S)
+- [VeSyncFanBase Abstract Base Class][pyvesync.base_devices.fan_base.VeSyncFanBase]
 
 ::: pyvesync.base_devices.fan_base.FanState
     options:
         filters:
             - "!^_.*"
-            - "!__init__"
         summary:
             functions: false
         group_by_category: true
@@ -23,45 +33,42 @@
     options:
         filters:
             - "!^_.*"
-            - "!__init__"
         summary:
             functions: false
         group_by_category: true
+        toc_label: "VeSync Tower Fan"
         show_root_heading: true
         show_root_toc_entry: true
         show_category_heading: true
-        show_source: false
-        show_signature_annotations: true
-        signature_crossrefs: true
+        show_source: true
+        show_if_no_docstring: true
         inherited_members: true
         docstring_options:
-            ignore_init_summary: false
-        merge_init_into_class: true
+            ignore_init_summary: true
+        merge_init_into_class: false
 
 ::: pyvesync.devices.vesyncfan.VeSyncPedestalFan
     options:
         filters:
             - "!^_.*"
-            - "!__init__"
         summary:
             functions: false
         group_by_category: true
+        toc_label: "VeSync Pedestal Fan"
         show_root_heading: true
         show_root_toc_entry: true
         show_category_heading: true
-        show_source: false
-        show_signature_annotations: true
-        signature_crossrefs: true
+        show_source: true
+        show_if_no_docstring: true
         inherited_members: true
         docstring_options:
-            ignore_init_summary: false
-        merge_init_into_class: true
+            ignore_init_summary: true
+        merge_init_into_class: false
 
 ::: pyvesync.base_devices.fan_base.VeSyncFanBase
     options:
         filters:
             - "!^_.*"
-            - "!__init__"
         summary:
             functions: false
         group_by_category: true
