@@ -41,6 +41,10 @@ REAUTH_WINDOW_SECONDS = 300
 """Window for `MAX_API_REAUTH_RETRIES`; the count starts over once it passes."""
 API_TOKEN_KEYS = ('token', 'tk')
 """Request body (`token`) and header (`tk`) keys that carry the login token."""
+DEVICE_JSON_REDACT_KEYS = ('cid', 'device_name')
+"""Device `to_json()` / `to_jsonb()` keys replaced when called with `redact=True`."""
+DEVICE_JSON_REDACTED_VALUE = '##_REDACTED_##'
+"""Replacement value for `DEVICE_JSON_REDACT_KEYS`, matching the log redaction."""
 DEFAULT_LANGUAGE = 'en'
 API_BASE_URL = None  # Global URL (non-EU regions): "https://smartapi.vesync.com"
 # If device is out of reach, the cloud api sends a timeout response after 7 seconds,

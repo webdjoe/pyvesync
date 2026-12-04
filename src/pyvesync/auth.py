@@ -138,7 +138,7 @@ class VeSyncAuth:
         country_code: str,
         region: str,
     ) -> None:
-        """Set authentication credentials.
+        """Set authentication credentials and mark the manager as logged in.
 
         Args:
             token: Authentication token
@@ -150,6 +150,7 @@ class VeSyncAuth:
         self._account_id = account_id
         self._country_code = country_code.upper()
         self._current_region = region
+        self.manager.enabled = True
 
     async def reauthenticate(self) -> bool:
         """Re-authenticate using stored username and password.

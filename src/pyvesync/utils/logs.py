@@ -51,7 +51,6 @@ class LibraryLogger:
             prints API requests & responses that return an error.
         shouldredact (bool): Class attribute whether to redact
             sensitive information from logs.
-        verbose (bool): Class attribute to print all request & response content.
 
     Examples:
         Logging an API call:
@@ -91,8 +90,6 @@ class LibraryLogger:
 
     shouldredact = True
     """Class attribute to determine if sensitive information should be redacted."""
-    verbose = False
-    """Class attribute to print all request & response content."""
     debug_enabled = False
     """Class attribute to cache status of debug logging to avoid expensive calls."""
 
@@ -141,6 +138,7 @@ class LibraryLogger:
                     r'(?<=accountId":\s")|'
                     r'(?<=accountID":\s")|'
                     r'(?<=authKey":\s")|'
+                    r'(?<=authorizeCode":\s")|'
                     r'(?<=uuid":\s")|'
                     r'(?<=cid":\s")|'
                     r'(?<=deviceId":\s")|'

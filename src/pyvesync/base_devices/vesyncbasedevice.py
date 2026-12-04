@@ -11,7 +11,12 @@ from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 import orjson
 
-from pyvesync.const import ConnectionStatus, DeviceStatus
+from pyvesync.const import (
+    DEVICE_JSON_REDACT_KEYS,
+    DEVICE_JSON_REDACTED_VALUE,
+    ConnectionStatus,
+    DeviceStatus,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -283,17 +288,26 @@ class VeSyncBaseDevice(ABC, Generic[VS_STATE_T]):
         if state:
             self.state.display()
 
-    def to_json(self, state: bool = True, indent: bool = True) -> str:
-        """Print JSON API string for device details.
+    def to_json(
+        self, state: bool = True, indent: bool = True, redact: bool = False
+    ) -> str:
+        """Return device details as a JSON string.
+
+        The output is not redacted unless `redact` is True, whatever the
+        manager's `redact` setting. With `redact=True` the `cid` and
+        `device_name` values are replaced by `##_REDACTED_##`. `to_dict()` is
+        never redacted.
 
         Args:
             state (bool): If True, include state in JSON output, defaults to True.
             indent (bool): If True, indent JSON output, defaults to True.
+            redact (bool): If True, replace the `cid` and `device_name` values,
+                defaults to False.
 
         Returns:
             str: JSON formatted string of device details.
         """
-        return self.to_jsonb(state, indent).decode()
+        return self.to_jsonb(state, indent, redact).decode()
 
     def to_dict(self, state: bool = True) -> dict[str, Any]:
         """Return device information as a dictionary.
@@ -319,29 +333,41 @@ class VeSyncBaseDevice(ABC, Generic[VS_STATE_T]):
         state_dict = self.state.to_dict() if state else {}
         return device_dict | state_dict
 
-    def to_jsonb(self, state: bool = True, indent: bool = True) -> bytes:
-        """JSON API bytes for device details.
+    def to_jsonb(
+        self, state: bool = True, indent: bool = True, redact: bool = False
+    ) -> bytes:
+        """Return device details as JSON bytes.
+
+        The output is not redacted unless `redact` is True, whatever the
+        manager's `redact` setting. With `redact=True` the `cid` and
+        `device_name` values are replaced by `##_REDACTED_##`.
 
         Args:
             state (bool): If True, include state in JSON output, defaults to True.
             indent (bool): If True, indent JSON output, defaults to True.
+            redact (bool): If True, replace the `cid` and `device_name` values,
+                defaults to False.
 
         Returns:
             bytes: JSON formatted bytes of device details.
 
         Example:
-            This is an example without state.
+            Some of the keys in the output of `to_jsonb(redact=True)`.
             ```
             {
-                "Device Name": "Living Room Lamp",
-                "Model": "ESL100",
-                "Subdevice No": "0",
-                "Type": "wifi",
-                "CID": "1234567890abcdef"
+              "device_name": "##_REDACTED_##",
+              "product_type": "bulb",
+              "model": "ESL100",
+              "cid": "##_REDACTED_##",
+              ...
             }
             ```
         """
         return_dict = self.to_dict(state=state)
+        if redact:
+            for key in DEVICE_JSON_REDACT_KEYS:
+                if return_dict.get(key):
+                    return_dict[key] = DEVICE_JSON_REDACTED_VALUE
         if indent:
             return orjson.dumps(
                 return_dict,

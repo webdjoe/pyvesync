@@ -71,7 +71,6 @@ class VeSync:  # pylint: disable=function-redefined
         '_reauth_window_start',
         '_redact',
         '_retry_rejection_logged',
-        '_verbose',
         'enabled',
         'in_process',
         'language',
@@ -158,7 +157,6 @@ class VeSync:  # pylint: disable=function-redefined
         self._reauth_lock = asyncio.Lock()
         self._close_session = False
         self.redact = redact
-        self._verbose: bool = False
         self.time_zone: str = time_zone
         self.language: str = 'en'
         self.enabled = False
@@ -234,7 +232,11 @@ class VeSync:  # pylint: disable=function-redefined
 
     @property
     def redact(self) -> bool:
-        """Return debug flag."""
+        """Return whether sensitive information is redacted.
+
+        Redaction applies to the library's logs. Device `to_json()` output is
+        redacted only when called with `redact=True`.
+        """
         return self._redact
 
     @redact.setter
@@ -282,7 +284,10 @@ class VeSync:  # pylint: disable=function-redefined
     def set_credentials(
         self, token: str, account_id: str, country_code: str, region: str
     ) -> None:
-        """Set authentication credentials.
+        """Set authentication credentials and mark the manager as logged in.
+
+        After this, `update()` and device calls use the token without calling
+        `login()`.
 
         Args:
             token (str): Authentication token.
