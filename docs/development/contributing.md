@@ -247,7 +247,8 @@ the device needs (see [Capturing](./capturing.md)).
    method-specific responses in `METHOD_RESPONSES`.
 6. **Test methods:** add device-specific methods to `device_methods` in
    `src/tests/test_<type>.py`.
-7. **Fixtures:** record the requests with `pytest --write_api`, check the YAML
+7. **Fixtures:** record the requests with
+   `pytest src/tests/test_<type>.py --write_api`, check the YAML
    against the capture, and rerun `pytest` without flags.
 8. **Docs:** add a `:::` block for the class in `docs/devices/<type>.md`, and
    list the model in `docs/supported_devices.md` and the README device list.

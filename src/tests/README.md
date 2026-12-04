@@ -73,7 +73,7 @@ If developing a new device and it is completed and thoroughly tested, pass the `
 ```bash
 pytest src/tests/test_outlets.py --write_api
 
-tox -e 3.12 -- --write_api
+tox -e 3.12 -- src/tests/test_outlets.py --write_api
 ```
 
 If fixing an existing device where the API call was incorrect or the api has changed, pass `--write_api` and `--overwrite` to pytest. Both arguments need to be provided to overwrite existing API data already in the YAML files.
@@ -81,7 +81,7 @@ If fixing an existing device where the API call was incorrect or the api has cha
 ```bash
 pytest src/tests/test_outlets.py --write_api --overwrite
 
-tox -e 3.12 -- --write_api --overwrite
+tox -e 3.12 -- src/tests/test_outlets.py --write_api --overwrite
 ```
 
 ### Write confirmation prompt
