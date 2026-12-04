@@ -13,7 +13,7 @@
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "ThermostatState"
         show_root_heading: true
@@ -31,7 +31,7 @@
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSync Aura Thermostat"
         show_root_heading: true
@@ -49,7 +49,7 @@
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncThermostat Base Class"
         show_root_heading: true

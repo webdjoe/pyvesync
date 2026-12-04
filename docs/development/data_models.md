@@ -7,19 +7,20 @@ The dataclasses inherit from mashumaro's `DataClassORJSONMixin` which allows for
 
 The `bypass_models` module contains the generic request and response models for both the Bypass V1 and Bypass V2 API calls.
 
-- [Data Models](#data-models)
-  - [Data Models Module](#data-models-module)
-  - [Base Models](#base-models)
-  - [Bypass Models](#bypass-models)
-  - [VeSync General API Models](#vesync-general-api-models)
-  - [Bulb Models](#bulb-models)
-  - [Fan Models](#fan-models)
-  - [Humidifier Models](#humidifier-models)
-  - [Outlet Models](#outlet-models)
-  - [Purifier Models](#purifier-models)
-  - [Switch Models](#switch-models)
-  - [Fryer Models](#fryer-models)
-  - [Thermostat Models](#thermostat-models)
+## Contents
+
+- [Data Models Module](#data-models-module)
+- [Base Models](#base-models)
+- [Bypass Models](#bypass-models)
+- [VeSync General API Models](#vesync-general-api-models)
+- [Bulb Models](#bulb-models)
+- [Fan Models](#fan-models)
+- [Humidifier Models](#humidifier-models)
+- [Outlet Models](#outlet-models)
+- [Purifier Models](#purifier-models)
+- [Switch Models](#switch-models)
+- [Fryer Models](#fryer-models)
+- [Thermostat Models](#thermostat-models)
 
 ## Data Models Module
 

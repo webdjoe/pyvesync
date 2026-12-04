@@ -4,25 +4,32 @@
 
 <!-- markdownlint-disable MD052 -->
 
-- [PurifierState Class][pyvesync.base_devices.purifier_base.PurifierState]
-- [VeSyncAirBypass Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAirBypass] - Core 200S, 300S, 400S and 600S
-- [VeSyncAirBaseV2 Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAirBaseV2] - Vital 100S, Vital 200S and Everest Air
-- [VeSyncAirSprout Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAirSprout] - Sprout models
-- [VeSyncAirVitalPet Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAirVitalPet] - Vital Pet
-- [VeSyncAirVitalPetPro Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAirVitalPetPro] - Vital Pet Pro
-- [VeSyncAirEleva Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAirEleva] - Core 300S MaxAQ / Eleva 300X
-- [VeSyncAirEleva500 Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAirEleva500] - Eleva 500X
-- [VeSyncAirTimerV2 (shared timer base)][pyvesync.devices.vesyncpurifier.VeSyncAirTimerV2] - Shared V2 countdown timer of the Vital Pet and Eleva classes
-- [VeSyncAir131 Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAir131] - LV-PUR131S Purifiers
-- [VeSyncAirRH131 Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAirRH131] - LV-RH131S Purifiers
-- [VeSyncPurifier Base Device][pyvesync.base_devices.purifier_base.VeSyncPurifier] - Abstract base class
+- Guides
+    - [Core 200S, 300S, 400S and 600S](#core-200s-300s-400s-and-600s)
+    - [Vital Pet and Vital Pet Pro](#vital-pet-and-vital-pet-pro)
+    - [Core 300S MaxAQ / Eleva 300X and Eleva 500X](#core-300s-maxaq--eleva-300x-and-eleva-500x)
+        - [Health Protect](#health-protect)
+        - [Eleva 500X](#eleva-500x)
+- Classes
+    - [PurifierState Class][pyvesync.base_devices.purifier_base.PurifierState]
+    - [VeSyncAirBypass Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAirBypass] - Core 200S, 300S, 400S and 600S
+    - [VeSyncAirBaseV2 Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAirBaseV2] - Vital 100S, Vital 200S and Everest Air
+    - [VeSyncAirSprout Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAirSprout] - Sprout models
+    - [VeSyncAirVitalPet Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAirVitalPet] - Vital Pet
+    - [VeSyncAirVitalPetPro Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAirVitalPetPro] - Vital Pet Pro
+    - [VeSyncAirEleva Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAirEleva] - Core 300S MaxAQ / Eleva 300X
+    - [VeSyncAirEleva500 Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAirEleva500] - Eleva 500X
+    - [VeSyncAirTimerV2 (shared timer base)][pyvesync.devices.vesyncpurifier.VeSyncAirTimerV2] - Shared V2 countdown timer of the Vital Pet and Eleva classes
+    - [VeSyncAir131 Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAir131] - LV-PUR131S Purifiers
+    - [VeSyncAirRH131 Purifiers][pyvesync.devices.vesyncpurifier.VeSyncAirRH131] - LV-RH131S Purifiers
+    - [VeSyncPurifier Base Device][pyvesync.base_devices.purifier_base.VeSyncPurifier] - Abstract base class
 
 ::: pyvesync.base_devices.purifier_base.PurifierState
     options:
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "PurifierState"
         show_root_heading: true
@@ -61,7 +68,7 @@ print(purifier.state.nightlight_status)  # dim
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncAirBypass Purifiers"
         show_root_heading: true
@@ -79,7 +86,7 @@ print(purifier.state.nightlight_status)  # dim
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncAirBaseV2 Purifiers"
         show_root_heading: true
@@ -97,7 +104,7 @@ print(purifier.state.nightlight_status)  # dim
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncAirSprout Purifiers"
         show_root_heading: true
@@ -185,7 +192,7 @@ mutes the button beep (app Mute on), and `turn_on_buzzer()` turns it back on
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncAirVitalPet Purifiers"
         show_root_heading: true
@@ -203,7 +210,7 @@ mutes the button beep (app Mute on), and `turn_on_buzzer()` turns it back on
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncAirVitalPetPro Purifiers"
         show_root_heading: true
@@ -333,7 +340,7 @@ mode or window on the 300X, and timers that turn the purifier on.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncAirEleva Purifiers"
         show_root_heading: true
@@ -351,7 +358,7 @@ mode or window on the 300X, and timers that turn the purifier on.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncAirEleva500 Purifiers"
         show_root_heading: true
@@ -369,7 +376,7 @@ mode or window on the 300X, and timers that turn the purifier on.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncAirTimerV2 (shared timer base)"
         show_root_heading: true
@@ -387,7 +394,7 @@ mode or window on the 300X, and timers that turn the purifier on.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncAir131 Purifiers"
         show_root_heading: true
@@ -405,7 +412,7 @@ mode or window on the 300X, and timers that turn the purifier on.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncAirRH131"
         show_root_heading: true
@@ -423,7 +430,7 @@ mode or window on the 300X, and timers that turn the purifier on.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncPurifier Base Device"
         show_root_heading: true

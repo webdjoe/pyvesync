@@ -38,13 +38,7 @@ class OutletState(DeviceState):
         feature_map (OutletMap): The feature map for the device.
 
     Attributes:
-        active_time (int): Active time of device, defaults to None.
-        connection_status (str): Connection status of device.
         device (VeSyncOutlet): Device object.
-        device_status (str): Device status.
-        features (list[str]): Features of device.
-        last_update_ts (int): Last update timestamp of device, defaults to None.
-        timer (Timer | None): Timer running on the device, None if there is none.
         current (float): Current reported by `VeSyncOutletWHOGPlug`.
         currentUpperThreshold (float): Current protection threshold reported by
             `VeSyncBSDOGPlug`.
@@ -62,13 +56,6 @@ class OutletState(DeviceState):
             `VeSyncOutletWHOGPlug` and `VeSyncBSDOGPlug`.
         weekly_history (ResponseEnergyResult): Weekly energy history.
         yearly_history (ResponseEnergyResult): Yearly energy history.
-
-    Methods:
-        update_ts: Update last update timestamp.
-        to_dict: Dump state to a dictionary.
-        to_json: Dump state to JSON string.
-        to_jsonb: Dump state to JSON bytes.
-        as_tuple: Convert state to tuple of (name, value) tuples.
 
     Note:
         Not all attributes are available on all devices. Some attributes may be None or
@@ -167,23 +154,6 @@ class VeSyncOutlet(VeSyncBaseToggleDevice):
 
     Attributes:
         state (OutletState): The state of the outlet.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (list[str]): Features of device.
         nightlight_modes (list[NightlightModes]): Nightlight modes the device
             supports, from the device map.
     """

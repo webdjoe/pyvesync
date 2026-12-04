@@ -16,7 +16,7 @@ Tower and pedestal fans. Air purifiers and humidifiers have their own pages.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "FanState"
         show_root_heading: true
@@ -34,7 +34,7 @@ Tower and pedestal fans. Air purifiers and humidifiers have their own pages.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSync Tower Fan"
         show_root_heading: true
@@ -52,7 +52,7 @@ Tower and pedestal fans. Air purifiers and humidifiers have their own pages.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSync Pedestal Fan"
         show_root_heading: true
@@ -70,7 +70,7 @@ Tower and pedestal fans. Air purifiers and humidifiers have their own pages.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncFan Base Class"
         show_root_heading: true

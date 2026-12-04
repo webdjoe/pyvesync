@@ -4,9 +4,19 @@ This is the base device inherited by all device classes. This should *NOT* be in
 
 The `VeSyncBaseDevice` methods and attributes are available on all devices. `VeSyncBaseToggleDevice` adds `toggle_switch()`, `turn_on()` and `turn_off()`; every product type except air fryers and thermostats derives from it.
 
+## Contents
+
+<!-- markdownlint-disable MD052 -->
+
+- [VeSyncBaseToggleDevice][pyvesync.base_devices.vesyncbasedevice.VeSyncBaseToggleDevice]
+- [VeSyncBaseDevice][pyvesync.base_devices.vesyncbasedevice.VeSyncBaseDevice]
+- [DeviceState][pyvesync.base_devices.vesyncbasedevice.DeviceState]
+
 ::: pyvesync.base_devices.vesyncbasedevice.VeSyncBaseToggleDevice
     handler: python
     options:
+      summary:
+        functions: true
       group_by_category: true
       show_category_heading: true
       show_root_full_path: false
@@ -25,6 +35,8 @@ The `VeSyncBaseDevice` methods and attributes are available on all devices. `VeS
 ::: pyvesync.base_devices.vesyncbasedevice.VeSyncBaseDevice
     handler: python
     options:
+      summary:
+        functions: true
       group_by_category: true
       show_category_heading: true
       show_root_full_path: false
@@ -41,6 +53,8 @@ The `VeSyncBaseDevice` methods and attributes are available on all devices. `VeS
 ::: pyvesync.base_devices.vesyncbasedevice.DeviceState
     handler: python
     options:
+      summary:
+        functions: true
       group_by_category: true
       show_root_full_path: false
       show_category_heading: true

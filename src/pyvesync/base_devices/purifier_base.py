@@ -33,12 +33,7 @@ class PurifierState(DeviceState):
     """Base state class for Purifiers.
 
     Attributes:
-        active_time (int): Active time of device, defaults to None.
-        connection_status (str): Connection status of device.
         device (VeSyncPurifier): Device object.
-        device_status (str): Device status.
-        features (list[str]): Features of device.
-        last_update_ts (int): Last update timestamp of device, defaults to None.
         mode (str): Current mode of the purifier.
         fan_level (int): Current fan level of the purifier.
         fan_set_level (int): Set fan level of the purifier.
@@ -57,7 +52,6 @@ class PurifierState(DeviceState):
         display_status (str): Whether the display is lit, 'on' or 'off'.
         display_set_status (str): Display setting, 'on' or 'off'.
         display_forever (bool): Display forever status of the purifier.
-        timer (Timer): Timer object for the purifier.
         pm25 (int): PM2.5 value of the purifier.
         pm1 (int): PM1 value of the purifier.
         pm10 (int): PM10 value of the purifier.
@@ -318,23 +312,6 @@ class VeSyncPurifier(VeSyncBaseToggleDevice):
 
     Attributes:
         state (PurifierState): State of the device.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (list[str]): Features of device.
         modes (list[str]): List of modes supported by the device.
         fan_levels (list[int]): List of fan levels supported by the device.
         nightlight_modes (list[str]): List of nightlight modes supported by the device.

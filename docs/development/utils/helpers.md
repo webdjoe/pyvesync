@@ -2,6 +2,18 @@
 
 The `pyvesync.utils.helpers` module contains utility functions and classes that assist with various tasks within the library. These include converting values, processing states, and managing timers. The module is designed for internal use within the library and is not intended for public use.
 
+## Contents
+
+<!-- markdownlint-disable MD052 -->
+
+- [Timer class](#timer-class)
+- [Helper class](#helper-class)
+- [Validators Class](#validators-class)
+- [Converters Class](#converters-class)
+- [Oscillation Classes](#oscillation-classes)
+    - [OscillationCoordinates][pyvesync.utils.helpers.OscillationCoordinates]
+    - [OscillationRange][pyvesync.utils.helpers.OscillationRange]
+
 ## Timer class
 
 Holds a device timer in `state.timer`. See [Timers](../timers.md).

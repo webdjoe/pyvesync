@@ -4,6 +4,24 @@
 
 pyvesync is a python library that interacts with devices that are connected to the VeSync app. The library can pull state details and perform actions to devices once they are set up in the app. This is not a local connection, the pyvesync library connects to the VeSync cloud API, which reads and sends commands to the device, so internet access is required for both the device and library. There is no current method to control locally.
 
+## Contents
+
+- [Supported devices](#supported-devices)
+- [What's New](#whats-new)
+- [Questions or Help?](#questions-or-help)
+    - [New Devices](#new-devices)
+- [General Usage](#general-usage)
+    - [VeSync Manager](#vesync-manager)
+    - [Getting Devices](#getting-devices)
+    - [Debugging and Getting Help](#debugging-and-getting-help)
+    - [Logging to a File](#logging-to-a-file)
+    - [Authentication](#authentication)
+- [Device Usage](#device-usage)
+    - [Device State](#device-state)
+- [Serializing/Deserializing devices and state](#serializingdeserializing-devices-and-state)
+- [Custom Exceptions](#custom-exceptions)
+- [Development](#development)
+
 ## Supported devices
 
 The following product types are supported:

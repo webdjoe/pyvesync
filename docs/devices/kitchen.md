@@ -52,6 +52,32 @@ sending a request. Air fryers have no on/off command and no `turn_on()` /
 `turn_off()`; the CS137/CS158 `toggle_switch()` is deprecated and sends no
 request.
 
+## Contents
+
+<!-- markdownlint-disable MD052 -->
+
+- Guides
+    - [Quick start](#quick-start)
+    - [Cooking](#cooking)
+    - [Recipes](#recipes)
+        - [Start on the appliance (`ready_start`)](#start-on-the-appliance-ready_start)
+    - [Controlling a cook](#controlling-a-cook)
+    - [Reading status](#reading-status)
+    - [Chambers](#chambers)
+        - [Different recipes per chamber (CAF-DC111S-AEU)](#different-recipes-per-chamber-caf-dc111s-aeu)
+    - [Cook modes](#cook-modes)
+    - [Temperature limits](#temperature-limits)
+    - [Cook time limits](#cook-time-limits)
+    - [Temperature units](#temperature-units)
+- [API reference](#api-reference)
+    - [FryerState Class][pyvesync.base_devices.fryer_base.FryerState]
+    - [VeSyncAirFryer158][pyvesync.devices.vesynckitchen.VeSyncAirFryer158] - CS137-AF and CS158-AF
+    - [VeSyncTurboBlazeFryer][pyvesync.devices.vesynckitchen.VeSyncTurboBlazeFryer] - TurboBlaze CAF-DC601S
+    - [VeSyncDualBlazeFryer][pyvesync.devices.vesynckitchen.VeSyncDualBlazeFryer] - Dual Blaze CAF-P583S
+    - [VeSyncAirFryer358][pyvesync.devices.vesynckitchen.VeSyncAirFryer358] - CS358-AF
+    - [VeSyncDualAirFryer][pyvesync.devices.vesynckitchen.VeSyncDualAirFryer] - CAF-TF101S, CAF-TF102S and CAF-DC111S-AEU
+    - [VeSyncFryer Base Class][pyvesync.base_devices.fryer_base.VeSyncFryer] - Abstract base class
+
 ## Quick start
 
 ```python
@@ -569,7 +595,7 @@ same input. Pass `cook_temp` in the device's own unit to avoid conversion.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "FryerState"
         show_root_heading: true
@@ -587,7 +613,7 @@ same input. Pass `cook_temp` in the device's own unit to avoid conversion.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncAirFryer158 (CS137/CS158)"
         show_root_heading: true
@@ -605,7 +631,7 @@ same input. Pass `cook_temp` in the device's own unit to avoid conversion.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncTurboBlazeFryer (CAF-DC601S)"
         show_root_heading: true
@@ -623,7 +649,7 @@ same input. Pass `cook_temp` in the device's own unit to avoid conversion.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncDualBlazeFryer (CAF-P583S)"
         show_root_heading: true
@@ -641,7 +667,7 @@ same input. Pass `cook_temp` in the device's own unit to avoid conversion.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncAirFryer358 (CS358-AF)"
         show_root_heading: true
@@ -659,7 +685,7 @@ same input. Pass `cook_temp` in the device's own unit to avoid conversion.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncDualAirFryer (CAF-TF101S/TF102S, CAF-DC111S-AEU)"
         show_root_heading: true
@@ -677,7 +703,7 @@ same input. Pass `cook_temp` in the device's own unit to avoid conversion.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncFryer Base Class"
         show_root_heading: true

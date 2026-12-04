@@ -21,7 +21,7 @@ support. The base class lists every method.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "BulbState"
         show_root_heading: true
@@ -42,7 +42,7 @@ support. The base class lists every method.
             - "!rgb*"
             - "!hsv*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "Etekcity Dimmable ESL100"
         show_root_heading: true
@@ -63,7 +63,7 @@ support. The base class lists every method.
             - "!rgb*"
             - "!hsv*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "Etekcity Tunable ESL100CW"
         show_root_heading: true
@@ -81,7 +81,7 @@ support. The base class lists every method.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "Etekcity Multicolor ESL100MC"
         show_root_heading: true
@@ -99,7 +99,7 @@ support. The base class lists every method.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "Valceno Multicolor Bulb"
         show_root_heading: true
@@ -117,7 +117,7 @@ support. The base class lists every method.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncBulb Base Class"
         show_root_heading: true

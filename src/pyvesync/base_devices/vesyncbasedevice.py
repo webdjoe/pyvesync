@@ -45,7 +45,7 @@ class VeSyncBaseDevice(ABC, Generic[VS_STATE_T]):
             subclass of DeviceMapTemplate based on device type.
 
     Attributes:
-        state (pyvesync.base_devices.vesyncbasedevice.DeviceState): Device state object
+        state (pyvesync.base_devices.vesyncbasedevice.DeviceState): Device state object.
             Each device has a separate state base class in the base_devices module.
         last_response (ResponseInfo): Last response from API call.
         manager (VeSync): Manager object for API calls.
@@ -61,22 +61,10 @@ class VeSyncBaseDevice(ABC, Generic[VS_STATE_T]):
         current_firm_version (str): Current firmware version of device.
         latest_firm_version (str | None): Latest firmware version of device.
         device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
+        pid (str | None): Product ID of device, pulled by some devices on update.
         sub_device_no (int): Sub-device number of device.
         product_type (str): Product type of device.
         features (list[str]): Features of device.
-
-    Methods:
-        set_timer: Set timer for device.
-        get_timer: Get timer for device from API.
-        clear_timer: Clear timer for device from API.
-        set_state: Set device state attribute.
-        get_state: Get device state attribute.
-        update: Update device details.
-        display: Print formatted static device info to stdout.
-        to_json: Return device details as a JSON string.
-        to_jsonb: Return device details as JSON bytes.
-        to_dict: Return device information as a dictionary.
 
     Note:
         Device states are found in the `state` attribute in a subclass of DeviceState
@@ -393,42 +381,6 @@ class VeSyncBaseToggleDevice(VeSyncBaseDevice, Generic[VS_STATE_T]):
         feature_map (DeviceMapTemplate): Device configuration map, will be specific
             subclass of DeviceMapTemplate based on device type.
 
-    Attributes:
-        state (pyvesync.base_devices.vesyncbasedevice.DeviceState): Device state object
-            Each device has a separate state base class in the base_devices module.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (list[str]): Features of device.
-
-    Methods:
-        set_timer: Set timer for device.
-        get_timer: Get timer for device from API.
-        clear_timer: Clear timer for device from API.
-        set_state: Set device state attribute.
-        get_state: Get device state attribute.
-        update: Update device details.
-        display: Print formatted static device info to stdout.
-        to_json: Return device details as a JSON string.
-        to_jsonb: Return device details as JSON bytes.
-        to_dict: Return device information as a dictionary.
-        toggle_switch: Toggle device power on or off.
-        turn_on: Turn device on.
-        turn_off: Turn device off.
-
     Note:
         Device states are found in the `state` attribute in a subclass of DeviceState
         based on the device type. The `DeviceState` subclass is located in device the
@@ -478,14 +430,6 @@ class DeviceState:
         features (list[str]): Features of device.
         last_update_ts (int): Last update timestamp in UTC, defaults to None.
         timer (Timer | None): Timer running on the device, None if there is none.
-
-    Methods:
-        update_ts: Update last update timestamp.
-        to_dict: Dump state to a dictionary.
-        to_json: Dump state to JSON string.
-        to_jsonb: Dump state to JSON bytes.
-        as_tuple: Convert state to tuple of (name, value) tuples.
-        display: Print formatted state to stdout.
 
     Note:
         This cannot be instantiated directly. It should be inherited by the state class

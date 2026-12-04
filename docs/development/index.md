@@ -16,6 +16,28 @@ There is a new nomenclature for product types that defines the device class. The
 
 The values are defined in `pyvesync.const.ProductTypes`, which also includes `kitchen thermometer`.
 
+## Contents
+
+- [Architecture](#architecture)
+- [Adding a Device or Feature](#adding-a-device-or-feature)
+- [Naming conventions](#naming-conventions)
+    - [On/Off States](#onoff-states)
+    - [Named Modes and Levels](#named-modes-and-levels)
+- [Library Utils Module](#library-utils-module)
+    - [helpers module](#helpers-module)
+- [STRONG Typing of responses and requests](#strong-typing-of-responses-and-requests)
+    - [Base Models](#base-models)
+    - [Request and Response Serialization/Deserialization with Mashumaro](#request-and-response-serializationdeserialization-with-mashumaro)
+- [Constants](#constants)
+- [Device Map](#device-map)
+- [Authentication](#authentication)
+- [Device Container](#device-container)
+- [Custom Exceptions](#custom-exceptions)
+- [VeSync API's](#vesync-apis)
+    - [General Response Structure](#general-response-structure)
+    - [Bypass V1](#bypass-v1)
+    - [Bypass V2](#bypass-v2)
+
 ## Architecture
 
 The `pyvesync.vesync.VeSync` class, also referred to as the `manager` is the central control for the entire library. This is the only class that should be directly instantiated.

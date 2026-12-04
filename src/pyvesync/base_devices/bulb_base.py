@@ -35,14 +35,6 @@ class BulbState(DeviceState):
         feature_map (BulbMap): Feature map for bulb.
 
     Attributes:
-        _exclude_serialization (list[str]): List of attributes to exclude from
-            serialization.
-        active_time (int): Active time of device, defaults to None.
-        connection_status (str): Connection status of device.
-        device (VeSyncBaseDevice): Device object.
-        device_status (str): Device status.
-        features (list[str]): Features of device.
-        last_update_ts (int): Last update timestamp of device, defaults to None.
         brightness (int): Brightness of bulb (0-100).
         color_temp (int): White color temperature of bulb in percent (0-100).
         color_temp_kelvin (int): White color temperature of bulb in Kelvin.
@@ -50,13 +42,6 @@ class BulbState(DeviceState):
             (`RGB`) attributes. See [`Color`][pyvesync.utils.colors.Color].
         color_mode (str): Color mode of bulb.
         color_modes (list[str]): List of color modes supported by bulb.
-
-    Methods:
-        update_ts: Update last update timestamp.
-        to_dict: Dump state to a dictionary.
-        to_json: Dump state to JSON string.
-        to_jsonb: Dump state to JSON bytes.
-        as_tuple: Convert state to tuple of (name, value) tuples.
 
     See Also:
         - [`VeSyncBulb`][pyvesync.base_devices.bulb_base.VeSyncBulb]
@@ -187,23 +172,6 @@ class VeSyncBulb(VeSyncBaseToggleDevice[BulbState]):
     Attributes:
         state (BulbState): Device state object
             Each device has a separate state base class in the base_devices module.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (list[str]): Features of device.
     """
 
     __slots__ = ()

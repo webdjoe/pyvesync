@@ -4,15 +4,18 @@
 
 <!-- markdownlint-disable MD052 -->
 
-- [HumidifierState Class][pyvesync.base_devices.humidifier_base.HumidifierState]
-- [BreathingLampState Class][pyvesync.base_devices.humidifier_base.BreathingLampState] - Sprout Humidifier breathing lamp
-- [VeSync 200S/300S Humidifiers][pyvesync.devices.vesynchumidifier.VeSyncHumid200300S] - Classic 300S, Dual 200S, LV600S (LUH-A602S), OasisMist 4.5L and OasisMist 600S
-- [VeSync Classic 200S Humidifier][pyvesync.devices.vesynchumidifier.VeSyncHumid200S] - The 200S/300S class with its own `toggle_display()`
-- [VeSync Superior 6000S Humidifiers][pyvesync.devices.vesynchumidifier.VeSyncSuperior6000S]
-- [VeSync OasisMist 1000S Humidifiers][pyvesync.devices.vesynchumidifier.VeSyncHumid1000S]
-- [VeSync Sprout Humidifiers][pyvesync.devices.vesynchumidifier.VeSyncSproutHumid]
-- [VeSync LV600S (LUH-A603S) Humidifiers][pyvesync.devices.vesynchumidifier.VeSyncLV600S]
-- [VeSync Humidifier Base Class][pyvesync.base_devices.humidifier_base.VeSyncHumidifier] - Abstract humidifier base class
+- Guides
+    - [Modes and target humidity](#modes-and-target-humidity)
+- Classes
+    - [HumidifierState Class][pyvesync.base_devices.humidifier_base.HumidifierState]
+    - [BreathingLampState Class][pyvesync.base_devices.humidifier_base.BreathingLampState] - Sprout Humidifier breathing lamp
+    - [VeSync 200S/300S Humidifiers][pyvesync.devices.vesynchumidifier.VeSyncHumid200300S] - Classic 300S, Dual 200S, LV600S (LUH-A602S), OasisMist 4.5L and OasisMist 600S
+    - [VeSync Classic 200S Humidifier][pyvesync.devices.vesynchumidifier.VeSyncHumid200S] - The 200S/300S class with its own `toggle_display()`
+    - [VeSync Superior 6000S Humidifiers][pyvesync.devices.vesynchumidifier.VeSyncSuperior6000S]
+    - [VeSync OasisMist 1000S Humidifiers][pyvesync.devices.vesynchumidifier.VeSyncHumid1000S]
+    - [VeSync Sprout Humidifiers][pyvesync.devices.vesynchumidifier.VeSyncSproutHumid]
+    - [VeSync LV600S (LUH-A603S) Humidifiers][pyvesync.devices.vesynchumidifier.VeSyncLV600S]
+    - [VeSync Humidifier Base Class][pyvesync.base_devices.humidifier_base.VeSyncHumidifier] - Abstract humidifier base class
 
 ## Modes and target humidity
 
@@ -43,7 +46,7 @@ A target outside the range returns `False` without a request.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "HumidifierState"
         show_root_heading: true
@@ -61,7 +64,7 @@ A target outside the range returns `False` without a request.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "BreathingLampState"
         show_root_heading: true
@@ -79,7 +82,7 @@ A target outside the range returns `False` without a request.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSync 200S/300S"
         show_root_heading: true
@@ -97,7 +100,7 @@ A target outside the range returns `False` without a request.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSync Classic 200S"
         show_root_heading: true
@@ -115,7 +118,7 @@ A target outside the range returns `False` without a request.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSync Superior 6000S"
         show_root_heading: true
@@ -133,7 +136,7 @@ A target outside the range returns `False` without a request.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSync OasisMist 1000S"
         show_root_heading: true
@@ -151,7 +154,7 @@ A target outside the range returns `False` without a request.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSync Sprout Humidifier"
         show_root_heading: true
@@ -169,7 +172,7 @@ A target outside the range returns `False` without a request.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSync LV600S (LUH-A603S)"
         show_root_heading: true
@@ -187,7 +190,7 @@ A target outside the range returns `False` without a request.
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncHumidifier Base"
         show_root_heading: true

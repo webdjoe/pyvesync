@@ -86,21 +86,6 @@ class VeSyncAirFryer158(VeSyncFryer):
     Attributes:
         pid (str): Product ID from ``AIRFRYER_PID_MAP``, by config module.
         request_keys (tuple[str, ...]): Keys copied into every request body.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
     """
 
     __slots__ = (

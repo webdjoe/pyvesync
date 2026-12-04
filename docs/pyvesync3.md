@@ -22,6 +22,21 @@ Some of the changes are:
 
 If you submit a PR please ensure that it follows all conventions outlined in [CONTRIBUTING](./development/contributing.md).
 
+## Contents
+
+- [Asynchronous operation](#asynchronous-operation)
+- [VeSync Class Signature](#vesync-class-signature)
+- [Product Types](#product-types)
+- [Custom Exceptions](#custom-exceptions)
+- [Device Last Response Information](#device-last-response-information)
+- [Input Validation](#input-validation)
+- [Strong Typing with Mashumaro](#strong-typing-with-mashumaro)
+    - [Making API Calls](#making-api-calls)
+- [Device Container](#device-container)
+- [Device Base Classes](#device-base-classes)
+- [Device Configuration with device_map module](#device-configuration-with-device_map-module)
+- [Constants](#constants)
+
 ## Asynchronous operation
 
 Library is now asynchronous, using aiohttp as a replacement for requests. The `pyvesync.VeSync` class is an asynchronous context manager. A `aiohttp.ClientSession` can be passed or created internally.

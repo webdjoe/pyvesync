@@ -52,7 +52,6 @@ class FanState(DeviceState):
         sleep_preference_type (str): Sleep preference type.
         temperature (float): Temperature.
         thermal_comfort (int): Thermal comfort.
-        timer (Timer): Timer object.
         vertical_oscillation_status (str): Vertical oscillation status.
     """
 
@@ -147,6 +146,7 @@ class VeSyncFanBase(VeSyncBaseToggleDevice):
     and [VeSyncBaseDevice][pyvesync.base_devices.vesyncbasedevice.VeSyncBaseDevice].
 
     Attributes:
+        state (FanState): The state of the fan.
         fan_levels (list[int]): Fan levels supported by device.
         modes (dict[str, str]): Modes supported by device, mapping the library mode
             name to the value the API uses.

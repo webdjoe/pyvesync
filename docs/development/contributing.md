@@ -4,6 +4,40 @@ Contributions are welcome! This is the complete contribution guide. Following
 it keeps review quick and smooth. A shorter summary lives in the repository's
 [CONTRIBUTING.md](https://github.com/webdjoe/pyvesync/blob/dev/CONTRIBUTING.md).
 
+## Contents
+
+- [Contribution Rules](#contribution-rules)
+    - [1. Follow the intended architecture](#1-follow-the-intended-architecture)
+    - [2. Verify on real hardware before merge](#2-verify-on-real-hardware-before-merge)
+    - [3. Keep each pull request focused](#3-keep-each-pull-request-focused)
+- [Working with AI Coding Assistants](#working-with-ai-coding-assistants)
+- [Diagnostic Information to Include](#diagnostic-information-to-include)
+    - [Capturing a redacted DEBUG log](#capturing-a-redacted-debug-log)
+- [Getting Started](#getting-started)
+    - [Install the Development Environment](#install-the-development-environment)
+    - [Pre-commit Hooks](#pre-commit-hooks)
+- [Development Workflow](#development-workflow)
+- [Adding a New Device](#adding-a-new-device)
+- [Pull Request Process](#pull-request-process)
+    - [Semantic PR Titles](#semantic-pr-titles)
+    - [What Happens on a PR](#what-happens-on-a-pr)
+- [Code Style](#code-style)
+    - [Ruff Configuration](#ruff-configuration)
+    - [General Style Guidelines](#general-style-guidelines)
+    - [Device Method and Attribute Naming](#device-method-and-attribute-naming)
+    - [Models Directory](#models-directory)
+- [Testing and Linting](#testing-and-linting)
+    - [Running Tests Locally](#running-tests-locally)
+    - [Recording API Fixtures](#recording-api-fixtures)
+    - [Running with Tox](#running-with-tox)
+    - [Running Linters Directly](#running-linters-directly)
+- [Documentation](#documentation)
+- [Release Process](#release-process)
+    - [Versioning](#versioning)
+    - [Documentation Deployment](#documentation-deployment)
+- [Dependency Management](#dependency-management)
+- [Requests to Add Devices](#requests-to-add-devices)
+
 ## Contribution Rules
 
 These three rules are the foundation of a mergeable contribution. They apply to
@@ -374,6 +408,12 @@ limit. pylint (`.pylintrc`) disables its `format` checks, including
     ```
 
 - **Docstrings**: Required for all public classes, methods, and functions. Use Google-style format. Not required for inherited/overridden methods.
+  A class docstring's `Attributes:` section lists only the attributes the class
+  adds or changes, such as a narrower `state` type. The docs build adds the parent
+  classes' attributes to each class (`InheritedAttributes` in
+  `scripts/docs_handler.py`), and each class's methods table is generated from the
+  methods' own docstrings. Don't copy parent attributes into a subclass or add a
+  `Methods:` section.
 
     ```python
     class OutletState(DeviceState):
@@ -586,6 +626,7 @@ mkdocs build      # what CI runs on PRs to master
 - Device pages live in `docs/devices/<type>.md`. Each device class is rendered by
   a `::: pyvesync.devices.<module>.<ClassName>` block. Copy the options from a
   neighbouring block.
+- Long pages start with a `## Contents` list. Add new sections and classes to it.
 - New devices are also listed in `docs/supported_devices.md` and the README.
 - Navigation is defined in `mkdocs.yml`.
 

@@ -58,27 +58,6 @@ class VeSyncBulbESL100MC(BypassV2Mixin, VeSyncBulb):
         manager (VeSync): Manager class used to make API calls.
         feature_map (BulbMap): Device configuration map.
 
-    Attributes:
-        state (BulbState): Device state object
-            Each device has a separate state base class in the base_devices module.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (list[str]): Features of device.
-
     Note:
         `update()` stores the bulb details in `state`: `state.brightness`,
         `state.color_mode` and `state.color`, a
@@ -246,27 +225,6 @@ class VeSyncBulbESL100(BypassV1Mixin, VeSyncBulb):
         details (ResponseDeviceDetailsModel): Device details from the device list.
         manager (VeSync): Manager class used to make API calls
         feature_map (BulbMap): Device configuration map.
-
-    Attributes:
-        state (BulbState): Device state object
-            Each device has a separate state base class in the base_devices module.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (list[str]): Features of device.
     """
 
     __slots__ = ()
@@ -454,27 +412,6 @@ class VeSyncBulbESL100CW(BypassV1Mixin, VeSyncBulb):
         details (ResponseDeviceDetailsModel): Device details from the device list.
         manager (VeSync): Manager class used to make API calls
         feature_map (BulbMap): Device configuration map.
-
-    Attributes:
-        state (BulbState): Device state object
-            Each device has a separate state base class in the base_devices module.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (list[str]): Features of device.
     """
 
     __slots__ = ()
@@ -681,27 +618,6 @@ class VeSyncBulbValcenoA19MC(VeSyncBulb):
         details (ResponseDeviceDetailsModel): Device details from the device list.
         manager (VeSync): Manager class used to make API calls
         feature_map (BulbMap): Device configuration map.
-
-    Attributes:
-        state (BulbState): Device state object
-            Each device has a separate state base class in the base_devices module.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (list[str]): Features of device.
     """
 
     __slots__ = ()

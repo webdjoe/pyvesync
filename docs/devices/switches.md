@@ -16,7 +16,7 @@ See each device class for available attributes and methods:
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "SwitchState"
         show_root_heading: true
@@ -34,7 +34,7 @@ See each device class for available attributes and methods:
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncWall & 3-Way Switch"
         show_root_heading: true
@@ -52,7 +52,7 @@ See each device class for available attributes and methods:
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "Etekcity Dimmer Switch"
         show_root_heading: true
@@ -70,7 +70,7 @@ See each device class for available attributes and methods:
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncSwitch Base Device"
         show_root_heading: true

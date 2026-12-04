@@ -51,10 +51,7 @@ class FryerState(DeviceState):
         feature_map (AirFryerMap): The feature map for the device.
 
     Attributes:
-        active_time (int): Active time of device, defaults to None.
-        connection_status (str): Connection status of device.
         device (VeSyncFryer): Device object.
-        device_status (str): Device status.
         features (list[str]): ``AirFryerFeatures`` values from the device map.
         time_units (TimeUnits): The time unit of the device's API. State times
             are always in seconds.
@@ -537,24 +534,8 @@ class VeSyncFryer(VeSyncBaseDevice[FryerState]):
 
     Attributes:
         state (FryerState): The same object as ``state_chamber_1``.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        latest_firm_version (str | None): Latest firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
         pid (str | None): Product ID from ``AIRFRYER_PID_MAP``, by config
             module; None for fryers not in it.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
         features (list[str]): ``AirFryerFeatures`` values from the device map.
         status_map (MappingProxyType): Mapping of API status strings to
             AirFryerCookStatus enums.

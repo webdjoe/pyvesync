@@ -290,7 +290,10 @@ every YAML and TOML file); `src/tests` is excluded.
 - Ruff `select = ["ALL"]` with a short ignore list; line length 90; 4-space indent.
 - Single quotes for strings, double quotes for docstrings.
 - Google-style docstrings on all public classes, methods and functions
-  (overridden methods may omit them).
+  (overridden methods may omit them). A class docstring's `Attributes:` lists
+  only what the class adds or narrows; the docs build merges in the parent
+  classes' attributes (`scripts/docs_handler.py`) and generates the methods
+  table, so don't copy parent items or add a `Methods:` section.
 - `from __future__ import annotations` at the top of every module (package
   `__init__.py` files excepted); full type hints with `X | None` (never
   `Optional` / `Union`); type-only imports behind `if TYPE_CHECKING:`.

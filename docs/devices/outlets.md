@@ -4,20 +4,23 @@
 
 <!-- markdownlint-disable MD052 -->
 
-- [Outlet State Object][pyvesync.base_devices.outlet_base.OutletState]
-- [Etekcity 7A Round Outlet][pyvesync.devices.vesyncoutlet.VeSyncOutlet7A]
-- [Etekcity 10A Round Outlet (ESW01 / ESW03, USA / EU)][pyvesync.devices.vesyncoutlet.VeSyncOutlet10A]
-- [Etekcity 15A Rectangle Outlet][pyvesync.devices.vesyncoutlet.VeSyncOutlet15A]
-- [Etekcity 15A Outdoor Dual Outlet][pyvesync.devices.vesyncoutlet.VeSyncOutdoorPlug]
-- [Etekcity 10A Round Outlet (ESW10, USA / EU)][pyvesync.devices.vesyncoutlet.VeSyncESW10USA]
-- [Thing-model Smart Plugs][pyvesync.devices.vesyncoutlet.VeSyncBSDOGPlug] - the
-  BSDOG01 series (BSDOG01, BSDOG02, WYSMTOD16A, WM-PLUG, JXUK13APLUG, HWPLUG16A,
-  FY-PLUG, HWPLUG16), the WYLDR16A1080 / WYLDR16A1081, and a Greensun WHOGPLUG on
-  config module `WH_WFBO_OTL_S_WHOGPLUG_UN`
-- [WHOG Smart Plugs][pyvesync.devices.vesyncoutlet.VeSyncOutletWHOGPlug] - the
-  Greensun WHOGPLUG, WYZYOGMINIPLUG and WYZYOG-HWPLUG16A, the Sagewe F3s202-USVC,
-  and a BSDOG02 on config module `BS_WFBO_OTL_BSDOG02_UN`
-- [VeSyncOutlet Base Class][pyvesync.base_devices.outlet_base.VeSyncOutlet]
+- Guides
+    - [Energy history](#energy-history)
+- Classes
+    - [Outlet State Object][pyvesync.base_devices.outlet_base.OutletState]
+    - [Etekcity 7A Round Outlet][pyvesync.devices.vesyncoutlet.VeSyncOutlet7A]
+    - [Etekcity 10A Round Outlet (ESW01 / ESW03, USA / EU)][pyvesync.devices.vesyncoutlet.VeSyncOutlet10A]
+    - [Etekcity 15A Rectangle Outlet][pyvesync.devices.vesyncoutlet.VeSyncOutlet15A]
+    - [Etekcity 15A Outdoor Dual Outlet][pyvesync.devices.vesyncoutlet.VeSyncOutdoorPlug]
+    - [Etekcity 10A Round Outlet (ESW10, USA / EU)][pyvesync.devices.vesyncoutlet.VeSyncESW10USA]
+    - [Thing-model Smart Plugs][pyvesync.devices.vesyncoutlet.VeSyncBSDOGPlug] - the
+      BSDOG01 series (BSDOG01, BSDOG02, WYSMTOD16A, WM-PLUG, JXUK13APLUG, HWPLUG16A,
+      FY-PLUG, HWPLUG16), the WYLDR16A1080 / WYLDR16A1081, and a Greensun WHOGPLUG on
+      config module `WH_WFBO_OTL_S_WHOGPLUG_UN`
+    - [WHOG Smart Plugs][pyvesync.devices.vesyncoutlet.VeSyncOutletWHOGPlug] - the
+      Greensun WHOGPLUG, WYZYOGMINIPLUG and WYZYOG-HWPLUG16A, the Sagewe F3s202-USVC,
+      and a BSDOG02 on config module `BS_WFBO_OTL_BSDOG02_UN`
+    - [VeSyncOutlet Base Class][pyvesync.base_devices.outlet_base.VeSyncOutlet]
 - [Energy history functions](#energy-history-functions)
 
 ## Energy history
@@ -54,7 +57,7 @@ the account time zone (`manager.time_zone`). If that time zone can't be loaded
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "OutletState"
         show_root_heading: true
@@ -72,7 +75,7 @@ the account time zone (`manager.time_zone`). If that time zone can't be loaded
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSync 7A Outlet"
         show_root_heading: true
@@ -90,7 +93,7 @@ the account time zone (`manager.time_zone`). If that time zone can't be loaded
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncOutlet 10A Round (ESW01 / ESW03)"
         show_root_heading: true
@@ -108,7 +111,7 @@ the account time zone (`manager.time_zone`). If that time zone can't be loaded
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncOutlet 15A Rectangle"
         show_root_heading: true
@@ -126,7 +129,7 @@ the account time zone (`manager.time_zone`). If that time zone can't be loaded
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSync Outdoor Outlet"
         show_root_heading: true
@@ -144,7 +147,7 @@ the account time zone (`manager.time_zone`). If that time zone can't be loaded
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncOutlet 10A Round (ESW10)"
         show_root_heading: true
@@ -162,7 +165,7 @@ the account time zone (`manager.time_zone`). If that time zone can't be loaded
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncOutlet Thing-model Plugs (BSDOG01, WYLDR)"
         show_root_heading: true
@@ -180,7 +183,7 @@ the account time zone (`manager.time_zone`). If that time zone can't be loaded
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncOutlet WHOG Plugs (WHOGPLUG, Sagewe)"
         show_root_heading: true
@@ -198,7 +201,7 @@ the account time zone (`manager.time_zone`). If that time zone can't be loaded
         filters:
             - "!^_.*"
         summary:
-            functions: false
+            functions: true
         group_by_category: true
         toc_label: "VeSyncOutlet Base Class"
         show_root_heading: true

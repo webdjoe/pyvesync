@@ -2,6 +2,16 @@
 
 The `pyvesync.utils.colors` module provides classes and functions for handling color conversions and representations. It includes the `Color` class, which holds a color in both RGB and HSV form, and the `HSV` and `RGB` dataclasses that hold the values of each color model. The `RGBNightlightColor` class provides the color helpers used by humidifiers with an RGB nightlight. The module is designed for internal use within the library and is not intended for public use.
 
+## Contents
+
+<!-- markdownlint-disable MD052 -->
+
+- [Color class](#color-class)
+    - [Color][pyvesync.utils.colors.Color]
+    - [HSV][pyvesync.utils.colors.HSV]
+    - [RGB][pyvesync.utils.colors.RGB]
+- [RGBNightlightColor class](#rgbnightlightcolor-class)
+
 ## Color class
 
 This is the primary class that holds the color data and provides methods for conversion between different color models (RGB, HSV). Create it with `Color.from_rgb()` or `Color.from_hsv()`, which validate the values and return `None` if they are out of range. RGB values are 0-255. HSV hue is 0-360, and saturation and value are 0-100.
