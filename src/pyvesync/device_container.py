@@ -51,7 +51,7 @@ T = TypeVar('T')
 
 def _clean_string(string: str) -> str:
     """Clean a string by removing non alphanumeric characters and making lowercase."""
-    return re.sub(r'[^a0zA-Z0-9]', '', string)
+    return re.sub(r'[^a-zA-Z0-9]', '', string).lower()
 
 
 class _DeviceContainerBase(MutableSet[VeSyncBaseDevice]):
