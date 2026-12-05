@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyvesync"
-version = "3.5.1"
-description = "pyvesync is a library to manage Etekcity Devices, Cosori Air Fryers, and Levoit Air Purifiers run on the VeSync app."
+version = "3.6.0"
+description = "Async library to control VeSync devices: outlets, switches, bulbs, fans, air purifiers, humidifiers, air fryers and thermostats from Etekcity, Levoit, Cosori and other brands."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
@@ -18,6 +18,14 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Intended Audience :: Developers",
     "Natural Language :: English",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Framework :: AsyncIO",
+    "Typing :: Typed",
     "Topic :: Home Automation"
 ]
 dependencies = [
@@ -36,7 +44,7 @@ dev = [
     "pyyaml",
     "pylint",
     "mypy",
-    "ruff==0.15.21",
+    "ruff==0.17.6",
     "pre-commit",
     "tox",
     "requests",
@@ -45,7 +53,7 @@ dev = [
 docs = [
     "mkdocstrings-python",
     "mkdocs",
-    "ruff==0.15.21",
+    "ruff==0.17.6",
     "Pygments",
     "mkdocs-material",
     "mkdocstrings",
@@ -54,7 +62,6 @@ docs = [
     "pymdown-extensions",
     "mike",
     "mkdocs-git-revision-date-localized-plugin",
-    "docstring-inheritance",
     "mkdocs-autorefs",
     "griffe-inherited-docstrings",
     "griffe_warnings_deprecated",

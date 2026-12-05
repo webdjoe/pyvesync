@@ -3,17 +3,15 @@
 Error codes are pulled from the VeSync app source code. If there are unknown errors
 that are not found, please open an issue on GitHub.
 
-Errors are integers divided by 1000 and then multiplied by 1000 to
-get the base error code. It also tries to check if the absolute value matches
-as well.
+A code is looked up as given first. If it isn't listed, the code is truncated
+toward zero to a multiple of 1000 (as the app does) and that base code is looked
+up. Anything else, including a missing code, is `UNKNOWN`. Code `0` is success.
 
 This is used by the `pyvesync.utils.helpers.Helpers.process_dev_response` method to
 retrieve response code information and store in the `last_response` device instance.
 
-
-The "check_device" key of the error dictionary is used to determine if the logger
-should emit a warning to the user for critical device errors, such as a short
-or voltage error.
+The `critical_error` field marks critical device errors, such as a short or
+voltage error. `ErrorCodes.is_critical()` returns it.
 
 The ResponseInfo class is used to define information regarding the error code or
 indicate the request was successful. The ErrorTypes class is used to categorize the
@@ -21,16 +19,20 @@ error types. This is a WIP and subject to change. Should not be used for anythin
 other than the ErrorCodes error configuration.
 
 Example:
-    Example of the error dictionary structure:
+    Looking up an error code:
     ```python
-    pyvesync.errors.ErrorCodes.get_error_info("-11201022")
+    from pyvesync.utils.errors import ErrorCodes
+
+    ErrorCodes.get_error_info("-11201022")
     ResponseInfo(
         name="PASSWORD_ERROR",
         error_type=ErrorTypes.AUTHENTICATION,
-        msg="Invalid password"
+        message="Invalid password",
         critical_error=False,
         operational_error=False,
-        device_online=None
+        device_online=True,
+        code=-11201022,
+        response_data=None,
     )
 
     device.last_response
@@ -59,8 +61,8 @@ class ResponseInfo(DataClassORJSONMixin):
         message (str): Message for the error
         critical_error (bool): A major error, such as a short or voltage error
         operational_error (bool): Device connected but API error
-        device_online (bool | None): Device online status
-        code (str | int | None): Error code from API
+        device_online (bool): Device online status, True by default
+        code (int | None): Error code from API, None if it isn't a number
         response_data (dict | None): Response data from API - populated by the
             process_dev_response method in the Helpers class and bypass mixin
             methods.
@@ -90,7 +92,10 @@ class ErrorTypes(StrEnum):
         CONFIG_ERROR: Configuration error in user profile
         DEVICE_OFFLINE: Device is offline, not connected
         UNKNOWN_ERROR: Unknown error
+        TOKEN_ERROR: Token expired or invalid
         BAD_RESPONSE: Bad response from API
+        CROSS_REGION: Account belongs to another region; login retries with
+            the region the API returns
     """
 
     SUCCESS = 'success'
@@ -110,34 +115,33 @@ class ErrorTypes(StrEnum):
 class ErrorCodes:
     """Class holding error code definitions and lookup methods.
 
-    Taken from VeSync app source code. Values are `ErrorInfo` dataclasses.
+    Taken from VeSync app source code. Values are `ResponseInfo` dataclasses.
 
     Attributes:
-        errors (MappingProxyType[str, ErrorInfo]): Dictionary of error codes and
+        errors (MappingProxyType[str, ResponseInfo]): Error codes (as strings) and
             their meanings.
 
     Example:
         Error codes are taken from VeSync app source code, if there are unknown errors
-        that are not found, please open an issue on GitHub. The "critical_error" key of
-        the error dictionary is used to determine if the logger should emit a warning.
-        Used for device issues that are critical, such as a short or voltage error.
+        that are not found, please open an issue on GitHub. The `critical_error` field
+        marks device issues that are critical, such as a short or voltage error.
 
-        Each error dictionary is structured as follows:
+        Each entry is structured as follows:
         ```
-        ErrorInfo(
+        ResponseInfo(
             name: str,
-            error_type: ErrorType,
+            error_type: ErrorTypes,
             message: str,
             critical_error: bool,
             operational_error: bool,
-            device_online: bool
+            device_online: bool,
             )
         ```
 
-        The `cls.critical_error(error_code)` method is used to determine if the error
-        is a critical device error that should emit a warning.
+        The `cls.is_critical(error_code)` method returns whether the error is a
+        critical device error.
 
-        `cls.get_error_info(error_code)` method is used to return the error dictionary
+        `cls.get_error_info(error_code)` method is used to return the `ResponseInfo`
         for a given error code.
     """
 
@@ -760,20 +764,22 @@ class ErrorCodes:
     def get_error_info(
         cls, error_code: str | int | None, msg: str | None = None
     ) -> ResponseInfo:
-        """Return error dictionary for the given error code.
+        """Return the `ResponseInfo` for the given error code.
 
         Args:
-            error_code (str | int): Error code to lookup.
-            msg: (str | None): Optional message from API.
+            error_code (str | int | None): Error code to lookup. None returns the
+                `UNKNOWN` entry.
+            msg (str | None): Optional message from API, appended to the message.
 
         Returns:
-            dict: Error dictionary for the given error code.
+            ResponseInfo: A copy of the entry for the error code, with `code` set
+                to the code as an int (None if it isn't a number).
 
         Example:
             ```python
             ErrorCodes.get_error_info("-11201022")
-            ErrorInfo(
-                "PASSWORD_ERROR", ErrorTypes.AUTHENTICATION, "Invalid password"
+            ResponseInfo(
+                "PASSWORD_ERROR", ErrorTypes.AUTHENTICATION, "Invalid password", ...
             )
             ```
         """
@@ -808,13 +814,14 @@ class ErrorCodes:
 
     @classmethod
     def is_critical(cls, error_code: str | int) -> bool:
-        """Check if error code is a device error.
+        """Check if error code is a critical device error.
 
         Args:
             error_code (str | int): Error code to check.
 
         Returns:
-            bool: True if error code is a device error, False otherwise.
+            bool: True if the error is critical (`critical_error`), such as a
+                short or voltage error, False otherwise.
         """
         error_info = cls.get_error_info(error_code)
         return bool(error_info.critical_error)
@@ -846,7 +853,13 @@ class VeSyncInvalidCredentialsError(VeSyncLoginError):
 
 
 class VeSyncTokenError(VeSyncError):
-    """Exception raised for VeSync API authentication errors."""
+    """Exception raised when the API rejects the token.
+
+    The manager logs in again once and resends the request with the new token.
+    This error reaches the caller only when that re-login fails for a reason
+    other than the credentials, the re-login limit is reached, or the API
+    rejects the new token too. Requests sent without a token are not retried.
+    """
 
     def __init__(self, msg: str | None = None) -> None:
         """Initialize the exception with a message."""
@@ -856,7 +869,12 @@ class VeSyncTokenError(VeSyncError):
 
 
 class VeSyncServerError(VeSyncError):
-    """Exception raised for VeSync API server errors."""
+    """Exception raised for VeSync API server errors.
+
+    Raised when the API returns a server error code, or when the request could
+    not reach the API or timed out. In that case the aiohttp error or
+    `TimeoutError` is chained as the cause.
+    """
 
     def __init__(self, msg: str) -> None:
         """Initialize the exception with a message."""
@@ -872,7 +890,12 @@ class VeSyncRateLimitError(VeSyncError):
 
 
 class VeSyncAPIResponseError(VeSyncError):
-    """Exception raised for malformed VeSync API responses."""
+    """Exception raised for malformed VeSync API responses.
+
+    Raised by the login steps, `VeSync.get_devices()` and
+    `VeSync.check_firmware()`. Device methods don't raise it for a bad device
+    response; they log it and set `last_response` instead.
+    """
 
     def __init__(self, msg: None | str = None) -> None:
         """Initialize the exception with a message."""
@@ -882,7 +905,7 @@ class VeSyncAPIResponseError(VeSyncError):
 
 
 class VeSyncAPIStatusCodeError(VeSyncError):
-    """Exception raised for malformed VeSync API responses."""
+    """Exception raised when the API returns an HTTP status other than 200."""
 
     def __init__(self, status_code: str | None = None) -> None:
         """Initialize the exception with a message."""
@@ -895,12 +918,12 @@ class VeSyncAPIStatusCodeError(VeSyncError):
 def raise_api_errors(error_info: ResponseInfo) -> None:
     """Raise the appropriate exception for API error code.
 
-    Called by `VeSync.async_call_api` method.
+    Called by `VeSync.async_call_api` method. Other error types return without
+    raising. A token error is raised by `async_call_api()` before this is called.
 
     Raises:
         VeSyncRateLimitError: Rate limit error
         VeSyncInvalidCredentialsError: Username or password rejected
-        VeSyncTokenError: Token error
         VeSyncServerError: Server error
     """
     match error_info.error_type:

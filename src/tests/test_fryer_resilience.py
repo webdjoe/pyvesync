@@ -147,7 +147,7 @@ class TestFryerResilience(TestBase):
 
     def test_158_resume_while_cooking_keeps_countdown(self):
         fryer = self.get_device('air_fryers', 'CS158-AF')
-        assert self._send(fryer.set_mode, cook_time=600, cook_temp=350)
+        assert self._send(fryer.set_mode, cook_time=600, cook_temp=350, ready_start=False)
         _age(fryer.state, 300)
         assert self._send(fryer.resume) is True
         assert self._sent()['jsonCmd'] == {'cookMode': {'cookStatus': 'cooking'}}
@@ -155,7 +155,9 @@ class TestFryerResilience(TestBase):
 
     def test_158_resume_while_preheating_keeps_countdown(self):
         fryer = self.get_device('air_fryers', 'CS158-AF')
-        assert self._send(fryer.set_mode, cook_time=600, cook_temp=350, preheat_time=300)
+        assert self._send(
+            fryer.set_mode, cook_time=600, cook_temp=350, preheat_time=300, ready_start=False
+        )
         _age(fryer.state, 120)
         assert self._send(fryer.resume) is True
         assert self._sent()['jsonCmd'] == {'preheat': {'preheatStatus': 'heating'}}
@@ -172,7 +174,13 @@ class TestFryerResilience(TestBase):
         self, preheat_time, key, status_key, running
     ):
         fryer = self.get_device('air_fryers', 'CS158-AF')
-        assert self._send(fryer.set_mode, cook_time=600, cook_temp=350, preheat_time=preheat_time)
+        assert self._send(
+            fryer.set_mode,
+            cook_time=600,
+            cook_temp=350,
+            preheat_time=preheat_time,
+            ready_start=False,
+        )
         for method, value in [
             (fryer.stop, 'stop'),
             (fryer.stop, 'stop'),
@@ -188,7 +196,9 @@ class TestFryerResilience(TestBase):
 
     def test_158_stopped_preheat_keeps_remaining_on_resume(self):
         fryer = self.get_device('air_fryers', 'CS158-AF')
-        assert self._send(fryer.set_mode, cook_time=600, cook_temp=350, preheat_time=300)
+        assert self._send(
+            fryer.set_mode, cook_time=600, cook_temp=350, preheat_time=300, ready_start=False
+        )
         _age(fryer.state, 120)
         assert self._send(fryer.stop)
         assert fryer.state.preheat_time_remaining <= 180

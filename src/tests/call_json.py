@@ -383,7 +383,11 @@ class DeviceList:
         model_dict['cid'] = TestDefaults.cid(module.setup_entry)
         model_dict['uuid'] = TestDefaults.uuid(module.setup_entry)
         model_dict['macID'] = TestDefaults.macid(module.setup_entry)
-        model_dict['deviceType'] = module.dev_types[0]
+        model_dict['deviceType'] = (
+            module.dev_types[0] if module.dev_types else module.setup_entry
+        )
+        if module.config_modules and not module.dev_types:
+            model_dict['configModule'] = module.config_modules[0]
         if module.setup_entry == 'ESO15-TB':
             model_dict['subDeviceNo'] = 1
         if 'CS137-AF/CS158-AF' in module.dev_types:

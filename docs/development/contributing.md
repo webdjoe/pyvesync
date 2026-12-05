@@ -4,6 +4,40 @@ Contributions are welcome! This is the complete contribution guide. Following
 it keeps review quick and smooth. A shorter summary lives in the repository's
 [CONTRIBUTING.md](https://github.com/webdjoe/pyvesync/blob/dev/CONTRIBUTING.md).
 
+## Contents
+
+- [Contribution Rules](#contribution-rules)
+    - [1. Follow the intended architecture](#1-follow-the-intended-architecture)
+    - [2. Verify on real hardware before merge](#2-verify-on-real-hardware-before-merge)
+    - [3. Keep each pull request focused](#3-keep-each-pull-request-focused)
+- [Working with AI Coding Assistants](#working-with-ai-coding-assistants)
+- [Diagnostic Information to Include](#diagnostic-information-to-include)
+    - [Capturing a redacted DEBUG log](#capturing-a-redacted-debug-log)
+- [Getting Started](#getting-started)
+    - [Install the Development Environment](#install-the-development-environment)
+    - [Pre-commit Hooks](#pre-commit-hooks)
+- [Development Workflow](#development-workflow)
+- [Adding a New Device](#adding-a-new-device)
+- [Pull Request Process](#pull-request-process)
+    - [Semantic PR Titles](#semantic-pr-titles)
+    - [What Happens on a PR](#what-happens-on-a-pr)
+- [Code Style](#code-style)
+    - [Ruff Configuration](#ruff-configuration)
+    - [General Style Guidelines](#general-style-guidelines)
+    - [Device Method and Attribute Naming](#device-method-and-attribute-naming)
+    - [Models Directory](#models-directory)
+- [Testing and Linting](#testing-and-linting)
+    - [Running Tests Locally](#running-tests-locally)
+    - [Recording API Fixtures](#recording-api-fixtures)
+    - [Running with Tox](#running-with-tox)
+    - [Running Linters Directly](#running-linters-directly)
+- [Documentation](#documentation)
+- [Release Process](#release-process)
+    - [Versioning](#versioning)
+    - [Documentation Deployment](#documentation-deployment)
+- [Dependency Management](#dependency-management)
+- [Requests to Add Devices](#requests-to-add-devices)
+
 ## Contribution Rules
 
 These three rules are the foundation of a mergeable contribution. They apply to
@@ -22,7 +56,10 @@ it rather than working around it:
    on the device-type base class, not the concrete implementation class.
 2. **Concrete devices** (`src/pyvesync/devices/`): a specific model, implemented
    by combining an API mixin (`BypassV1Mixin` or `BypassV2Mixin`) with the base
-   class.
+   class. A model that speaks an existing class's protocol with small
+   differences subclasses that concrete class and overrides only what differs
+   (`VeSyncBSDOGPlug(VeSyncOutletWHOGPlug)`), instead of adding flags to the
+   shared class.
 3. **Device map** (`src/pyvesync/device_map.py`): maps the API's device-type
    string to the class, features, and config.
 
@@ -30,7 +67,8 @@ Additional non-negotiables:
 
 - API request/response models go in `src/pyvesync/models/`.
 - Constants, modes, and default values go in `pyvesync.const`, with no hardcoded
-  strings or magic numbers in device code.
+  strings or magic numbers in device code. The established exceptions are
+  listed under [Constants](#general-style-guidelines).
 - **Never fabricate API request/response fields.** They must come from a real
   packet capture (see [Capturing](./capturing.md)). If no capture exists for the
   behavior, the work cannot be completed or merged.
@@ -41,20 +79,20 @@ Additional non-negotiables:
 physical device before it is merged.** This is a hard requirement.
 
 - The pull request must state the **model** it was tested against.
-- Testing only through Home Assistant (or another downstream integration) does
-  **not** satisfy this requirement. You need a script or session that exercises
-  the library directly against the device.
+- Testing through Home Assistant on the physical device satisfies this
+  requirement. Say in the PR what was tested and what wasn't.
 - If you do not own the device, provide a packet capture and/or share the device
   with a maintainer (see [Capturing](./capturing.md)) so it can be verified
   before merge.
 
-### 3. One change per pull request
+### 3. Keep each pull request focused
 
-Each pull request must be a **single** feature, fix, or edit. Split large or
-mixed changes into separate PRs.
+Each pull request covers **one** feature, fix, or topic. Related changes belong
+together, such as a group of documentation fixes, or a new device with its
+timers and features. Split unrelated changes into separate PRs.
 
-- Do not bundle unrelated changes (e.g. a new device plus a refactor plus a docs
-  overhaul) into one PR.
+- Do not bundle unrelated changes (e.g. a new device plus a refactor of other
+  devices) into one PR.
 - Small, focused PRs are reviewable and verifiable. Large speculative PRs that
   touch many devices at once will be asked to be broken up before review.
 
@@ -136,8 +174,9 @@ async def main():
 asyncio.run(main())
 ```
 
-Set `LibraryLogger.verbose = True` (from `pyvesync.utils.logs`) to include full
-request and response bodies. See [Logging](./utils/logging.md) for more options.
+With `DEBUG` on, every API call logs the full request and response headers and
+bodies, redacted while `redact` is on. See [Logging](./utils/logging.md) for more
+options.
 Review the log before posting it, and never post packet captures publicly.
 
 ## Getting Started
@@ -163,7 +202,8 @@ pip install -e .[dev]
 
 The project uses [pre-commit](https://pre-commit.com/) to enforce code quality on
 every commit. The [pre-commit.ci](https://pre-commit.ci/) service also runs these
-checks automatically on pull requests. The hooks apply to `src/pyvesync` only.
+checks automatically on pull requests. check-yaml and check-toml check every
+YAML and TOML file; the other hooks apply to `src/pyvesync` only.
 
 The hooks include:
 
@@ -221,9 +261,13 @@ the device needs (see [Capturing](./capturing.md)).
    matching `*_modules` list in `device_map.py`. Set `dev_types` to the model
    strings the API returns, along with `class_name`, `setup_entry`,
    `model_name`, `model_display`, and `features` (enums from `pyvesync.const`).
-   Add any type-specific options such as modes or fan levels.
+   Add any type-specific options such as modes or fan levels. If the device
+   reports a `deviceType` another entry already uses but needs a different class
+   or features, list its `configModule` in `config_modules` (of its own entry, or
+   of the entry it belongs to); config modules are matched before `dev_types`.
 2. **Device class:** if an existing class already speaks the device's API,
-   point the map entry at it. Otherwise add a class in
+   point the map entry at it. If the API differs only slightly, subclass the
+   closest concrete class and override what differs. Otherwise add a class in
    `src/pyvesync/devices/vesync<type>.py`, combining the API mixin with the
    base class (`class VeSyncNewPlug(BypassV2Mixin, VeSyncOutlet)`), and model it
    on the closest existing device.
@@ -231,13 +275,16 @@ the device needs (see [Capturing](./capturing.md)).
    `src/pyvesync/models/<type>_models.py`. Field names match the API's JSON keys.
 4. **State and features:** new state belongs in the type's `DeviceState`
    subclass. New public methods belong on the base class and are gated by a
-   feature flag in the device map.
+   feature flag: a member of the type's features enum in `pyvesync.const`
+   (`PurifierFeatures`, ...), checked by a `supports_<feature>` property on the
+   base class and listed in the `features` of each supporting map entry.
 5. **Test responses:** add the device's `get_details()` response to
    `DETAILS_RESPONSES` in `src/tests/call_json_<type>.py`, plus any
    method-specific responses in `METHOD_RESPONSES`.
 6. **Test methods:** add device-specific methods to `device_methods` in
    `src/tests/test_<type>.py`.
-7. **Fixtures:** record the requests with `pytest --write_api`, check the YAML
+7. **Fixtures:** record the requests with
+   `pytest src/tests/test_<type>.py --write_api`, check the YAML
    against the capture, and rerun `pytest` without flags.
 8. **Docs:** add a `:::` block for the class in `docs/devices/<type>.md`, and
    list the model in `docs/supported_devices.md` and the README device list.
@@ -301,8 +348,9 @@ formatter. The configuration is in `ruff.toml` with the following key settings:
   and pre-commit.
 
 Ruff runs with auto-fix enabled in pre-commit, so many issues are corrected
-automatically on commit. mypy (`mypy.ini`), pylint (`.pylintrc`) and flake8
-(`setup.cfg`) use the same 90-character limit.
+automatically on commit. flake8 (`setup.cfg`) enforces the same 90-character
+limit. pylint (`.pylintrc`) disables its `format` checks, including
+`line-too-long`, and mypy (`mypy.ini`) doesn't check line length.
 
 ### General Style Guidelines
 
@@ -324,7 +372,7 @@ automatically on commit. mypy (`mypy.ini`), pylint (`.pylintrc`) and flake8
     message = f'Device {self.device_name} updated'  # f-strings elsewhere
     ```
 
-- **Type hints**: Required for all function signatures. Use `|` union syntax, not `Union` or `Optional`. Use `from __future__ import annotations` at the top of every module.
+- **Type hints**: Required for all function signatures. Use `|` union syntax, not `Union` or `Optional`. Use `from __future__ import annotations` at the top of every module (package `__init__.py` files excepted).
 
     ```python
     from __future__ import annotations
@@ -356,10 +404,16 @@ automatically on commit. mypy (`mypy.ini`), pylint (`.pylintrc`) and flake8
     from mashumaro.mixins.orjson import DataClassORJSONMixin
 
     from pyvesync.base_devices.outlet_base import VeSyncOutlet
-    from pyvesync.const import DeviceStatus, ConnectionStatus
+    from pyvesync.const import ConnectionStatus, DeviceStatus
     ```
 
 - **Docstrings**: Required for all public classes, methods, and functions. Use Google-style format. Not required for inherited/overridden methods.
+  A class docstring's `Attributes:` section lists only the attributes the class
+  adds or changes, such as a narrower `state` type. The docs build adds the parent
+  classes' attributes to each class (`InheritedAttributes` in
+  `scripts/docs_handler.py`), and each class's methods table is generated from the
+  methods' own docstrings. Don't copy parent attributes into a subclass or add a
+  `Methods:` section.
 
     ```python
     class OutletState(DeviceState):
@@ -395,7 +449,11 @@ automatically on commit. mypy (`mypy.ini`), pylint (`.pylintrc`) and flake8
     | Enums               | PascalCase class, UPPER members | `DeviceStatus.ON`                      |
     | Module-level logger | `logger` (preferred)            | `logger = logging.getLogger(__name__)` |
 
-- **Constants**: All constants, default values, and device modes must be defined in the `pyvesync.const` module. No hardcoded strings or magic numbers in device code. Use `StrEnum` or `IntEnum` for enum values.
+    Six modules name the logger `_LOGGER` (`vesyncpurifier.py`,
+    `vesyncswitch.py`, `vesyncthermostat.py`, `thermostat_base.py`,
+    `helpers.py`, `colors.py`). Use the name the module already has.
+
+- **Constants**: All constants, default values, and device modes must be defined in the `pyvesync.const` module. No hardcoded strings or magic numbers in device code. Use `StrEnum` or `IntEnum` for enum values. The established exceptions: option tables shared by several device-map entries are private constants in `device_map.py` (such as `_CS158_COOK_MODES`), the bypass path prefixes are in `utils/device_mixins.py`, and `ErrorTypes` and `ErrorCodes` are in `utils/errors.py`.
 
     ```python
     # In const.py
@@ -414,20 +472,32 @@ automatically on commit. mypy (`mypy.ini`), pylint (`.pylintrc`) and flake8
 ### Device Method and Attribute Naming
 
 - All states specific to a device type must be stored in the `DeviceState` subclass in the base device type module. For example, `SwitchState` for switches, `PurifierState` for purifiers, etc.
+- A state attribute that is strictly on/off can be a bool named for the feature, such as `child_lock`. An attribute that can take more than two values, such as a night light that is on, off or dim, or a setting that is on, off or auto, holds an enum member from `pyvesync.const` (`NightlightModes`), never a bool or a raw string. String-valued state attributes end in `_status`, such as `display_status` and `nightlight_status`.
 - All device properties and methods are to be created in the specific device type base class, not in the implementation device class.
-- Binary state methods follow this naming pattern:
+- Methods follow these naming patterns:
 
-    | Pattern                                    | Usage                | Example                                         |
-    | ------------------------------------------ | -------------------- | ----------------------------------------------- |
-    | `turn_on()` / `turn_off()`                 | Power on/off         | Inherited from `VeSyncBaseToggleDevice`         |
-    | `turn_<state>_on()` / `turn_<state>_off()` | Named binary state   | `turn_child_lock_on()`, `turn_child_lock_off()` |
-    | `toggle_<state>(bool)`                     | Toggle binary state  | `toggle_child_lock()`, `toggle_display()`       |
-    | `set_<attribute>(value)`                   | Set non-binary state | `set_brightness()`, `set_fan_level()`           |
+    | Pattern                                    | Usage                                             | Example                                                |
+    | ------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------ |
+    | `turn_on()` / `turn_off()`                 | Power on/off                                      | Inherited from `VeSyncBaseToggleDevice`                |
+    | `turn_on_<state>()` / `turn_off_<state>()` | Named binary state, no arguments                  | `turn_on_child_lock()`, `turn_off_child_lock()`        |
+    | `toggle_<state>(toggle)`                   | `True`/`False` sets it; `None` (default) flips it | `toggle_child_lock()`, `toggle_light_detection()`      |
+    | `set_<attribute>(value)`                   | Set non-binary state                              | `set_brightness()`, `set_fan_speed()`, `set_mode()`    |
+    | `set_<mode>_mode()`                        | Shortcut for one mode                             | `set_sleep_mode()` calls `set_mode(...)`               |
+    | `get_<data>()`                             | Fetch data from the API                           | `get_details()`, `get_timer()`, `get_monthly_energy()` |
 
+- `turn_on_<state>()` / `turn_off_<state>()` call `toggle_<state>(True)` /
+  `toggle_<state>(False)`. Where the state has more than two values they call
+  its setter instead (`turn_on_nightlight()` calls `set_nightlight_mode()`).
+- Older names (`child_lock_on()`, `turn_rgb_backlight_on()`, `auto_mode()`,
+  `change_fan_speed()`) are deprecated aliases; don't use them in new code. To rename a public method,
+  keep the old name as a wrapper decorated with
+  `@deprecated('Use new_name() instead.')` from `typing_extensions` that calls
+  the new method, rather than deleting it.
 - The `turn_on()` and `turn_off()` methods are specific to power and call the `toggle_switch()` method internally.
 - Base-class methods that a concrete device may not implement use a stub
   pattern. They discard unused arguments with `del`, log at debug level whether
-  the feature is unsupported or just not configured, and return `False`.
+  the feature is unsupported (its `supports_<feature>` property is False) or
+  just not configured, and return `False`.
   Concrete classes that support the feature override the method.
 
     ```python
@@ -447,9 +517,28 @@ automatically on commit. mypy (`mypy.ini`), pylint (`.pylintrc`) and flake8
 
 Data model files in `pyvesync/models/` have relaxed naming rules (`N803`, `N804`,
 `N802`, `N815` ignored) because model field names must match the VeSync API's
-JSON keys exactly (e.g., `traceId`, `accountID`, `configModule`). Request models
-subclass `RequestBaseModel` and response models subclass `ResponseBaseModel`
-from `models/base_models.py`.
+JSON keys exactly (e.g., `traceId`, `accountID`, `configModule`). The exceptions
+use snake_case names with `field_options(alias='jsonKey')`:
+`thermostat_models.py` and `ResponseESL100DetailResult.brightness`.
+
+Models are mashumaro dataclasses at three levels:
+
+- Request and response envelopes subclass `RequestBaseModel` /
+  `ResponseBaseModel` (or `ResponseCodeModel`) from `models/base_models.py`.
+- The `result` model that `process_bypassv1_result()` /
+  `process_bypassv2_result()` build normally subclasses `BypassV1Result` /
+  `BypassV2InnerResult` from `models/bypass_models.py`.
+- Nested objects subclass `DataClassORJSONMixin`.
+
+Command responses that carry no state are checked with
+`Helpers.process_dev_response()` instead of being parsed into a model.
+
+Requests are strongly typed. Bypass V1 calls pass a `RequestBypassV1` subclass
+to `call_bypassv1_api()`, and other endpoints build a `RequestBaseModel`
+subclass. Bypass V2 `data` is built from a `RequestBaseModel` subclass and
+passed as `.to_dict()`, as `PurifierV2TimerPayloadData` and
+`FryerDualStartCookData` are. Most existing Bypass V2 `data` payloads are still
+dict literals. They will be migrated to models; new code should not add more.
 
 ## Testing and Linting
 
@@ -498,6 +587,7 @@ tox
 tox -e 3.11          # Run tests with Python 3.11
 tox -e 3.12          # Run tests with Python 3.12
 tox -e 3.13          # Run tests with Python 3.13
+tox -e 3.14          # Run tests with Python 3.14
 tox -e lint          # Run pylint checks
 tox -e flake8        # Run flake8 checks
 tox -e ruff          # Run ruff checks
@@ -536,6 +626,7 @@ mkdocs build      # what CI runs on PRs to master
 - Device pages live in `docs/devices/<type>.md`. Each device class is rendered by
   a `::: pyvesync.devices.<module>.<ClassName>` block. Copy the options from a
   neighbouring block.
+- Long pages start with a `## Contents` list. Add new sections and classes to it.
 - New devices are also listed in `docs/supported_devices.md` and the README.
 - Navigation is defined in `mkdocs.yml`.
 

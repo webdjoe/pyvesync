@@ -464,6 +464,19 @@ class TestCoreDetails(PurifierTestHelpers, TestBase):
         assert device.state.child_lock is False
         assert device.state.nightlight_status == const.DeviceStatus.OFF
 
+    @pytest.mark.parametrize(
+        "night_light",
+        [const.NightlightModes.ON, const.NightlightModes.OFF, const.NightlightModes.DIM],
+    )
+    def test_status_night_light_modes(self, night_light):
+        """Every night light mode the API reports parses, including dim (issue #651)."""
+        device = self._update(
+            dict(call_json_purifiers.PURIFIER_DETAILS["Core200S"])
+            | {"night_light": night_light.value}
+        )
+        assert "Unexpected error" not in self.caplog.text
+        assert device.state.nightlight_status == night_light
+
 
 class TestVitalPetPro(PurifierTestHelpers, TestBase):
     """Vital Pet Pro (LAP-P501S) behavior not covered by the YAML tests.
@@ -2017,3 +2030,46 @@ class TestEleva500(PurifierTestHelpers, TestBase):
         assert device.state.quiet_period_mode == "light_control"
         assert device.state.quiet_period_start == 79200
         assert device.state.quiet_period_end == 21600
+
+
+class TestAirQualityLevel:
+    """Unit tests for AirQualityLevel string mapping."""
+
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [
+            ("excellent", const.AirQualityLevel.EXCELLENT),
+            ("very good", const.AirQualityLevel.EXCELLENT),
+            ("good", const.AirQualityLevel.GOOD),
+            ("moderate", const.AirQualityLevel.MODERATE),
+            ("fine", const.AirQualityLevel.MODERATE),
+            ("FINE", const.AirQualityLevel.MODERATE),
+            ("poor", const.AirQualityLevel.POOR),
+            ("bad", const.AirQualityLevel.POOR),
+            ("unknown", const.AirQualityLevel.UNKNOWN),
+            ("unrecognized", const.AirQualityLevel.UNKNOWN),
+            (None, const.AirQualityLevel.UNKNOWN),
+        ],
+    )
+    def test_from_string(self, raw, expected):
+        """String air quality values including 'fine' map to expected levels."""
+        assert const.AirQualityLevel.from_string(raw) is expected
+
+
+class TestPur131SDetails(PurifierTestHelpers, TestBase):
+    """LV-PUR131S status parsing tests."""
+
+    setup_entry = "LV-PUR131S"
+
+    def test_air_quality_fine_maps_to_moderate(self):
+        """LV-PUR131S airQuality 'fine' (issue #629) maps to moderate."""
+        details = dict(call_json_purifiers.PURIFIER_DETAILS["LV-PUR131S"]) | {
+            "airQuality": "fine",
+        }
+        response = call_json_purifiers.build_bypass_v1_response(result_dict=details)
+        self.mock_api.return_value = (response, 200)
+        device = self._device()
+        self.run_in_loop(device.update)
+
+        assert device.state.air_quality_level == int(const.AirQualityLevel.MODERATE)
+        assert device.state.air_quality_string == "moderate"

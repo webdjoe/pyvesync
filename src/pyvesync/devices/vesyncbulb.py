@@ -8,7 +8,7 @@ This module provides classes for the following Etekcity/Valceno smart lights:
     4. ESL100MC: Multi-Color Bulb
 
 The classes all inherit from VeSyncBulb, which is a subclass of VeSyncBaseDevice and
-[VeSyncToggleDevice][pyvesync.base_devices.vesyncbasedevice.VeSyncBaseToggleDevice].
+[VeSyncBaseToggleDevice][pyvesync.base_devices.vesyncbasedevice.VeSyncBaseToggleDevice].
 """
 
 from __future__ import annotations
@@ -49,47 +49,20 @@ class VeSyncBulbESL100MC(BypassV2Mixin, VeSyncBulb):
     Inherits from [VeSyncBulb][pyvesync.base_devices.bulb_base.VeSyncBulb]
     and [VeSyncBaseDevice][pyvesync.base_devices.vesyncbasedevice.VeSyncBaseDevice].
 
-    The state of the bulb is stored in the `state` attribute, which is an of
+    The state of the bulb is stored in the `state` attribute, which is an instance of
     [BulbState][pyvesync.base_devices.bulb_base.BulbState]. The `state` attribute
     contains all settable states for the bulb.
 
     Args:
-        details (dict): Dictionary of bulb state details.
+        details (ResponseDeviceDetailsModel): Device details from the device list.
         manager (VeSync): Manager class used to make API calls.
         feature_map (BulbMap): Device configuration map.
 
-    Attributes:
-        state (BulbState): Device state object
-            Each device has a separate state base class in the base_devices module.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
-
-    Notes:
-        The details dictionary contains the device information retrieved by the
-        `update()` method:
-        ```python
-        details = {
-            'brightness': 50,
-            'colorMode': 'rgb',
-            'color' : Color(red=0, green=0, blue=0)
-        }
-        ```
-        See pyvesync.helpers.color.Color for more information on the Color dataclass.
+    Note:
+        `update()` stores the bulb details in `state`: `state.brightness`,
+        `state.color_mode` and `state.color`, a
+        [`Color`][pyvesync.utils.colors.Color] built from the RGB values the API
+        returns.
     """
 
     __slots__ = ()
@@ -249,30 +222,9 @@ class VeSyncBulbESL100(BypassV1Mixin, VeSyncBulb):
     [VeSyncBaseToggleDevice][pyvesync.base_devices.vesyncbasedevice.VeSyncBaseToggleDevice].
 
     Args:
-        details (dict): Dictionary of bulb state details.
+        details (ResponseDeviceDetailsModel): Device details from the device list.
         manager (VeSync): Manager class used to make API calls
         feature_map (BulbMap): Device configuration map.
-
-    Attributes:
-        state (BulbState): Device state object
-            Each device has a separate state base class in the base_devices module.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
     """
 
     __slots__ = ()
@@ -448,7 +400,7 @@ class VeSyncBulbESL100(BypassV1Mixin, VeSyncBulb):
 class VeSyncBulbESL100CW(BypassV1Mixin, VeSyncBulb):
     """VeSync Tunable and Dimmable White Bulb.
 
-    This bulb only has the dimmable feature. Inherits from
+    This bulb is dimmable and has a tunable white color temperature. Inherits from
     [VeSyncBulb][pyvesync.devices.vesyncbulb.VeSyncBulb] and
     [VeSyncBaseToggleDevice][pyvesync.base_devices.vesyncbasedevice.VeSyncBaseToggleDevice].
 
@@ -457,30 +409,9 @@ class VeSyncBulbESL100CW(BypassV1Mixin, VeSyncBulb):
     contains all settable states for the bulb.
 
     Args:
-        details (dict): Dictionary of bulb state details.
+        details (ResponseDeviceDetailsModel): Device details from the device list.
         manager (VeSync): Manager class used to make API calls
         feature_map (BulbMap): Device configuration map.
-
-    Attributes:
-        state (BulbState): Device state object
-            Each device has a separate state base class in the base_devices module.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
     """
 
     __slots__ = ()
@@ -674,7 +605,8 @@ class VeSyncBulbESL100CW(BypassV1Mixin, VeSyncBulb):
 class VeSyncBulbValcenoA19MC(VeSyncBulb):
     """VeSync Multicolor Bulb.
 
-    This bulb only has the dimmable feature. Inherits from
+    This bulb is dimmable and supports color temperature and multicolor (HSV and
+    RGB). Inherits from
     [VeSyncBulb][pyvesync.devices.vesyncbulb.VeSyncBulb] and
     [VeSyncBaseToggleDevice][pyvesync.base_devices.vesyncbasedevice.VeSyncBaseToggleDevice].
 
@@ -683,30 +615,9 @@ class VeSyncBulbValcenoA19MC(VeSyncBulb):
     contains all settable states for the bulb.
 
     Args:
-        details (dict): Dictionary of bulb state details.
+        details (ResponseDeviceDetailsModel): Device details from the device list.
         manager (VeSync): Manager class used to make API calls
         feature_map (BulbMap): Device configuration map.
-
-    Attributes:
-        state (BulbState): Device state object
-            Each device has a separate state base class in the base_devices module.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
     """
 
     __slots__ = ()
@@ -935,7 +846,7 @@ class VeSyncBulbValcenoA19MC(VeSyncBulb):
             logger.warning('Invalid HSV values')
             return False
 
-        # the api expects the hsv Value in the brightness parameter
+        # The HSV value is sent in the `value` key (see `_build_color_payload`).
         payload_data = self._build_status_payload(
             hue=hue,
             saturation=saturation,

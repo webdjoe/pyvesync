@@ -17,6 +17,7 @@ from unittest.mock import patch
 
 import orjson
 import pytest
+from aiohttp import ClientConnectionError
 from yarl import URL
 
 from pyvesync import VeSync
@@ -238,6 +239,13 @@ class TestCredentials(AuthTestCase):
         auth.clear_credentials()
         assert auth.is_authenticated is False
 
+    def test_set_credentials_marks_manager_logged_in(self):
+        """set_credentials enables the manager, so update() runs without login()."""
+        manager = VeSync('user', 'pass')
+        assert manager.enabled is False
+        manager.set_credentials('tk_123', 'acct_456', 'US', 'US')
+        assert manager.enabled is True
+
     def test_output_credentials(self):
         """Credentials are output as a dict and as JSON."""
         auth = self.manager.auth
@@ -414,6 +422,15 @@ class TestLogin(AuthTestCase):
         with pytest.raises(error, match=match):
             self.run_in_loop(self.manager.login)
         assert len(self.requests) == len(responses)
+
+    def test_login_connection_error_raises_server_error(self):
+        """A login that can't reach the API raises `VeSyncServerError`.
+
+        It is not a `VeSyncLoginError`, which callers treat as bad credentials.
+        """
+        self.session.request.side_effect = ClientConnectionError('Cannot connect')
+        with pytest.raises(VeSyncServerError, match='Cannot connect'):
+            self.run_in_loop(self.manager.login)
 
     def test_login_in_wrong_region_moves_to_the_account_region(self):
         """An EU account logging in as US repeats the exchange on the EU host."""

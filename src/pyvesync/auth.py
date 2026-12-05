@@ -46,11 +46,13 @@ class VeSyncAuth:
         country_code: Country code in ISO 3166 Alpha-2 format
 
     Note:
-        Either username/password or token/account_id must be provided.
-        If token_file_path is provided, credentials will be saved/loaded
-        automatically. When loading credentials, the current working directory
-        and home directory are checked for the token file if no path is provided.
-        When saving credentials, if no path is provided, it will save to the current
+        `login()` uses the username and password. A token can instead be set with
+        `set_credentials()` or loaded with `load_credentials_from_file()`. After
+        credentials are loaded from a file, an automatic re-login saves the new
+        token back to that file. When loading credentials, the current working
+        directory and home directory are checked for the token file if no path is
+        provided. When saving credentials, if no path is provided, they are saved
+        to the file they were loaded from, or `.vesync_auth` in the current
         working directory.
     """
 
@@ -138,18 +140,21 @@ class VeSyncAuth:
         country_code: str,
         region: str,
     ) -> None:
-        """Set authentication credentials.
+        """Set authentication credentials and mark the manager as logged in.
 
         Args:
             token: Authentication token
             account_id: Account ID
             country_code: Country code in ISO 3166 Alpha-2 format
-            region: Current region code
+            region: Current region code, `US` or `EU` (case-sensitive). It
+                selects the API URL, so any other value raises KeyError when a
+                request is sent.
         """
         self._token = token
         self._account_id = account_id
         self._country_code = country_code.upper()
         self._current_region = region
+        self.manager.enabled = True
 
     async def reauthenticate(self) -> bool:
         """Re-authenticate using stored username and password.
@@ -159,10 +164,11 @@ class VeSyncAuth:
         are replaced when the login succeeds.
 
         Returns:
-            True if re-authentication successful, False otherwise
+            True if re-authentication successful. A failed login raises instead.
 
         Raises:
-            VeSyncLoginError: If login fails due to invalid credentials
+            VeSyncInvalidCredentialsError: If the username or password is rejected
+            VeSyncLoginError: If login fails for another reason
             VeSyncAPIResponseError: If API response is invalid
             VeSyncServerError: If server returns an error
         """
@@ -242,7 +248,13 @@ class VeSyncAuth:
             return None
 
     async def save_credentials_to_file(self, file_path: str | Path | None = None) -> None:
-        """Save authentication credentials to file."""
+        """Save authentication credentials to file.
+
+        Args:
+            file_path (str | Path | None): The file to save to. If None, the
+                credentials are saved to the file they were loaded from, or to
+                `.vesync_auth` in the current working directory.
+        """
         if file_path is not None:
             file_path_object = Path(file_path)
         elif self._token_file_path is not None:
@@ -280,13 +292,15 @@ class VeSyncAuth:
                 logger.warning('Failed to delete token file: %s', exc)
 
     async def login(self) -> bool:
-        """Log into VeSync server using username/password or existing token.
+        """Log into VeSync server using the username and password.
 
         Returns:
-            True if login successful, False otherwise
+            True if login successful. A failed login raises instead.
 
         Raises:
-            VeSyncLoginError: If login fails due to invalid credentials
+            VeSyncInvalidCredentialsError: If the username or password is rejected
+            VeSyncLoginError: If login fails for another reason, or no username
+                or password is set
             VeSyncAPIResponseError: If API response is invalid
             VeSyncServerError: If server returns an error
         """

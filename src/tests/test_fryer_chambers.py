@@ -465,7 +465,7 @@ class TestChamberInterface(TestBase):
         fryer = self._dc111s()
         first = replace(fryer.get_mode_recipe('AirFry'), target_temp=180, cook_time=180)
         second = replace(fryer.get_mode_recipe('Bake'), target_temp=160, cook_time=300)
-        assert self.run_in_loop(fryer.set_chamber_modes, first, second)
+        assert self.run_in_loop(fryer.set_chamber_modes, first, second, ready_start=False)
         held, cooking = fryer.state_chamber_1, fryer.state_chamber_2
         assert held.cook_status == AirFryerCookStatus.HOLD
         assert held.cook_set_time == 180
@@ -483,7 +483,7 @@ class TestChamberInterface(TestBase):
         fryer = self._dc111s()
         first = replace(fryer.get_mode_recipe('AirFry'), cook_time=300)
         second = replace(fryer.get_mode_recipe('Bake'), cook_time=300)
-        assert self.run_in_loop(fryer.set_chamber_modes, first, second)
+        assert self.run_in_loop(fryer.set_chamber_modes, first, second, ready_start=False)
         for state in (fryer.state_chamber_1, fryer.state_chamber_2):
             assert state.cook_status == AirFryerCookStatus.COOKING
             assert state.total_last_time is None
@@ -500,7 +500,9 @@ class TestChamberInterface(TestBase):
     def test_match_copies_one_recipe_to_both_chambers(self):
         fryer = self._dc111s()
         source = replace(fryer.get_mode_recipe('Bake'), target_temp=180, cook_time=180)
-        assert self.run_in_loop(fryer.set_chamber_modes, source, sync_type=AirFryerSyncType.MATCH)
+        assert self.run_in_loop(
+            fryer.set_chamber_modes, source, sync_type=AirFryerSyncType.MATCH, ready_start=False
+        )
         data = self._start_data()
         assert data['syncType'] == AirFryerSyncType.MATCH
         assert data['workChamber'] == Ch.BOTH
@@ -520,7 +522,9 @@ class TestChamberInterface(TestBase):
         fryer = self._dc111s()
         first = replace(fryer.get_mode_recipe('AirFry'), target_temp=180, cook_time=180)
         second = replace(fryer.get_mode_recipe('Bake'), target_temp=160, cook_time=300)
-        assert self.run_in_loop(fryer.set_chamber_modes, first, second, sync_type=AirFryerSyncType.OFF)
+        assert self.run_in_loop(
+            fryer.set_chamber_modes, first, second, sync_type=AirFryerSyncType.OFF, ready_start=False
+        )
         data = self._start_data()
         assert data['syncType'] == AirFryerSyncType.OFF
         assert data['workChamber'] == Ch.BOTH
