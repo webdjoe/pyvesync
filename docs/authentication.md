@@ -12,16 +12,23 @@ Each re-authentication problem is logged once, not once per request. Each failed
 
 ### Basic Username/Password Authentication
 
+`login()` returns `True` or raises an exception. A rejected username or password raises `VeSyncInvalidCredentialsError`, a subclass of `VeSyncLoginError`. A server error, or a request that cannot reach the API, raises `VeSyncServerError`.
+
 ```python
 import asyncio
 from pyvesync import VeSync
+from pyvesync.utils.errors import VeSyncLoginError, VeSyncServerError
 
 async def main():
     async with VeSync(username="example@mail.com", password="password") as manager:
         # Login
-        success = await manager.login()
-        if not success:
-            print("Login failed!")
+        try:
+            await manager.login()
+        except VeSyncLoginError as exc:  # Includes VeSyncInvalidCredentialsError
+            print(f"Login failed: {exc}")
+            return
+        except VeSyncServerError as exc:  # Server error, or the API was unreachable
+            print(f"VeSync API error: {exc}")
             return
 
         print("Login successful!")
@@ -33,7 +40,9 @@ asyncio.run(main())
 
 The authentication data can be provided to arguments of the `set_credentials()` or `load_credentials_from_file()` methods of the instantiated `VeSync` object.
 
-The credentials needed are: `token`, `account_id`, `country_code`, and `region`. When loading from a file, the keys are `token`, `account_id`, `country_code`, and `current_region`. If no file path is passed to `load_credentials_from_file()`, `.vesync_auth` is read from the current working directory, then from the user's home directory.
+The credentials needed are: `token`, `account_id`, `country_code`, and `region`. `country_code` is the account's country in ISO 3166 Alpha-2 format. `region` is the API region, `"US"` or `"EU"`; `set_credentials()` uses it as given, so it must be uppercase. When loading from a file, the keys are `token`, `account_id`, `country_code`, and `current_region`. If no file path is passed to `load_credentials_from_file()`, `.vesync_auth` is read from the current working directory, then from the user's home directory. `load_credentials_from_file()` returns `False` if the file is not found, cannot be parsed, or the credentials in it are incomplete.
+
+Either method sets `manager.enabled`, so `update()` and the device methods use the token without calling `login()`.
 
 ```python
 import asyncio
@@ -58,7 +67,7 @@ asyncio.run(main())
 
 ### Credential Storage
 
-Credentials can be saved to a file or output as a json string. `manager.save_credentials()` requires a file path and does nothing if it is `None`. Calling `manager.auth.save_credentials_to_file()` without a path saves to the file the credentials were loaded from, or to `.vesync_auth` in the current working directory if none was loaded.
+Credentials can be saved to a file or output as a json string. `manager.save_credentials()` takes a file path. With `None`, it saves to the file the credentials were loaded from, or to `.vesync_auth` in the current working directory if none was loaded. `manager.auth.save_credentials_to_file()` does the same, and its path argument is optional. Nothing is saved until the manager has a token and account ID.
 
 The credentials file is a json file that has the keys `token`, `account_id`, `country_code`, and `current_region`.
 
@@ -72,20 +81,19 @@ async def main():
 
     async with VeSync(username="example@mail.com", password="password") as manager:
         # Login and save credentials to file
-        success = await manager.login()
-        if success:
-            # Save credentials to file
-            await manager.save_credentials(token_file)
+        # login() raises an exception if the login fails
+        await manager.login()
 
-            # Output credentials as json string
-            print(manager.output_credentials_json())
+        # Save credentials to file
+        await manager.save_credentials(token_file)
 
-            # Output credentials as dictionary
-            print(manager.output_credentials_dict())
+        # Output credentials as json string
+        print(manager.output_credentials_json())
 
-            print("Login successful and credentials saved!")
-        else:
-            print("Login failed!")
+        # Output credentials as dictionary
+        print(manager.output_credentials_dict())
+
+        print("Login successful and credentials saved!")
 
 asyncio.run(main())
 ```

@@ -46,6 +46,7 @@ nav:
       - Device Mixins: development/utils/device_mixins.md
       - Errors & Exceptions: development/utils/errors.md
       - Logging: development/utils/logging.md
+      - Enum Utils: development/utils/enum_utils.md
 - Devices:
     - devices/index.md
     - Outlets: devices/outlets.md
@@ -119,8 +120,8 @@ plugins:
               label: "deprecated"
             - griffe_inherited_docstrings:
               merge: true
-            - docstring_inheritance.griffe
             - scripts/docs_handler.py:InheritedNotation
+            - scripts/docs_handler.py:InheritedAttributes
 
   - search
   - autorefs:

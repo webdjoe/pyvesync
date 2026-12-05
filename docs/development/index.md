@@ -3,7 +3,7 @@
 This is a community driven library, so contributions are welcome! Due to the size of the library and variety of API calls and devices there are guidelines that need to be followed to ensure the continued development and maintainability.
 
 There is a new nomenclature for product types that defines the device class. The
-`device.product_type` attribute defines the product type based on the VeSync API. The product type is used to determine the device class and module. The currently supported product types are:
+`device.product_type` attribute is set from the device's entry in the `device_map` module (see [Device Map](#device-map)), not from the VeSync API. Each product type has its own base class, device module and `DeviceContainer` property. The currently supported product types are:
 
 1. `outlet` - Outlet devices
 2. `switch` - Wall switches
@@ -16,15 +16,53 @@ There is a new nomenclature for product types that defines the device class. The
 
 The values are defined in `pyvesync.const.ProductTypes`, which also includes `kitchen thermometer`.
 
+## Contents
+
+- [Architecture](#architecture)
+- [Adding a Device or Feature](#adding-a-device-or-feature)
+- [Naming conventions](#naming-conventions)
+    - [On/Off States](#onoff-states)
+    - [Named Modes and Levels](#named-modes-and-levels)
+- [Library Utils Module](#library-utils-module)
+    - [helpers module](#helpers-module)
+- [STRONG Typing of responses and requests](#strong-typing-of-responses-and-requests)
+    - [Base Models](#base-models)
+    - [Request and Response Serialization/Deserialization with Mashumaro](#request-and-response-serializationdeserialization-with-mashumaro)
+- [Constants](#constants)
+- [Device Map](#device-map)
+- [Authentication](#authentication)
+- [Device Container](#device-container)
+- [Custom Exceptions](#custom-exceptions)
+- [VeSync API's](#vesync-apis)
+    - [General Response Structure](#general-response-structure)
+    - [Bypass V1](#bypass-v1)
+    - [Bypass V2](#bypass-v2)
+
 ## Architecture
 
 The `pyvesync.vesync.VeSync` class, also referred to as the `manager` is the central control for the entire library. This is the only class that should be directly instantiated.
 
 The `VeSync` instance contains the authentication information and holds the device objects. The `VeSync` class has the method `async_call_api` which should be used for all API calls. It is as you might have guessed asynchronous. The session can either be passed in when instantiating the manager or generated internally.
 
-Devices have a base class in the `pyvesync.base_devices` module. Each device type has a separate module that contains the device class and the API calls that are specific to that device type. The device classes inherit from the `VeSyncBaseDevice` and `VeSyncBaseToggleDevice` base classes and implement the API calls for that device type.
+Devices are built in three tiers:
+
+1. **Base classes** in `pyvesync.base_devices`: one abstract base class per product type, such as `VeSyncOutlet` or `VeSyncPurifier`, derived from `VeSyncBaseDevice`. The public methods and properties of a product type are declared here. All product types except air fryers and thermostats derive from `VeSyncBaseToggleDevice`.
+2. **Device classes** in `pyvesync.devices`: a model's class combines an API mixin from `pyvesync.utils.device_mixins` with the base class, mixin first, such as `VeSyncOutlet15A(BypassV1Mixin, VeSyncOutlet)`. A model that differs only slightly from an existing class subclasses that class.
+3. **Device map** in `pyvesync.device_map`: each entry maps the API device types to a class, its features and its options. See [Device Map](#device-map).
+
+AGENTS.md describes the tiers in more detail under [Three-tier device hierarchy](https://github.com/webdjoe/pyvesync/blob/dev/AGENTS.md#three-tier-device-hierarchy).
 
 The base class for the device state is also located in the `base_devices` module. The device state is a class that contains all the attributes for that device type. The state is updated when `update()` is called. All attributes should be kept in the device base state class. Which features a model supports is declared by the feature flags in its `device_map` entry. The `IntFlag.NOT_SUPPORTED` and `StrFlag.NOT_SUPPORTED` values in `pyvesync.const` are deprecated and should not be used for new attributes.
+
+## Adding a Device or Feature
+
+Every request and response a device or feature uses must come from a packet capture of the VeSync app. The steps are in:
+
+- [Adding a New Device](contributing.md#adding-a-new-device) in the contributing guide, which also covers adding a feature to an existing device type.
+- [Capturing](capturing.md), for capturing the app's API calls or sharing a device with a maintainer.
+- [Testing](testing.md), for recording the request fixtures and running the tests.
+
+To ask for a device without writing the code, open an issue with the Device Request template. A packet capture or a shared device is required.
 
 ## Naming conventions
 
@@ -32,19 +70,19 @@ All attributes and methods should be named using snake_case and follow the namin
 
 ### On/Off States
 
-States that have a string value, such as "on" or "off", should be appended with `_status`. For example, `device_status` or `connection_status`. The use of bool for on/off state attributes should be avoided. The `status` attributes should use a `StrEnum` constant from the `pyvesync.const` module.
+A state that is strictly on or off can be a bool named for the feature, such as `child_lock`. A state that can take more than two values, such as a night light that is on, off or dim, or a setting that is on, off or auto, must hold an enum member from the `pyvesync.const` module, such as `NightlightModes`, never a bool or a raw string. States that have a string value, such as "on" or "off", end in `_status`, for example `device_status`, `connection_status` or `nightlight_status`, and use a `StrEnum` constant from the `pyvesync.const` module.
 
-The general method to act on an on/off attribute should be `toggle_` and accept a boolean value. The method should be named `toggle_<attribute>` and the attribute should be set to the appropriate value. For example, `toggle_power` or `toggle_light_detection`. The method should accept a boolean value and set the attribute to the appropriate value.
+The general method to act on an on/off attribute is named `toggle_<attribute>` and takes `toggle: bool | None = None`. `True` or `False` sets the state, and `None` flips the current state. For example, `toggle_switch` or `toggle_light_detection`.
 
-The methods that specifically turn a device or or off should be named `turn_on_<attribute>` or `turn_off_<attribute>`. The attribute should be set to the appropriate value. For example, `turn_on_power` or `turn_off_light_detection`. The method should accept a boolean value and set the attribute to the appropriate value.
+The methods that specifically turn a feature on or off are named `turn_on_<attribute>` and `turn_off_<attribute>`. They take no arguments and call `toggle_<attribute>(True)` or `toggle_<attribute>(False)`. For example, `turn_on_child_lock` or `turn_off_light_detection`. Power uses `turn_on` and `turn_off`. The older `turn_<attribute>_on` names are deprecated aliases.
 
 With the exception of Air Fryers and Thermostats, all devices inherit from the `VeSyncBaseToggleDevice` class, which includes the `toggle_switch`, `turn_on` and `turn_off` methods.
 
 ### Named Modes and Levels
 
-For modes or levels, such as `fan_level` or `mode` attributes should use a `StrEnum` defined in the `pyvesync.const` module.
+Mode attributes such as `mode` hold a `StrEnum` value defined in the `pyvesync.const` module. Level attributes such as `fan_level` and `mist_level` are integers, checked against the levels in the device's `device_map` entry.
 
-To change the mode or level, the methods should be named as `set_<attribute>` and accept a string value. The method should be named `set_<attribute>` and the attribute should be set to the appropriate value. For example, `set_fan_level` or `set_mode`. The method should accept a string value and set the attribute to the appropriate value.
+To change a mode or level, the methods are named `set_<attribute>`. `set_mode(mode)` takes a mode string or `StrEnum` member. Level setters take an integer: `set_fan_speed(speed)` and `set_mist_level(level)`. Common modes also have shortcuts named `set_<mode>_mode()`, such as `set_sleep_mode()` and `set_auto_mode()`, which call `set_mode()`.
 
 ## Library Utils Module
 
@@ -52,11 +90,11 @@ There are several helper methods and utilities that are provided for convenience
 
 ### helpers module
 
-The helpers module contains the `Validators`, `Helpers` and `Timer` classes that are used throughout the library. The `Validators` class contains methods to validate the input values for the API calls. The `Helpers` class contains methods to help with the API calls and the `Timer` class is used to handle timers and delays.
+The helpers module contains the classes that are used throughout the library. The `Validators` class contains methods to validate the input values for the API calls. The `Helpers` class contains methods to help with the API calls, the `Converters` class converts units such as color temperature and temperature, and the `Timer` class holds a device timer (see [Timers](timers.md)). The `OscillationCoordinates` and `OscillationRange` dataclasses hold fan oscillation state. See [helpers module](utils/helpers.md).
 
 ## STRONG Typing of responses and requests
 
-All data coming in or going out should be strongly typed by a dataclass or TypedDict. The data models are located in the `pyvesync.models` module. The `pyvesync.models.base_models` contains the `DefaultValues` class that is used to hold the constant values that do not change with each API call. It can also contain class or static methods that do not accept any arguments.
+All data coming in or going out should be strongly typed by a dataclass or TypedDict. The data models are located in the `pyvesync.models` module. Responses are parsed into models, and request bodies are built from request models. Most Bypass V2 request `data` payloads are still plain dicts; they will be migrated to models, and new code builds them from a `RequestBaseModel` subclass. The `pyvesync.models.base_models` contains the `DefaultValues` class that is used to hold the constant values that do not change with each API call. It can also contain class or static methods that do not accept any arguments.
 
 The helper function `pyvesync.utils.helpers.Helpers.get_class_attributes` is used to fill the values of the API calls by looking up class attributes, such as `token` in the `VeSync` instance and `cid` in the device instance. It accepts a tuple of keys and pulls the values of each key as they are found in the passed object:
 
@@ -65,7 +103,8 @@ from pyvesync.utils.helpers import Helpers
 
 keys = ('token', 'accountId', 'cid', 'timeZone', 'countryCode')
 manager_dict = Helpers.get_class_attributes(manager, keys)
-# request_dict = {"token": "AUTH_TOKEN", "accountId": "ACCOUNT_ID"}
+# manager_dict = {"accountId": "ACCOUNT_ID", "countryCode": "US",
+#                 "timeZone": "America/New_York", "token": "AUTH_TOKEN"}
 device_dict = Helpers.get_class_attributes(device, keys)
 # device_dict = {"cid": "DEVICE CID"}
 ```
@@ -86,19 +125,34 @@ manager_dict = Helpers.get_class_attributes(manager, keys)
 # {"AccountID": "ACCOUNT ID"}
 ```
 
+Some request keys name a value held by an attribute with a different name. These keys are looked up through an alias map: `userCountryCode` returns `country_code`, `deviceId` returns `cid`, `homeTimeZone` returns `time_zone` and `configModel` returns `config_module`:
+
+```python
+keys = ("deviceId", "configModel")
+device_dict = Helpers.get_class_attributes(device, keys)
+# {"deviceId": "DEVICE CID", "configModel": "CONFIG MODULE"}
+```
+
 ### Base Models
 
-The data models are located in the `models` folder in separate models. The `base_model` module contains a dataclass holding the default values that do not change between library changes. The `base_model` module is imported into all other models to ensure that the default values stay consistent. The `base_model` module also contains base models that can be inherited for easy configuration and common fields.
+The data models are located in the `models` package, in separate modules. The `base_models` module contains the `DefaultValues` dataclass, which holds the request values that do not change between API calls, so that they stay consistent. The `base_models` module also contains base models that can be inherited for easy configuration and common fields.
 
-`ResponseBaseModel` - this contains configuration overrides to allow Mashumaro to deserialize non-string keys and allows extra keys in the response. Only the keys that are needed can be defined.
+`RequestBaseModel` - the base for request models. It forbids extra keys.
+
+`ResponseBaseModel` - this sets the orjson option `OPT_NON_STR_KEYS`, which lets orjson serialize dictionary keys that are not strings, and allows extra keys in the response. Only the keys that are needed can be defined.
 
 ```python
 @dataclass
 class ResponseBaseModel(DataClassORJSONMixin):
-    """Base response model for API responses."""
+    """Base response model for API responses.
+
+    Allows extra keys in the response model and
+    non-string keys in the JSON.
+    """
 
     class Config(BaseConfig):
-        """orjson config for dataclasses."""
+        """Config for dataclasses."""
+
         orjson_options = orjson.OPT_NON_STR_KEYS
         forbid_extra_keys = False
 ```
@@ -117,7 +171,7 @@ class ResponseCodeModel(ResponseBaseModel):
 
 ### Request and Response Serialization/Deserialization with Mashumaro
 
-pyvesync uses Mashumaro with orjson for data models and serializing/deserializing data structures. The models are located in the `pyvesync.models` package. These models should be used to deserialize all API responses. The `base_model.DefaultValues` should be used to define constant and calculated fields throughout each API call. See [Base Models](#base-models) for the helper base classes that simplify models.
+pyvesync uses Mashumaro with orjson for data models and serializing/deserializing data structures. The models are located in the `pyvesync.models` package. These models should be used to deserialize all API responses. The `base_models.DefaultValues` should be used to define constant and calculated fields throughout each API call. See [Base Models](#base-models) for the helper base classes that simplify models.
 
 Models for each device should be kept in the `pyvesync/models` folder with the appropriate device name:
 
@@ -135,31 +189,34 @@ Models for each device should be kept in the `pyvesync/models` folder with the a
 There are multiple levels to some requests with nested dictionaries. These must be defined in different classes:
 
 ```python
-# The ResponseESL100CWDeviceDetail inherits from ResponseCodeModel
+# The ResponseESL100CWDetail inherits from ResponseCodeModel
 @dataclass
-class ResponseESL100CWDeviceDetail(ResponseCodeModel):
+class ResponseESL100CWDetail(ResponseCodeModel):
     """Response model for Etekcity bulb details."""
+
     result: ResponseESL100CWDetailResult
 
 
 @dataclass
 class ResponseESL100CWLight(ResponseBaseModel):
     """ESL100CW Tunable Bulb Device Detail Response."""
-    action: str
-    brightness: int = 0
+
+    brightness: int | None
+    action: str = 'on'
     colorTempe: int = 0
 
 
 @dataclass
 class ResponseESL100CWDetailResult(ResponseBaseModel):
     """Result model for ESL100CW Tunable bulb details."""
+
     light: ResponseESL100CWLight
 ```
 
 This model parses the following json response:
 
 ```python
-from pyvesync.models.bulb_models import ResponseESL100CWDeviceDetail
+from pyvesync.models.bulb_models import ResponseESL100CWDetail
 
 api_response = {
     "traceId": "12345678",
@@ -179,7 +236,7 @@ api_response = {
 # In the library this dictionary is the response returned by the API call, e.g.
 # api_response, status_code = await manager.async_call_api(url, "post", request, headers)
 
-response_model = ResponseESL100CWDeviceDetail.from_dict(api_response)
+response_model = ResponseESL100CWDetail.from_dict(api_response)
 
 result = response_model.result
 light_model = result.light
@@ -190,11 +247,11 @@ print(light_model.colorTempe)  # prints: 0
 
 ## Constants
 
-All constants should be located in the `pyvesync.const` module, including default values. There should not be any constants defined in the code. Use `enum.StrEnum` or `enum.IntEnum` for Enum values.
+All constants should be located in the `pyvesync.const` module, including default values. There should not be any constants defined in the code. Use `enum.StrEnum` or `enum.IntEnum` for Enum values. There are three established exceptions: option tables shared by several device map entries are private constants in `device_map.py` (such as `_CS158_COOK_MODES`), the bypass path prefixes are in `utils/device_mixins.py`, and `ErrorTypes` and `ErrorCodes` are in `utils/errors.py`.
 
 All device modes and feature names are defined in this module.
 
-`IntEnum` and `StrEnum` are preferred for device status and state because boolean only allows for two states. There is no way to tell if the state is not yet known or unsupported.
+A state that can take more than two values uses an `IntEnum` or `StrEnum`, because a bool only allows two states. See [On/Off States](#onoff-states).
 
 The `IntFlag` and `StrFlag` classes are **deprecated**. They were used to define attributes in the state class that may not be supported by all devices. New code should declare supported features with the feature flags in the `device_map` entry instead.
 
@@ -252,13 +309,13 @@ assert api_bool == True
 
 ## Device Map
 
-All features and configuration options for devices are held in the `pyvesync.device_map` module. Older versions of pyvesync held the device configuration in each device module, all of these have moved to the `device_map` module. Each product type has a dataclass structure that is used to define all of the configuration options for each type. The `device_map.get_device_config(device_type: str, config_module: str | None = None)` method looks up the configuration dataclass instance: first by the `configModule` value, for entries that list it in `config_modules`, then by the `deviceType` value in the device list response.
+All features and configuration options for devices are held in the `pyvesync.device_map` module. Older versions of pyvesync held the device configuration in each device module, all of these have moved to the `device_map` module. Each product type has a dataclass structure that is used to define all of the configuration options for each type. The `device_map.get_device_config(device_type: str, config_module: str | None = None)` method looks up the configuration dataclass instance: first by the `configModule` value, for entries that list it in `config_modules`, then by the `deviceType` value in the device list response. If no entry lists the device type and it contains more than one `-`, the last `-` segment is dropped and the first entry with a device type that contains the rest, ignoring case, is returned. For example, a `LAP-C341S-*` device type that no entry lists matches the `LAP-C341S` entry.
 
-There are also methods for each device to return the device configuration with the correct type, such as `get_outlet()`, `get_switch()`, `get_bulb()`, `get_fan()`, `get_purifier()`, `get_humidifier()`, `get_air_fryer()` and `get_thermostat()`. For example, `get_outlet()` returns the configuration for the outlet device. The configuration is a dataclass that contains all of the attributes for that device type. The configuration is used to define the attributes in the device state class.
+There are also methods for each device to return the device configuration with the correct type, such as `get_outlet()`, `get_switch()`, `get_bulb()`, `get_fan()`, `get_purifier()`, `get_humidifier()`, `get_air_fryer()` and `get_thermostat()`. For example, `get_outlet()` returns the configuration for the outlet device. These match the `deviceType` only: they ignore `config_modules`, so they can return a different entry than `get_device_config()` for a device whose config module is listed. They use the same prefix fallback. The configuration is a dataclass that contains all of the attributes for that device type. The configuration is used to define the attributes in the device state class.
 
 ## Authentication
 
-The two primary authentication attributes are `manager.token` and `manager.account_id`. These are used to authenticate all API calls, in combination with other attributes. The `country_code` and `time_zone` attributes are also used in the majority of calls. They are retrieved when calling the `login()` method.
+The two primary authentication attributes are `manager.token` and `manager.account_id`. These are used to authenticate all API calls, in combination with other attributes. The `country_code` and `time_zone` attributes are also used in the majority of calls. `login()` sets the token, account ID and country code from the login response; `set_credentials()` and `load_credentials_from_file()` set them from saved credentials. The `time_zone` comes only from the `VeSync` constructor argument (default `America/New_York`); the library does not change it after login.
 
 ## Device Container
 
@@ -270,28 +327,30 @@ The `DeviceContainer` object has a property for each product type that returns a
 
 ## Custom Exceptions
 
-Exceptions are no longer caught by the library and must be handled by the user. Exceptions are raised by server errors and aiohttp connection errors.
+The custom exceptions inherit from [`VeSyncError`][pyvesync.utils.errors.VeSyncError]. Device methods don't catch the exceptions raised by `async_call_api()`, so they must be handled by the user. `async_call_api()` raises:
 
-Errors that occur at the aiohttp level are raised automatically and propagated to the user. That means exceptions raised by aiohttp that inherit from `aiohttp.ClientError` are propagated.
-
-When the connection to the VeSync API succeeds but returns an error code that prevents the library from functioning a custom exception inherited from [`VeSyncError`][pyvesync.utils.errors.VeSyncError] is raised.
-
-Custom Exceptions raised by all API calls:
-
-- [`VeSyncServerError`][pyvesync.utils.errors.VeSyncServerError] - The API connected and returned a code indicated there is a server-side error.
+- [`VeSyncServerError`][pyvesync.utils.errors.VeSyncServerError] - The API returned a code indicating a server-side error, or the request could not reach the API or timed out. An aiohttp connection error or timeout is raised as `VeSyncServerError`, with the original exception as its cause.
 - [`VeSyncRateLimitError`][pyvesync.utils.errors.VeSyncRateLimitError] - The API's rate limit has been exceeded.
-- [`VeSyncAPIStatusCodeError`][pyvesync.utils.errors.VeSyncAPIStatusCodeError] - The API returned a non-200 status code.
-- [`VeSyncAPIResponseError`][pyvesync.utils.errors.VeSyncAPIResponseError] - The response from the API was not in an expected format.
+- [`VeSyncAPIStatusCodeError`][pyvesync.utils.errors.VeSyncAPIStatusCodeError] - The API returned a non-200 HTTP status code.
+- [`VeSyncInvalidCredentialsError`][pyvesync.utils.errors.VeSyncInvalidCredentialsError] - The API rejected the username or password.
+- [`VeSyncTokenError`][pyvesync.utils.errors.VeSyncTokenError] - The API rejected the token. The manager first logs in again and resends the request once with the new token, so this reaches the caller only when the re-login fails, the re-login limit is reached, or the new token is rejected too. If the re-login is rejected because of the username or password, `VeSyncInvalidCredentialsError` is raised instead, and automatic re-login stops until `login()` succeeds.
 
-Login API Exceptions
+An `aiohttp.ClientResponseError` is re-raised unchanged. A response with any other error code is returned, not raised: device methods log it, store it in `device.last_response` and return `False`.
 
-- [`VeSyncLoginError`][pyvesync.utils.errors.VeSyncLoginError] - The username or password is incorrect.
+[`VeSyncAPIResponseError`][pyvesync.utils.errors.VeSyncAPIResponseError] (the response was not in the expected format) is raised by `login()`, `get_devices()` and `check_firmware()`.
+
+Login exceptions:
+
+- [`VeSyncLoginError`][pyvesync.utils.errors.VeSyncLoginError] - The login failed. `login()` returns `True` or raises; it does not return `False`.
+- [`VeSyncInvalidCredentialsError`][pyvesync.utils.errors.VeSyncInvalidCredentialsError] - A subclass of `VeSyncLoginError`, raised when the username or password is incorrect.
+
+`update()` updates the devices through `update_all_devices()`, which catches and logs the error raised by each device so that one device doesn't stop the others. After all devices are updated, it raises `VeSyncInvalidCredentialsError` if a re-login was rejected because of the username or password.
 
 See [errors.py](./utils/errors.md) for a complete list of error codes and exceptions.
 
 ## VeSync API's
 
-The vesync API is typically one of two different types. The first is the Bypass V1 API, which is used for most devices. The second is the Bypass V2 API, which is used for newer devices.
+The vesync API is typically one of two different types. Most devices use the Bypass V2 API. The older Bypass V1 API is used by the ESW01, ESW03, ESW15 and outdoor outlets, the wall and dimmer switches, the ESL100 and ESL100CW bulbs and the LV-PUR131S air purifier. Three classes don't use a mixin: the 7A outlet uses its own endpoints, and the Valceno bulb and the CS158-AF air fryer build their own Bypass V2 and Bypass V1 requests.
 
 The `pyvesync.utils.device_mixins` module contains mixins for common device API's and helper methods. This allows for easy reuse of code and keeps the device modules clean(er).
 
@@ -456,7 +515,7 @@ The Bypass V2 API is used for newer devices, such as humidifiers. The API calls 
 
 #### Bypass V2 Request Structure
 
-The bypass V2 request structure is very similar between API calls. The outer `method` key is always `bypassV2`. The payload structure is always the same with the `method`, `data` and `source` keys. The `source` key always contains the value `APP`. The payload `method` and `data` keys change.
+The bypass V2 request structure is very similar between API calls. The outer `method` key is always `bypassV2`. The payload always has the `method`, `data` and `source` keys, and the `source` key always contains the value `APP`. The payload `method` and `data` keys change. Some air fryers also send `subDeviceNo` and `subDeviceType` in the payload, passed with the `payload_update` argument of `call_bypassv2_api()`.
 
 ```json
 {
@@ -485,7 +544,7 @@ The bypass V2 request structure is very similar between API calls. The outer `me
 
 #### Bypass V2 Response Structure
 
-The response structure has a relatively similar structure for all calls with a nested result dictionary, containing an additional `code` and `device_error_code` key that provides information on errors that are specific to the device:
+The response structure has a relatively similar structure for all calls with a nested result dictionary, containing an additional `code` key and often a `device_error_code` key that provide information on errors that are specific to the device. Some devices omit `device_error_code`, so response models should make it optional:
 
 ```json
 {
@@ -529,14 +588,14 @@ The response structure has a relatively similar structure for all calls with a n
 The `pyvesync.utils.device_mixins.BypassV2Mixin` class contains boilerplate code for the devices that use the Bypass V2 api. The mixin contains the `call_bypassv2_api` method that builds the request and calls the api. The method accepts the following parameters:
 
 ```python
-    async def call_bypassv2_api(
-        self,
-        payload_method: str,  # Value of method in the payload key
-        data: dict | None = None,  # Dictionary to be passed in the payload data key
-        method: str = "bypassV2",  # Allows the outer method value to be changed
-        endpoint: str = "bypassV2",  # Allows the last segment of API path to be changed
-        payload_update: dict | None = None,  # Additional keys to add to the payload
-    ) -> dict | None: ...
+async def call_bypassv2_api(
+    self,
+    payload_method: str,  # Value of method in the payload key
+    data: dict | None = None,  # Dictionary to be passed in the payload data key
+    method: str = "bypassV2",  # Allows the outer method value to be changed
+    endpoint: str = "bypassV2",  # Allows the last segment of API path to be changed
+    payload_update: dict | None = None,  # Additional keys to add to the payload
+) -> dict | None: ...
 ```
 
 The `process_bypassv2_result` function is used to parse the response, check for errors and build the response model from the inner `result` value. It returns `None` if the response contains an error. The function accepts the following parameters:
@@ -548,7 +607,7 @@ def process_bypassv2_result(
     method: str,
     resp_dict: dict | None,
     model: type[T_MODEL],  # Response model built from the inner `result` value
-) -> T_MODEL | None:
+) -> T_MODEL | None: ...
 ```
 
 This is an example of how it is used:

@@ -18,8 +18,9 @@ tox
 tox -e 3.11     # pytest with Python 3.11
 tox -e 3.12     # pytest with Python 3.12
 tox -e 3.13     # pytest with Python 3.13
+tox -e 3.14     # pytest with Python 3.14
 tox -e lint     # pylint
-tox -e flake8   # flake8 + pydocstrings
+tox -e flake8   # flake8 + flake8-docstrings
 tox -e mypy     # type checking
 tox -e ruff     # ruff linting
 ```
@@ -40,7 +41,7 @@ The test flow:
 
 ### TestApiFunc - HTTP-level Tests
 
-`TestApiFunc` patches `aiohttp.ClientSession` directly, testing the full HTTP request/response cycle. Uses `AiohttpMockSession` from `aiohttp_mocker.py` to simulate aiohttp responses. Used for login tests and API error handling (rate limits, server errors, status codes).
+`TestApiFunc` patches `aiohttp.ClientSession` directly, testing the full HTTP request/response cycle. Uses `AiohttpMockSession` from `aiohttp_mocker.py` to simulate aiohttp responses. Used for the login tests in `test_auth.py`. `test_x_vesync_api_responses.py` tests API error handling (rate limits, server errors, status codes, connection errors) the same way, with its own local `TestApiFunc` class.
 
 ## Parametrized Test Generation
 
@@ -56,10 +57,13 @@ class TestOutlets(TestBase):
     }
 ```
 
-This generates two test functions:
+This parametrizes the class's test functions:
 
 - **`test_details(setup_entry, method)`** - Tests `get_details()` request against YAML fixtures.
 - **`test_methods(setup_entry, method)`** - Tests each method's request against YAML fixtures.
+- **Any other test that takes `setup_entry`** - Runs once per device in the class's device list, with IDs like `{device}.{setup_entry}`. A test with its own `@pytest.mark.parametrize` for `setup_entry` is left alone.
+
+This applies only to classes that define `device` and the device list it names.
 
 Test IDs follow the pattern `{device}.{setup_entry}.{method}`, where the method is the list entry from the class attributes (e.g., `outlets.ESW15-USA.['turn_on']`). The `test_details` IDs end in `.update`. Use `-k` to select tests, e.g. `pytest -k "ESW15-USA and turn_on"`.
 
@@ -105,4 +109,9 @@ Both flags ask for confirmation. In a non-interactive shell set `PYTEST_CONFIRM=
 
 2. **`test_{device_type}.py`**: If the device uses existing base/device methods, it is automatically included through parametrization. Add device-specific methods to `device_methods` dict if needed.
 
-3. **Run `pytest --write_api`** to generate YAML fixtures for new devices.
+3. **Run `pytest src/tests/test_{device_type}.py --write_api`** to generate YAML fixtures for new devices.
+
+Two device types don't follow this pattern:
+
+- **Air fryers** don't use the generic `test_details` / `test_methods`. `test_fryers.py` records `update()` requests to `api/vesynckitchen/`, and `test_fryer_captures.py`, `test_fryer_units.py`, `test_fryer_chambers.py` and `test_fryer_resilience.py` test control methods, parsed state and the device map directly, without YAML fixtures.
+- **Thermostats** have no test module or YAML fixtures, and aren't registered in `call_json.ALL_DEVICE_MAP_MODULES`.

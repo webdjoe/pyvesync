@@ -9,11 +9,16 @@
 
 A successful command sets the chamber state locally from the request; it does
 not call ``update()``. Call ``update()`` to read what the device reports. A
-failed or unreadable poll logs and leaves the state unchanged. The CS137/CS158
-``end()``, ``stop()``, ``resume()`` and ``cook_from_preheat()`` choose the cook
-or preheat command from the last known state, which every successful command
-keeps in the phase it sent. The CS358 ``cook_from_preheat()`` sends
-``preheatCook`` only from ``PREHEAT_END``.
+poll answered with a device error code, or with a response that cannot be
+read, logs and leaves the cook state unchanged. Errors that
+``VeSync.async_call_api()`` raises (connection, HTTP status, token, credential,
+rate-limit and server errors) are not caught: ``update()`` and the control
+methods raise them. The CS137/CS158 ``end()``, ``stop()`` and ``resume()``
+choose the cook or preheat command from the last known state, which every
+successful command keeps in the phase it sent. Its ``cook_from_preheat()``
+sends only the cook command, and only from ``PREHEAT_END``; the CS358
+``cook_from_preheat()`` likewise sends ``preheatCook`` only from
+``PREHEAT_END``.
 """
 
 from __future__ import annotations
@@ -65,11 +70,11 @@ class VeSyncAirFryer158(VeSyncFryer):
 
     The API counts time in whole minutes, so times are truncated to the minute
     when sent, and a cook time under 60 seconds is rejected. ``stop()``,
-    ``resume()``, ``cook_from_preheat()`` and ``end()`` choose the cook or
-    preheat command from the last known state. ``stop()`` and ``resume()`` are
-    sent in any state (the cook command when not preheating), and every
-    successful command sets the state to the phase it sent, so the next
-    command matches.
+    ``resume()`` and ``end()`` choose the cook or preheat command from the
+    last known state. ``stop()`` and ``resume()`` are sent in any state (the
+    cook command when not preheating), and every successful command sets the
+    state to the phase it sent, so the next command matches.
+    ``cook_from_preheat()`` sends the cook command, only from ``PREHEAT_END``.
     A device whose config module is not in ``AIRFRYER_PID_MAP`` raises
     ``VeSyncError``, and the device container skips it with a warning.
 
@@ -81,21 +86,6 @@ class VeSyncAirFryer158(VeSyncFryer):
     Attributes:
         pid (str): Product ID from ``AIRFRYER_PID_MAP``, by config module.
         request_keys (tuple[str, ...]): Keys copied into every request body.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
     """
 
     __slots__ = (
@@ -531,7 +521,9 @@ class VeSyncTurboBlazeFryer(BypassV2Mixin, VeSyncFryer):
 
     Single chamber; times are in seconds. A preheat is sent only when the
     device map has the ``PREHEAT`` feature, otherwise ``preheat_time`` is
-    dropped with a debug log. ``stop()``, ``resume()`` and
+    dropped with a debug log. No preheat length is sent: a ``preheat_time``
+    above 0 only turns preheat on (``hasPreheat``, with ``preheatTemp`` set to
+    the cook temperature). ``stop()``, ``resume()`` and
     ``cook_from_preheat()`` are not implemented and return False. The reported
     ``currentTemp`` is in Celsius and is converted to ``temp_unit``. A local
     ``set_mode()`` does not set ``state.recipe``. A failed poll, an unknown
@@ -868,11 +860,10 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
     The device has no preheat API: ``preheat_time`` and a recipe's
     ``preheat_time`` are ignored. ``stop()`` / ``resume()`` send
     ``pauseWork`` / ``resumeWork`` on fryers with the ``RESUMABLE`` feature
-    (CAF-DC111S-AEU) and return False without a request on the others.
-    Pulling the basket out also pauses a cook, which triggers a ``cookStop``
-    or ``pullOut`` state. Pushing the basket back in resumes cooking
-    automatically. The status has no temperature reading, so
-    ``current_temp`` stays None.
+    (CAF-DC111S-AEU) and return False without a request on the others; a
+    paused chamber reports ``cookStop``. Pulling a basket out pauses that
+    chamber (``pullOut``) and pushing it back in resumes it. The status has no
+    temperature reading, so ``current_temp`` stays None.
 
     Args:
         details (ResponseDeviceDetailsModel): Device details.
@@ -880,8 +871,10 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
         feature_map (AirFryerMap): Device feature map.
 
     Attributes:
-        state_chamber_1 (FryerState): State for chamber 1 (left) or whole.
-        state_chamber_2 (FryerState): State for chamber 2 (right).
+        state_chamber_1 (FryerState): State for chamber 1 (left, or upper on
+            the DC111S) or the whole basket.
+        state_chamber_2 (FryerState): State for chamber 2 (right, or lower on
+            the DC111S).
         sync_chambers (bool): Read-only. True only for the app's Sync mode
             (``syncType`` 2). Set by ``update()``; a successful
             ``set_mode()`` / ``set_mode_from_recipe()`` sets it True for
@@ -1127,9 +1120,12 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
         """Pause cooking in a chamber (``pauseWork``).
 
         Needs the ``RESUMABLE`` feature. ``BOTH`` pauses both chambers in one
-        request. During a Sync cook the other chamber's ``HOLD`` wait stops
-        counting down too. The paused chamber reports ``cookStop`` and keeps
-        its remaining time. A ``READY`` chamber, which waits for the start
+        request. The paused chamber reports ``cookStop`` and keeps its
+        remaining time; locally it is set to ``COOK_STOP``. During a Sync
+        cook the device also stops the other chamber's ``HOLD`` wait, but
+        after pausing one chamber the held one stays ``HOLD`` locally and
+        keeps counting down until the next ``update()``; ``BOTH`` sets it to
+        ``COOK_STOP`` too. A ``READY`` chamber, which waits for the start
         button, stays ``READY`` locally: no capture shows a pause there.
 
         Args:

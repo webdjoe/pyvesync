@@ -1,0 +1,4 @@
+# MkDocs renders Markdown with Python-Markdown, which only nests a list item
+# indented by 4 spaces. A 2-space indent renders as a flat list.
+MD007:
+  indent: 4

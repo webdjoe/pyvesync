@@ -1,4 +1,4 @@
-"""Etekcity Outlets."""
+"""VeSync outlet classes."""
 
 from __future__ import annotations
 
@@ -176,28 +176,6 @@ class VeSyncOutlet7A(VeSyncOutlet):
         details (ResponseDeviceDetailsModel): The device details.
         manager (VeSync): The VeSync manager.
         feature_map (OutletMap): The feature map for the device.
-
-    Attributes:
-        state (OutletState): The state of the outlet.
-        last_response (ResponseInfo): Last response from API call.
-        device_status (str): Device status.
-        connection_status (str): Connection status.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
     """
 
     __slots__ = ()
@@ -388,28 +366,6 @@ class VeSyncOutlet10A(BypassV1Mixin, VeSyncOutlet):
         details (ResponseDeviceDetailsModel): The device details.
         manager (VeSync): The VeSync manager.
         feature_map (OutletMap): The feature map for the device.
-
-    Attributes:
-        state (OutletState): The state of the outlet.
-        last_response (ResponseInfo): Last response from API call.
-        device_status (str): Device status.
-        connection_status (str): Connection status.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
     """
 
     __slots__ = ()
@@ -463,28 +419,6 @@ class VeSyncOutlet15A(BypassV1Mixin, VeSyncOutlet):
         details (ResponseDeviceDetailsModel): The device details.
         manager (VeSync): The VeSync manager.
         feature_map (OutletMap): The feature map for the device.
-
-    Attributes:
-        state (OutletState): The state of the outlet.
-        last_response (ResponseInfo): Last response from API call.
-        device_status (str): Device status.
-        connection_status (str): Connection status.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
     """
 
     __slots__ = ()
@@ -643,28 +577,6 @@ class VeSyncOutdoorPlug(BypassV1Mixin, VeSyncOutlet):
         details (ResponseDeviceDetailsModel): The device details.
         manager (VeSync): The VeSync manager.
         feature_map (OutletMap): The feature map for the device.
-
-    Attributes:
-        state (OutletState): The state of the outlet.
-        last_response (ResponseInfo): Last response from API call.
-        device_status (str): Device status.
-        connection_status (str): Connection status.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
     """
 
     __slots__ = ()
@@ -830,28 +742,6 @@ class VeSyncOutletWHOGPlug(BypassV2Mixin, VeSyncOutlet):
         details (ResponseDeviceDetailsModel): The device details.
         manager (VeSync): The VeSync manager.
         feature_map (OutletMap): The feature map for the device.
-
-    Attributes:
-        state (OutletState): The state of the outlet.
-        last_response (ResponseInfo): Last response from API call.
-        device_status (str): Device status.
-        connection_status (str): Connection status.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
     """
 
     __slots__ = ()
@@ -859,7 +749,7 @@ class VeSyncOutletWHOGPlug(BypassV2Mixin, VeSyncOutlet):
     def __init__(
         self, details: ResponseDeviceDetailsModel, manager: VeSync, feature_map: OutletMap
     ) -> None:
-        """Initialize BSDGO1 smart plug class."""
+        """Initialize WHOG smart plug class."""
         super().__init__(details, manager, feature_map)
 
     async def _bypass_v1_api_helper(
@@ -868,9 +758,10 @@ class VeSyncOutletWHOGPlug(BypassV2Mixin, VeSyncOutlet):
         update_dict: dict | None = None,
         method: str = 'bypass',
     ) -> dict | None:
-        """Send ByPass V1 API request.
+        """Send a Bypass V1 style request for the yearly energy history.
 
-        This uses the `_build_request` method to send API requests to the Bypass V1 API.
+        The body is built from the Bypass V1 request keys. The URL is always
+        `/cloud/v1/outlet/getELECConsumePerMonthLastYear`.
 
         Args:
             request_model (type[RequestBypassV1]): The request model to use.
@@ -878,7 +769,7 @@ class VeSyncOutletWHOGPlug(BypassV2Mixin, VeSyncOutlet):
             method (str): The method to use in the outer body.
 
         Returns:
-            bytes: The response from the API request.
+            dict | None: The response dictionary, or None if there is none.
         """
         keys = BypassV1Mixin.request_keys
         body = Helpers.get_defaultvalues_attributes(keys)
@@ -997,7 +888,9 @@ class VeSyncOutletWHOGPlug(BypassV2Mixin, VeSyncOutlet):
         logger.debug('Energy history for %s updated', self.device_name)
 
     async def get_yearly_energy(self) -> None:
-        """Get yearly energy for WHOG outlet.
+        """Get yearly energy with `getELECConsumePerMonthLastYear`.
+
+        `VeSyncBSDOGPlug` inherits this method.
 
         The months are stored as the API returns them. `totalEnergy` is their sum
         (`energy_history_total`), because the response has no energy total.
@@ -1077,28 +970,6 @@ class VeSyncBSDOGPlug(VeSyncOutletWHOGPlug):
         details (ResponseDeviceDetailsModel): The device details.
         manager (VeSync): The VeSync manager.
         feature_map (OutletMap): The feature map for the device.
-
-    Attributes:
-        state (OutletState): The state of the outlet.
-        last_response (ResponseInfo): Last response from API call.
-        device_status (str): Device status.
-        connection_status (str): Connection status.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
 
     """
 
@@ -1237,7 +1108,7 @@ class VeSyncBSDOGPlug(VeSyncOutletWHOGPlug):
 
 
 class VeSyncESW10USA(BypassV2Mixin, VeSyncOutlet):
-    """VeSync ESW10 USA outlet.
+    """VeSync ESW10 outlet (ESW10-USA and ESW10-EU).
 
     Note that this device does not support energy monitoring.
 
@@ -1245,28 +1116,6 @@ class VeSyncESW10USA(BypassV2Mixin, VeSyncOutlet):
         details (ResponseDeviceDetailsModel): The device details.
         manager (VeSync): The VeSync manager.
         feature_map (OutletMap): The feature map for the device.
-
-    Attributes:
-        state (OutletState): The state of the outlet.
-        last_response (ResponseInfo): Last response from API call.
-        device_status (str): Device status.
-        connection_status (str): Connection status.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
     """
 
     __slots__ = ()
@@ -1274,7 +1123,7 @@ class VeSyncESW10USA(BypassV2Mixin, VeSyncOutlet):
     def __init__(
         self, details: ResponseDeviceDetailsModel, manager: VeSync, feature_map: OutletMap
     ) -> None:
-        """Initialize ESW10 USA outlet."""
+        """Initialize ESW10 outlet."""
         super().__init__(details, manager, feature_map)
 
     async def get_details(self) -> None:

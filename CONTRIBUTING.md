@@ -20,10 +20,11 @@ checklist, so please self-attest honestly.
    them.
 2. **Verify on real hardware before merge.** New device support and any change
    to device behavior must be tested on the physical device, and the pull
-   request must state the model tested. Testing only through Home Assistant
-   does not count.
-3. **One change per pull request.** Each PR must be a single feature, fix, or
-   edit. Large or mixed PRs will be asked to be split before review.
+   request must state the model tested. Testing through Home Assistant on the
+   physical device counts.
+3. **Keep each pull request focused.** A PR covers one feature, fix or topic.
+   Related changes can go together; PRs that mix unrelated changes will be
+   asked to be split before review.
 
 > [!IMPORTANT]
 > **Using an AI coding assistant?** Point it at [AGENTS.md](AGENTS.md) (and

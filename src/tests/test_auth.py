@@ -239,6 +239,13 @@ class TestCredentials(AuthTestCase):
         auth.clear_credentials()
         assert auth.is_authenticated is False
 
+    def test_set_credentials_marks_manager_logged_in(self):
+        """set_credentials enables the manager, so update() runs without login()."""
+        manager = VeSync('user', 'pass')
+        assert manager.enabled is False
+        manager.set_credentials('tk_123', 'acct_456', 'US', 'US')
+        assert manager.enabled is True
+
     def test_output_credentials(self):
         """Credentials are output as a dict and as JSON."""
         auth = self.manager.auth

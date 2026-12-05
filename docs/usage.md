@@ -1,6 +1,6 @@
 # Quick Start Guide
 
-This is a quick start guide to get you up and running with the library. Each device has it's own properties and methods that can be found on the specific [device pages](./devices/index.md).
+This is a quick start guide to get you up and running with the library. Each device has its own properties and methods that can be found on the specific [device pages](./devices/index.md).
 
 ## Installing
 
@@ -75,10 +75,10 @@ Before either method of installation, make sure you have python 3.11 or later an
 
 #### Windows from source
 
-This method installs the library from source in a folder in the `%USERPROFILE%` directory. Change the first line `cd %USERPROFILE%` to the directory you want to install the library in if `%USERPROFILE%` is not suitable.
+This method installs the library from source in a folder in the user profile directory (`$env:USERPROFILE` in PowerShell). Change the first line `cd $env:USERPROFILE` to the directory you want to install the library in if the user profile directory is not suitable.
 
 ```powershell
-cd %USERPROFILE%
+cd $env:USERPROFILE
 git clone "https://github.com/webdjoe/pyvesync.git"
 cd pyvesync
 git checkout dev
@@ -100,8 +100,8 @@ pip install .
 This method installs the library or a specific branch from the repository. The `BRANCHNAME` is the name of the branch you want to install.
 
 ```powershell
-cd %USERPROFILE%
-mkdir pyvesync && cd pyvesync
+cd $env:USERPROFILE
+mkdir pyvesync; cd pyvesync
 python --version # Check python version is 3.11 or higher
 python -m venv venv # Create a new venv
 .\venv\Scripts\activate.ps1 # Activate the venv on PowerShell
@@ -127,7 +127,8 @@ from pyvesync import VeSync
 
 async def main():
     # To enable debugging, set the pyvesync logger to DEBUG
-    # (manager.debug is read-only and reports whether this is active)
+    # (manager.debug is read-only and reports whether debug logging
+    # was on at the last API call)
     logging.getLogger("pyvesync").setLevel(logging.DEBUG)
     logging.basicConfig()  # Send log records to the console
 
@@ -135,10 +136,8 @@ async def main():
     async with VeSync(username="EMAIL", password="PASSWORD") as manager:
 
         # Login to the VeSync account
+        # Returns True, or raises an exception if the login fails
         await manager.login()
-
-        # Check if logged in
-        assert manager.enabled
 
         # Get devices
         await manager.get_devices()
@@ -165,32 +164,27 @@ USER = "EMAIL"
 PASSWORD = "PASSWORD"
 
 async def main():
-    manager = VeSync(username=USER, password=PASSWORD)
-    await manager.login() # Login to the VeSync account
-    if not manager.enabled:
-        print("Login failed")
-        return
-    await manager.get_devices() # Get devices
-    await manager.update() # Update all devices
-    for device in manager.devices:
-        print(device) # Print the device name and type
-        await device.update() # Update the device state, this is not required if `manager.update()` has already been called.
-        print(device.state) # Print the device state
+    async with VeSync(username=USER, password=PASSWORD) as manager:
+        await manager.login() # Login to the VeSync account, raises an exception on failure
+        await manager.get_devices() # Get devices
+        await manager.update() # Update all devices
+        for device in manager.devices:
+            print(device) # Print the device name and type
+            await device.update() # Update the device state, this is not required if `manager.update()` has already been called.
+            print(device.state) # Print the device state
 
-        # Turn on or off the device
-        await device.turn_on() # Turn on the device
-        await device.turn_off() # Turn off the device
+        # Air fryers and thermostats have no turn_on() or toggle_switch(),
+        # so the power methods are shown on a product type list
+        for outlet in manager.devices.outlets:
+            print(outlet)
+            await outlet.update() # Update the outlet state this is not required if `manager.update()` has already been called.
+            await outlet.turn_on() # Turn on the outlet
+            await outlet.turn_off() # Turn off the outlet
 
-        # Toggle the device state - with no argument the current state is flipped
-        await device.toggle_switch() # Toggle the device state
-    for outlet in manager.devices.outlets:
-        print(outlet)
-        await outlet.update() # Update the outlet state this is not required if `manager.update()` has already been called.
-        await outlet.turn_on() # Turn on the outlet
-        await outlet.turn_off() # Turn off the outlet
-        await outlet.toggle_switch() # Toggle the outlet state
+            # Toggle the outlet state - with no argument the current state is flipped
+            await outlet.toggle_switch() # Toggle the outlet state
 
-        await outlet.set_timer(10, DeviceStatus.OFF) # Set a timer to turn off the outlet in 10 seconds
+            await outlet.set_timer(10, DeviceStatus.OFF) # Set a timer to turn off the outlet in 10 seconds
 
 if __name__ == "__main__":
     asyncio.run(main())
@@ -217,9 +211,13 @@ await purifier.clear_timer()  # Cancel the timer
 
 All devices have the ability to serialize the attributes and state with the `to_json()` and `to_jsonb()` methods. The `to_json()` method returns a JSON string, while the `to_jsonb()` method returns the same JSON as `bytes`. The `to_jsonb()` method is useful for storing the device state in a database or sending it to an API.
 
+The output is not redacted by default, whatever the manager's `redact` setting. Pass `redact=True` to replace the device `cid` and `device_name` with `##_REDACTED_##`, for example before posting the output in an issue: `outlet.to_json(state=True, indent=True, redact=True)`.
+
 ```python
+import asyncio
+
 async def main():
-    # I've excluded the login and get_devices methods for simplicity.
+    # I've excluded creating the manager, login and get_devices for simplicity.
     for outlet in manager.devices.outlets:
         print(outlet.to_json(state=True, indent=True)) # Print the JSON string of the outlet state
         print(outlet.to_jsonb(state=True)) # Print the JSON bytes of the outlet and state
@@ -241,6 +239,6 @@ state_dict = outlet.state.to_dict() # Returns a dictionary of the state attribut
 state_tuple = outlet.state.as_tuple() # Returns a tuple of the state attributes
 ```
 
-## Device Specific Scripts
+## Device Specific Usage
 
-This section contains scripts that illustrate the functionality of each product type. The scripts are not exhaustive and are meant to be used as a starting point for your own scripts.
+The [device pages](./devices/index.md) describe the properties and methods of each product type.

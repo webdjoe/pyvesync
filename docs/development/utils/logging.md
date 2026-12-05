@@ -33,9 +33,11 @@ async with VeSync(username="EMAIL", password="PASSWORD") as manager:
 
 `manager.debug` is a read-only property. It reports whether debug logging is active and cannot be assigned to. The library caches the logger level and refreshes it before every API call, so changing the level takes effect on the next request.
 
+With debug logging on, every API call logs the full request and response headers and bodies, redacted while `redact` is on (see below).
+
 ## Logging to a File
 
-For verbose debugging, the manager provides a helper to log to a file:
+To write the debug log to a file, the manager provides a helper that also sets the `pyvesync` logger to `DEBUG`:
 
 ```python
 async with VeSync(username="EMAIL", password="PASSWORD") as manager:
@@ -45,7 +47,7 @@ async with VeSync(username="EMAIL", password="PASSWORD") as manager:
 
 ## Redacting Sensitive Information
 
-By default, the library redacts sensitive information (tokens, account IDs) from log output. This can be controlled via the `redact` parameter on the `VeSync` constructor or the `redact` property:
+By default, the library redacts sensitive information from log output: tokens, passwords, emails, account IDs, the auth key, device IDs (`cid`, `uuid` and `deviceId`), the terminal ID and nicknames. This setting does not apply to `device.to_json()` and `device.to_jsonb()`. Their output is not redacted by default; call them with `redact=True` to replace the `cid` and `device_name` values with `##_REDACTED_##`. `device.to_dict()` is never redacted. Log redaction can be controlled via the `redact` parameter on the `VeSync` constructor or the `redact` property:
 
 ```python
 # Redaction is enabled by default

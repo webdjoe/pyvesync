@@ -2,7 +2,7 @@
 
 Guidance for AI coding agents working in the pyvesync test suite. This file
 adds to the repository-root [AGENTS.md](../../AGENTS.md); the contribution rules
-there (packet captures only, real-hardware verification, one change per PR)
+there (packet captures only, real-hardware verification, focused PRs)
 apply here too. Human-oriented background: [README.md](README.md) and
 [docs/development/testing.md](../../docs/development/testing.md).
 
@@ -20,8 +20,8 @@ to VeSync. The fixtures are not a model of how VeSync responds.
 pytest                                   # from repo root; testpaths = src/tests
 pytest src/tests/test_outlets.py         # one module
 pytest src/tests/test_outlets.py -k "ESW15-USA"   # filter by test ID
-pytest --write_api                       # record fixtures that don't exist yet
-pytest --write_api --overwrite           # re-record ALL fixtures (API changed)
+PYTEST_CONFIRM=1 pytest src/tests/test_outlets.py --write_api   # record missing fixtures
+PYTEST_CONFIRM=1 pytest src/tests/test_outlets.py --write_api --overwrite   # re-record (API changed)
 ```
 
 - `--write_api` and `--overwrite` ask for an interactive `y/N` confirmation at
@@ -85,12 +85,15 @@ fields to make a code path run.
 | `test_fryer_units.py` | Air fryer device map against the APK preset table, temperature units, limits and rounding, preheat helpers |
 | `test_fryer_chambers.py` | Air fryer `AirFryerChamber` interface: supported chambers, `BOTH` / Sync, `work_chamber`, `sync_chambers` |
 | `test_fryer_resilience.py` | Air fryer failure handling: unknown PID or CS358 config module skipped, bad units, failed polls keep state, time validation and per-mode time limits, CS137/CS158 stop/resume phases, CS358 preheat handoff checks, dual `end()` for the whole basket, per-device `default_preset` |
-| `test_all_devices.py` | Each device type's `DETAILS_RESPONSES` has one entry per setup entry (count check, `test_device_tests`); `get_devices()` request. Air fryers and thermostats aren't counted |
+| `test_all_devices.py` | Each device type's `DETAILS_RESPONSES` has one entry per setup entry (count check, `test_device_tests`); no `configModule` is listed by two map entries, and `get_device_config()` picks a listed `configModule`'s entry, else matches `deviceType`; `get_devices()` request and device counts. Air fryers and thermostats aren't counted |
 | `test_auth.py` | All login tests (`TestApiFunc`, scripted HTTP responses): region mapping, credentials, token file, two-step and cross-region login, `reauthenticate()`, and re-login plus retry after a rejected token in `async_call_api()` |
-| `test_manager_resilience.py` | Device discovery skips a device whose class raises `VeSyncError`; `update_all_devices()` logs unexpected errors |
-| `test_logs.py` | `LibraryLogger` redaction: sensitive keys in printed bodies, `redact_value()`, the login debug message |
+| `test_manager_resilience.py` | Device discovery skips a device whose class raises `VeSyncError` or whose type isn't in the device map; `get_devices()` raises `VeSyncAPIResponseError` on a malformed or missing result, keeps known devices, and clears `in_process` on every exit; the parse-error debug log is redacted; `update_all_devices()` logs unexpected errors |
+| `test_logs.py` | `LibraryLogger` redaction: sensitive keys in printed bodies, `redact_value()`, the login debug message; device `to_json()` / `to_jsonb()` redaction with `redact=True` and none by default |
 | `test_colors.py` | Plain unit tests for `utils/colors.py`, no fixtures |
-| `test_x_vesync_api_responses.py` | `async_call_api()` error handling: rate limits, server errors, status codes (`TestApiFunc`). Current, not legacy |
+| `test_errors.py` | Plain unit tests for `ErrorCodes.get_error_info()` and `Helpers.parse_error_code()`: unknown codes keep their code and message, null and non-numeric codes resolve to an unknown error, known codes match on the thousand |
+| `test_timer.py` | Plain unit test: a `Timer` counts down from its creation time |
+| `test_conftest_generator.py` | `conftest.py`'s per-device `setup_entry` parametrization: one run per device, and a test's own `setup_entry` parametrize is left alone |
+| `test_x_vesync_api_responses.py` | `async_call_api()` error handling with its own local `TestApiFunc` (not the `base_test_cases` one): rate limits, server errors, status codes, and connection errors or timeouts raised as `VeSyncServerError`. Current, not legacy |
 | `xtest_x_*.py` | Legacy, not collected (filename doesn't start with `test_`). Don't extend them |
 
 `conftest.py` skips auto-parametrization for any module whose name contains
@@ -132,7 +135,7 @@ The outlet and switch tests then feed a bad response (`DETAILS_BADCODE`, or
 returns `False` or logs an error.
 
 `assert_test()` scrubs headers and body with `api_scrub()` first: `cid`, `uuid`
-and `macid` become `<deviceType>-CID` etc., and keys in `API_DEFAULTS` (token,
+and `macid` become `<setup_entry>-CID` etc., and keys in `API_DEFAULTS` (token,
 accountID, traceId, ...) become fixed defaults. Then:
 
 - fixture exists: request must equal it, or the assertion prints a diff;

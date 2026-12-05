@@ -1,4 +1,4 @@
-"""library_logger.py.
+"""pyvesync.utils.logs.
 
 This module provides a custom logger for libraries. It automatically
 captures the caller's module and class name in the log records, and it
@@ -6,13 +6,15 @@ provides helper methods for logging API calls and other specially formatted
 messages.
 
 Usage:
-    from library_logger import LibraryLogger
+    from pyvesync.utils.logs import LibraryLogger
 
     # Use `LibraryLogger.log_api_call` to log API calls.
     LibraryLogger.log_api_call(logger, response)
 
     # Use `LibraryLogger.log_api_exception` to log API exceptions.
-    LibraryLogger.log_api_exception(logger, request_dict, exception)
+    LibraryLogger.log_api_exception(
+        logger, exception=exception, request_body=request_dict
+    )
 """
 
 from __future__ import annotations
@@ -47,11 +49,12 @@ class LibraryLogger:
     such as API call logs.
 
     Attributes:
-        debug (bool): Class attribute to enable or disable debug logging,
-            prints API requests & responses that return an error.
+        debug_enabled (bool): Class attribute caching whether the `pyvesync`
+            logger is enabled for DEBUG. `check_debug()` refreshes it at the start
+            of each API call. While it is True, every API call logs the request
+            and response headers and bodies.
         shouldredact (bool): Class attribute whether to redact
             sensitive information from logs.
-        verbose (bool): Class attribute to print all request & response content.
 
     Examples:
         Logging an API call:
@@ -73,12 +76,12 @@ class LibraryLogger:
                 }
 
         Logging an API exception:
-        >>> LibraryLogger.log_api_exception(logger, request_dict, exception)
-            2025-02-01 12:34:56 - DEBUG - pyvesync -
-            Error in API CALL to endpoint: /api/v1/resource
-            Response Status: 500
-            Exception: <Exception>
-            Method: POST
+        >>> LibraryLogger.log_api_exception(
+        ...     logger, exception=exception, request_body=request_dict
+        ... )
+            2025-02-01 12:34:56 - ERROR - pyvesync -
+            asyncio error in API CALL to endpoint: /api/v1/resource
+            Exception Raised: <Exception>
             Request Headers:
                 {
                     REQUEST HEADERS
@@ -91,8 +94,6 @@ class LibraryLogger:
 
     shouldredact = True
     """Class attribute to determine if sensitive information should be redacted."""
-    verbose = False
-    """Class attribute to print all request & response content."""
     debug_enabled = False
     """Class attribute to cache status of debug logging to avoid expensive calls."""
 
@@ -121,6 +122,7 @@ class LibraryLogger:
         - deviceId
         - terminalId
         - nickName
+        - account_id
 
         Args:
             stringvalue (str): The input string potentially containing
@@ -141,6 +143,7 @@ class LibraryLogger:
                     r'(?<=accountId":\s")|'
                     r'(?<=accountID":\s")|'
                     r'(?<=authKey":\s")|'
+                    r'(?<=authorizeCode":\s")|'
                     r'(?<=uuid":\s")|'
                     r'(?<=cid":\s")|'
                     r'(?<=deviceId":\s")|'
@@ -232,7 +235,7 @@ class LibraryLogger:
 
     @staticmethod
     def set_log_level(level: str | int = logging.WARNING) -> None:
-        """Set log level for logger to INFO."""
+        """Set the log level of the root logger, by default WARNING."""
         # Test default log levels if int or str
         logging.getLogger().setLevel(level)
 
@@ -247,8 +250,8 @@ class LibraryLogger:
         """Configure logging for pyvesync library.
 
         Args:
-            log_file (str | Path | None): The name of the file to log to. If None,
-                logs will only be printed to the console.
+            log_file (str | Path): The name of the file to log to. Missing parent
+                directories are created.
             level (str | int): The log level to set the logger to, can be
                 in form of enum `logging.DEBUG` or string `DEBUG`.
             stdout (bool): If True, log messages will also be printed to stdout.
@@ -549,9 +552,11 @@ class LibraryLogger:
             request_body (dict | str, optional): The request body to log.
 
         Notes:
-            This is a method used for the logging of API calls when the debug
-            flag is enabled. The method logs the endpoint, method, request headers,
-            request body (if any), response headers, and response body (if any).
+            This logs every API call while the `pyvesync` logger is enabled for
+            DEBUG (`debug_enabled`). The method logs the endpoint, method, request
+            headers, request body (if any), response headers, and response body
+            (if any). JSON headers and bodies pass through `redactor()`, so they
+            are redacted while `shouldredact` is True.
         """
         if cls.debug_enabled is False:
             return
@@ -608,8 +613,8 @@ class LibraryLogger:
 
         Args:
             logger (logging.Logger): The logger instance to use.
-            response (aiohttp.ClientResponse): KW only, dictionary
-                containing the request information.
+            response (aiohttp.ClientResponse): KW only, the response with the
+                error status.
         """
         # Build the log message parts.
         msg = (
@@ -628,12 +633,13 @@ class LibraryLogger:
     ) -> None:
         """Log asyncio response exceptions.
 
-        Logs an API call with a specific format that includes the endpoint,
-        JSON-formatted headers, request body (if any) and response body.
+        Logs at ERROR level, whatever the debug setting, with the endpoint, the
+        exception, and the JSON-formatted request headers and body (if any),
+        redacted while `shouldredact` is True.
 
         Args:
             logger (logging.Logger): The logger instance to use.
-            exception (ClientResponseError): KW only, The request body to log.
+            exception (ClientResponseError): KW only, the exception raised.
             request_body (dict | None): KW only, The request body.
         """
         # Build the log message parts.

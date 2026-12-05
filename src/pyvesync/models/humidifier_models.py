@@ -4,7 +4,8 @@ These models inherit from `ResponseBaseModel` and `RequestBaseModel` from the
 `base_models` module.
 
 The `InnerHumidifierBaseResult` class is used as a base class for the inner humidifier
-result models. The correct subclass is determined by the mashumaro discriminator.
+result models. No discriminator is configured: each device class passes its own
+result subclass to `process_bypassv2_result()`.
 """
 
 from __future__ import annotations
@@ -40,12 +41,12 @@ class OuterHumidifierResult(ResponseBaseModel):
 class InnerHumidifierBaseResult(ResponseBaseModel):
     """Base class for inner humidifier results model.
 
-    All inner results models inherit from this class and are
-    correctly subclassed by the mashumaro discriminator.
+    All inner results models inherit from this class. No discriminator is
+    configured; each device class deserializes its own subclass.
     """
 
     class Config(BaseConfig):  # type: ignore[override]
-        """Configure the results model to use subclass discriminator."""
+        """Allow deserialization by field name as well as by alias."""
 
         allow_deserialization_not_by_alias = True
 
@@ -58,7 +59,7 @@ class BypassV2InnerErrorResult(InnerHumidifierBaseResult):
 
 # Inner Result models for individual devices inherit from InnerHumidifierBaseResult
 # and are used to parse the response from the API.
-# The correct subclass is determined by the mashumaro discriminator
+# Each device class passes its own subclass to process_bypassv2_result().
 
 
 @dataclass
@@ -108,7 +109,7 @@ class ClassicConfig(ResponseBaseModel):
     automatic_stop: bool = False
 
     class Config(BaseConfig):  # type: ignore[override]
-        """Configure the results model to use subclass discriminator."""
+        """Allow deserialization by field name as well as by alias."""
 
         allow_deserialization_not_by_alias = True
         forbid_extra_keys = False
