@@ -90,7 +90,7 @@ fields to make a code path run.
 | `test_manager_resilience.py` | Device discovery skips a device whose class raises `VeSyncError` or whose type isn't in the device map; `get_devices()` raises `VeSyncAPIResponseError` on a malformed or missing result, keeps known devices, and clears `in_process` on every exit; the parse-error debug log is redacted; `update_all_devices()` logs unexpected errors |
 | `test_logs.py` | `LibraryLogger` redaction: sensitive keys in printed bodies, `redact_value()`, the login debug message; device `to_json()` / `to_jsonb()` redaction with `redact=True` and none by default |
 | `test_colors.py` | Plain unit tests for `utils/colors.py`, no fixtures |
-| `test_device_container.py` | `DeviceContainer.get_by_name()` exact and fuzzy lookup |
+| `test_device_container.py` | `DeviceContainer.get_by_name()` exact and fuzzy lookup; device list refreshes build only new devices |
 | `test_errors.py` | Plain unit tests for `ErrorCodes.get_error_info()` and `Helpers.parse_error_code()`: unknown codes keep their code and message, null and non-numeric codes resolve to an unknown error, known codes match on the thousand |
 | `test_timer.py` | Plain unit test: a `Timer` counts down from its creation time |
 | `test_conftest_generator.py` | `conftest.py`'s per-device `setup_entry` parametrization: one run per device, and a test's own `setup_entry` parametrize is left alone |
