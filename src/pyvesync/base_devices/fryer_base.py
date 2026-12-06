@@ -191,7 +191,11 @@ class FryerState(DeviceState):
 
     @property
     def is_running(self) -> bool:
-        """Return True if the fryer is running (cooking or preheating)."""
+        """Return True if the fryer is running (cooking or preheating).
+
+        False in ``READY``, where the program waits for the fryer's Start
+        button and nothing heats. ``is_in_cook_mode`` is True there.
+        """
         return self.is_cooking or self.is_preheating
 
     @property

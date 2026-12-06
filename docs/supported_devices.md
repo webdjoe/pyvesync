@@ -56,6 +56,7 @@ The VeSync API supports a variety of devices. The following is a list of devices
       - [CAF-DC601S][pyvesync.devices.vesynckitchen.VeSyncTurboBlazeFryer] - TurboBlaze 6qt Air Fryer
       - [CS358-AF][pyvesync.devices.vesynckitchen.VeSyncAirFryer358] - Smart 5.8qt Air Fryer (US)
       - [CAF-P583S][pyvesync.devices.vesynckitchen.VeSyncDualBlazeFryer] - Dual Blaze 6.8qt Air Fryer
+      - [CAF-P583S-KEU][pyvesync.devices.vesynckitchen.VeSyncDualBlazeFryerEU] - Dual Blaze 6.8qt Air Fryer (EU)
       - [CAF-TF101S][pyvesync.devices.vesynckitchen.VeSyncDualAirFryer] - Dual Air Fryer
       - [CAF-TF102S][pyvesync.devices.vesynckitchen.VeSyncDualAirFryer] - Dual Air Fryer
       - [CAF-DC111S-AEU][pyvesync.devices.vesynckitchen.VeSyncDualAirFryer] - Turbo Tower Pro Smart Air Fryer
@@ -205,8 +206,8 @@ with `toggle_horizontal_oscillation()` and `toggle_vertical_oscillation()`. Its
 The CAF-TF102S is mapped from the VeSync app and is pending hardware
 verification. The CS358-AF is mapped from a VeSync app packet capture; its
 requests are the ones PR #557 tested on the fryer. The CAF-P583S KEU has no
-packet capture and is
-assumed to match the KUS. See [Air Fryers](devices/kitchen.md) for each
+packet capture. It uses the KUS requests except that `startCook` sends
+`accountId`, which a hardware test on the KEU confirmed (#619). See [Air Fryers](devices/kitchen.md) for each
 model's cook modes and chambers, and how to read its temperature limits.
 
 ### Thermostats
