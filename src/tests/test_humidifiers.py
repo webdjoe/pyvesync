@@ -382,6 +382,23 @@ class TestHumidifiers(TestBase):
         assert obj.state.rgb_nightlight_green == 0
         assert obj.state.rgb_nightlight_blue == 0
 
+    CHILD_LOCK_DEVICES = ["LEH-S601S", "LEH-B381S"]
+
+    def _sent_payload_data(self):
+        """Return the payload data of the last request sent."""
+        return self.mock_api.call_args.args[2].payload.data
+
+    @pytest.mark.parametrize("child_lock_entry", CHILD_LOCK_DEVICES)
+    @pytest.mark.parametrize("current", [False, True])
+    def test_toggle_child_lock_without_argument_flips_state(self, child_lock_entry, current):
+        """toggle_child_lock() with no argument switches the child lock to the other state."""
+        self.mock_api.return_value = (build_bypass_v2_response(inner_result={}), 200)
+        obj = self.get_device("humidifiers", child_lock_entry)
+        obj.state.child_lock = current
+        assert self.run_in_loop(obj.toggle_child_lock) is True
+        assert self._sent_payload_data() == {"childLockSwitch": int(not current)}
+        assert obj.state.child_lock is (not current)
+
     def _details_reporting_mode(self, setup_entry, raw_mode):
         """Return the device's details response with its mode field set to `raw_mode`."""
         response = deepcopy(call_json_humidifiers.DETAILS_RESPONSES[setup_entry])
