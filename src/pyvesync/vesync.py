@@ -23,7 +23,6 @@ from pyvesync.const import (
     REGION_API_MAP,
     STATUS_OK,
     ConnectionStatus,
-    ProductTypes,
 )
 from pyvesync.device_container import DeviceContainer
 from pyvesync.models.vesync_models import (
@@ -798,7 +797,7 @@ class VeSync:  # pylint: disable=function-redefined
         """Check for firmware updates for all devices.
 
         This method sends one request with the CIDs of all online devices in
-        the device container, except air fryers. It sets each device's
+        the device container, air fryers included. It sets each device's
         `current_firm_version` and `latest_firm_version` from the response.
 
         Returns:
@@ -819,20 +818,15 @@ class VeSync:  # pylint: disable=function-redefined
         )
         body = Helpers.get_manager_attributes(self, body_fields)
 
-        # Add cid list of devices that are online and not an air fryer
+        # Add cid list of devices that are online
         body['cidList'] = [
             device.cid
             for device in self.devices
-            if (
-                device.product_type != ProductTypes.AIR_FRYER
-                and device.state.connection_status == ConnectionStatus.ONLINE
-            )
+            if device.state.connection_status == ConnectionStatus.ONLINE
         ]
 
         if len(body['cidList']) == 0:
-            logger.warning(
-                'No online devices (excluding air fryers) to check firmware for'
-            )
+            logger.warning('No online devices to check firmware for')
             return False
 
         resp_dict, _ = await self.async_call_api(
@@ -844,13 +838,12 @@ class VeSync:  # pylint: disable=function-redefined
             raise VeSyncAPIResponseError(
                 'Error receiving response to firmware update request'
             )
-        resp_model = ResponseFirmwareModel.from_dict(resp_dict)
-        if resp_model.code != 0:
-            error_info = ErrorCodes.get_error_info(resp_model.code)
-            resp_message = resp_model.msg
-            if resp_message is not None:
-                error_info.message = f'{error_info.message} ({resp_message})'
+        # An error response can have no result, so check it before parsing.
+        code = resp_dict.get('code')
+        if code != 0:
+            error_info = ErrorCodes.get_error_info(code, resp_dict.get('msg'))
             logger.warning('Error in firmware update response: %s', error_info.message)
             return False
+        resp_model = ResponseFirmwareModel.from_dict(resp_dict)
         info_list = resp_model.result.cidFwInfoList
         return self._update_fw_version(info_list)
