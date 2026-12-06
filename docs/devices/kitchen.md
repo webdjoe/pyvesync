@@ -346,7 +346,7 @@ every status:
 | `COOK_END` | Cook finished. |
 | `READY` | Set up and waiting to start on the fryer (`ready_start`). Counts as cook mode; `is_running` is False. Not reported by the CS137/CS158, which uses `COOK_STOP` or `PREHEAT_STOP`. |
 | `APPOINTING` | Waiting for a delayed start set in the app (CS137/CS158). pyvesync cannot set one. |
-| `HOLD` | Sync cook with different times: this chamber waits so both finish together (CAF-DC111S-AEU). `cook_time_remaining` is the wait and `total_time_remaining` includes the cook; both count down only while the other chamber is cooking, and stop while it is paused. Counts as cook mode; `is_running` is False. Start one with `set_chamber_modes()`, the app or the fryer; pyvesync's `BOTH` sends the same settings to both chambers, so it does not report this status. |
+| `HOLD` | Sync cook with different times: this chamber waits so both finish together (CAF-DC111S-AEU). `cook_time_remaining` is the wait and `total_time_remaining` includes the cook; both count down only while the other chamber is cooking, and stop while it is paused. Counts as cook mode; `is_running` is False. Start one with `set_chamber_modes()`, the app or the fryer; pyvesync's `BOTH` sends the same settings to both chambers, so it does not report this status. `quit_sync()` ends the wait: the chamber starts at once with its full cook time. |
 
 The CAF-P583S and CS358-AF status maps map `keeping` (keep-warm) to
 `COOKING`; no capture of it exists yet. `COMPLETED` and `UNKNOWN` are in the enum but no supported
@@ -394,7 +394,8 @@ for `BOTH`, which names two states (read `state_chamber_1` and
 `state_chamber_2` instead), and for a chamber the fryer does not support.
 
 `sync_chambers` and `work_chamber` are read-only. `update()` sets both from
-the device; `sync_chambers` is also set by a successful start or `end(BOTH)`.
+the device; `sync_chambers` is also set by a successful start, `end(BOTH)`
+or `quit_sync()`.
 They are the same on the fryer and on both chamber states, and on
 single-chamber fryers they are always `False` and `None`.
 
@@ -402,7 +403,7 @@ single-chamber fryers they are always `False` and `None`.
   (both chambers finish together). The app's Match mode reports False. A
   successful `set_mode()` or `set_mode_from_recipe()` also sets it (True for
   `BOTH`, False otherwise), as does `set_chamber_modes()` (True for `SYNC`,
-  False for `MATCH` and `OFF`), and `end(BOTH)` clears it.
+  False for `MATCH` and `OFF`), and `end(BOTH)` and `quit_sync()` clear it.
 - `work_chamber` is the chamber the device reports as active. It is `None`
   when the fryer is idle, and always `None` on single-chamber fryers. Besides
   `update()`, a successful `WHOLE` start sets it to `WHOLE`, any other start
@@ -430,6 +431,12 @@ other fryers return `False` without a request.
 - `AirFryerSyncType.OFF` takes one recipe per chamber, and each runs on its
   own time.
 - `AirFryerSyncType.MATCH` takes one recipe and uses it for both chambers.
+
+`quit_sync()` leaves Sync during a Sync cook: the chamber that waits in
+`HOLD` starts at once with its full cooking time. A successful call clears
+`sync_chambers`; call `update()` afterwards for the reported chamber states.
+It needs the same `CHAMBER_MODES` feature; other fryers return `False`
+without a request.
 
 ```python
 from dataclasses import replace
