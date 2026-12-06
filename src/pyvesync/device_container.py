@@ -292,7 +292,7 @@ class DeviceContainer(_DeviceContainerBase):
         """
         device_list = device_list_result.result.list
         for device in device_list:
-            if self.device_exists(device.cid, device.subDeviceNo) not in self._data:
+            if not self.device_exists(device.cid, device.subDeviceNo):
                 self.add_device_from_model(device, manager)
 
     @property
