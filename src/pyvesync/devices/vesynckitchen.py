@@ -1391,7 +1391,6 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
             return await super().quit_sync()
         resp = await self.call_bypassv2_api(
             payload_method='quitSyncFinish',
-            data={},
             payload_update=dict(BYPASSV2_SUB_DEVICE_PAYLOAD),
         )
         if Helpers.process_dev_response(logger, 'quit_sync', self, resp) is None:
