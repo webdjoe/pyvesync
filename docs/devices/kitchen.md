@@ -73,7 +73,8 @@ request.
     - [FryerState Class][pyvesync.base_devices.fryer_base.FryerState]
     - [VeSyncAirFryer158][pyvesync.devices.vesynckitchen.VeSyncAirFryer158] - CS137-AF and CS158-AF
     - [VeSyncTurboBlazeFryer][pyvesync.devices.vesynckitchen.VeSyncTurboBlazeFryer] - TurboBlaze CAF-DC601S
-    - [VeSyncDualBlazeFryer][pyvesync.devices.vesynckitchen.VeSyncDualBlazeFryer] - Dual Blaze CAF-P583S
+    - [VeSyncDualBlazeFryer][pyvesync.devices.vesynckitchen.VeSyncDualBlazeFryer] - Dual Blaze CAF-P583S-KUS
+    - [VeSyncDualBlazeFryerEU][pyvesync.devices.vesynckitchen.VeSyncDualBlazeFryerEU] - Dual Blaze CAF-P583S-KEU
     - [VeSyncAirFryer358][pyvesync.devices.vesynckitchen.VeSyncAirFryer358] - CS358-AF
     - [VeSyncDualAirFryer][pyvesync.devices.vesynckitchen.VeSyncDualAirFryer] - CAF-TF101S, CAF-TF102S and CAF-DC111S-AEU
     - [VeSyncFryer Base Class][pyvesync.base_devices.fryer_base.VeSyncFryer] - Abstract base class
@@ -322,11 +323,11 @@ temperatures in the fryer's `temp_unit`.
 | --- | --- |
 | `cook_status` | An `AirFryerCookStatus` member (see below). |
 | `cook_mode`, `recipe` | The API mode string and recipe name of the current or last cook (`cook_mode` is kept in standby). After a local command, `recipe` is set only on the dual-chamber fryers; the other fryers fill it on `update()`. |
-| `cook_set_temp`, `current_temp` | The set and measured temperatures. The dual-chamber fryers' status has no measured-temperature field, so `current_temp` stays `None`. The CS358-AF reports 0, so its `current_temp` is also `None`. |
+| `cook_set_temp`, `current_temp` | The set and measured temperatures. The dual-chamber fryers' status has no measured-temperature field, so `current_temp` stays `None`. The CS358-AF reports 0, so its `current_temp` is also `None`. In standby, `current_temp` is `None` except on the CAF-P583S, whose standby status carries the sensor reading. |
 | `cook_set_time`, `preheat_set_time` | The set cook and preheat times. The CS137/CS158 reports no cook time during preheat, so its `cook_set_time` is `None` after an `update()` in a preheat status, and right after a default `ready_start=True` preheat start. |
 | `cook_time_remaining`, `preheat_time_remaining` | Remaining cook and preheat time, counting down from the last update while running (and during `HOLD` while the other chamber cooks, where `cook_time_remaining` is the wait before the chamber starts). `None` outside that phase. |
 | `total_time_remaining` | Time until the cook finishes, preheat included. `None` in standby, and on the CS137/CS158 during preheat, which reports no cook time (once an `update()` has run, or right after a default `ready_start=True` preheat start). |
-| `is_cooking`, `is_preheating`, `is_running` | `is_cooking` is True in `COOKING`, `is_preheating` in `HEATING`, `is_running` in either. |
+| `is_cooking`, `is_preheating`, `is_running` | `is_cooking` is True in `COOKING`, `is_preheating` in `HEATING`, `is_running` in either. All three are False in `READY`, where nothing heats until the Start button is pressed. To treat a waiting program as active, check `is_in_cook_mode` or `cook_status`. |
 | `is_in_cook_mode`, `is_in_preheat_mode` | True in any cook or preheat status, running or not (for example `COOK_STOP`, `COOK_END`, `PREHEAT_END`), and with the basket out during that phase. |
 | `can_resume` | True when paused (`COOK_STOP` or `PREHEAT_STOP`), which includes a CS137/CS158 `ready_start` program that waits for the button. False in `READY`. |
 
@@ -343,7 +344,7 @@ every status:
 | `COOK_STOP` | Cook paused. On the CS137/CS158 also a cook waiting for the start button (`ready_start`). |
 | `PULL_OUT` | Basket pulled out. |
 | `COOK_END` | Cook finished. |
-| `READY` | Set up and waiting to start on the fryer (`ready_start`). Not reported by the CS137/CS158, which uses `COOK_STOP` or `PREHEAT_STOP`. |
+| `READY` | Set up and waiting to start on the fryer (`ready_start`). Counts as cook mode; `is_running` is False. Not reported by the CS137/CS158, which uses `COOK_STOP` or `PREHEAT_STOP`. |
 | `APPOINTING` | Waiting for a delayed start set in the app (CS137/CS158). pyvesync cannot set one. |
 | `HOLD` | Sync cook with different times: this chamber waits so both finish together (CAF-DC111S-AEU). `cook_time_remaining` is the wait and `total_time_remaining` includes the cook; both count down only while the other chamber is cooking, and stop while it is paused. Counts as cook mode; `is_running` is False. Start one with `set_chamber_modes()`, the app or the fryer; pyvesync's `BOTH` sends the same settings to both chambers, so it does not report this status. |
 
@@ -585,7 +586,8 @@ same input. Pass `cook_temp` in the device's own unit to avoid conversion.
 - [FryerState Class][pyvesync.base_devices.fryer_base.FryerState]
 - [VeSyncAirFryer158][pyvesync.devices.vesynckitchen.VeSyncAirFryer158] - CS137-AF, CS158-AF
 - [VeSyncTurboBlazeFryer][pyvesync.devices.vesynckitchen.VeSyncTurboBlazeFryer] - CAF-DC601S
-- [VeSyncDualBlazeFryer][pyvesync.devices.vesynckitchen.VeSyncDualBlazeFryer] - CAF-P583S
+- [VeSyncDualBlazeFryer][pyvesync.devices.vesynckitchen.VeSyncDualBlazeFryer] - CAF-P583S-KUS
+- [VeSyncDualBlazeFryerEU][pyvesync.devices.vesynckitchen.VeSyncDualBlazeFryerEU] - CAF-P583S-KEU
 - [VeSyncAirFryer358][pyvesync.devices.vesynckitchen.VeSyncAirFryer358] - CS358-AF
 - [VeSyncDualAirFryer][pyvesync.devices.vesynckitchen.VeSyncDualAirFryer] - CAF-TF101S, CAF-TF102S, CAF-DC111S-AEU
 - [VeSyncFryer Abstract Base Class][pyvesync.base_devices.fryer_base.VeSyncFryer]
@@ -656,7 +658,25 @@ same input. Pass `cook_temp` in the device's own unit to avoid conversion.
         summary:
             functions: true
         group_by_category: true
-        toc_label: "VeSyncDualBlazeFryer (CAF-P583S)"
+        toc_label: "VeSyncDualBlazeFryer (CAF-P583S-KUS)"
+        show_root_heading: true
+        show_root_toc_entry: true
+        show_category_heading: true
+        show_source: true
+        show_if_no_docstring: true
+        inherited_members: true
+        docstring_options:
+            ignore_init_summary: true
+        merge_init_into_class: false
+
+::: pyvesync.devices.vesynckitchen.VeSyncDualBlazeFryerEU
+    options:
+        filters:
+            - "!^_.*"
+        summary:
+            functions: true
+        group_by_category: true
+        toc_label: "VeSyncDualBlazeFryerEU (CAF-P583S-KEU)"
         show_root_heading: true
         show_root_toc_entry: true
         show_category_heading: true

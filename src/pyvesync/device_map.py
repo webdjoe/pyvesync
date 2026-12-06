@@ -2133,9 +2133,9 @@ air_fryer_modules: list[AirFryerMap] = [
     ),
     AirFryerMap(
         # Cosori Dual Blaze EU variant — Celsius. Same bypassV2 protocol as the
-        # US variant above; only the declared temperature unit (and the setup
-        # entry) differ.
-        class_name='VeSyncDualBlazeFryer',
+        # US variant above, but startCook data uses accountId: the KEU rejects
+        # accountID with 11000000 (hardware test, #619).
+        class_name='VeSyncDualBlazeFryerEU',
         module=vesynckitchen,
         dev_types=['CAF-P583S-KEU'],
         setup_entry='CAF-P583S-KEU',

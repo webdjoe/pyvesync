@@ -987,6 +987,36 @@ class TestFryerCaptures(TestBase):
         assert fryer.temp_unit == TemperatureUnits.CELSIUS
         assert fryer.state.cook_status == AirFryerCookStatus.STANDBY
 
+    def test_p583_standby_keeps_current_temp(self):
+        # P583S-KUS standby capture 2025-05-21: currentTemp 24 (C), empty stepArray.
+        fryer = self.get_device('air_fryers', 'CAF-P583S')
+        standby = deepcopy(call_json_fryers.AIR_FRYER_STANDBY_DETAILS['CAF-P583S'])
+        self.mock_api.return_value = (build_bypass_v2_response(inner_result=standby), 200)
+        self.run_in_loop(fryer.update)
+        assert fryer.state.cook_status == AirFryerCookStatus.STANDBY
+        assert fryer.state.current_temp == 75  # 24 C in the device's F unit
+
+    def test_p583_keu_standby_keeps_current_temp(self):
+        # #619: the KEU standby response carries the sensor reading too.
+        fryer = self.get_device('air_fryers', 'CAF-P583S-KEU')
+        standby = deepcopy(call_json_fryers.AIR_FRYER_STANDBY_DETAILS['CAF-P583S'])
+        standby['tempUnit'] = 'c'
+        self.mock_api.return_value = (build_bypass_v2_response(inner_result=standby), 200)
+        self.run_in_loop(fryer.update)
+        assert fryer.state.cook_status == AirFryerCookStatus.STANDBY
+        assert fryer.state.current_temp == 24
+
+    def test_dc601s_standby_clears_current_temp(self):
+        # DC601S standby capture reports currentTemp 0, which is not a reading.
+        fryer = self.get_device('air_fryers', 'CAF-DC601S')
+        self.mock_api.return_value = (_dc601s_status('cooking'), 200)
+        self.run_in_loop(fryer.update)
+        standby = deepcopy(call_json_fryers.AIR_FRYER_STANDBY_DETAILS['CAF-DC601S'])
+        self.mock_api.return_value = (build_bypass_v2_response(inner_result=standby), 200)
+        self.run_in_loop(fryer.update)
+        assert fryer.state.cook_status == AirFryerCookStatus.STANDBY
+        assert fryer.state.current_temp is None
+
     def test_dc601s_poll_reports_recipe_name(self):
         # DC601S Bake capture: stepArray[0].recipeName 'Bake'.
         fryer = self.get_device('air_fryers', 'CAF-DC601S')
@@ -1183,6 +1213,35 @@ class TestFryerCaptures(TestBase):
         assert data['tempUnit'] == 'f'
         assert payload['subDeviceNo'] == 0
         assert payload['subDeviceType'] == ''
+
+    def test_p583_keu_start_payload(self):
+        # #619 hardware test on a CAF-P583S-KEU: accountID is rejected with
+        # 11000000, accountId starts the cook. The rest matches the KUS request.
+        fryer = self.get_device('air_fryers', 'CAF-P583S-KEU')
+        assert type(fryer).__name__ == 'VeSyncDualBlazeFryerEU'
+        self.mock_api.return_value = (build_bypass_v2_response(), 200)
+        assert self.run_in_loop(fryer.set_mode, cook_time=600, cook_temp=180)
+        payload = self._sent_body()['payload']
+        data = payload['data']
+        assert data['accountId'] == self.manager.account_id
+        assert 'accountID' not in data
+        assert data['hasLinkage'] is False
+        assert data['hasPreheat'] == 0
+        assert data['readyStart'] is True
+        assert data['startAct'] == {
+            'cookSetTime': 600,
+            'cookTemp': 180,
+            'preheatTemp': 0,
+            'shakeTime': 0,
+        }
+        assert data['tempUnit'] == 'c'
+        assert payload['method'] == 'startCook'
+        assert payload['subDeviceNo'] == 0
+        assert payload['subDeviceType'] == ''
+
+    def test_p583_kus_keeps_dual_blaze_class(self):
+        fryer = self.get_device('air_fryers', 'CAF-P583S')
+        assert type(fryer).__name__ == 'VeSyncDualBlazeFryer'
 
     def test_p583_ignores_uncaptured_preheat(self):
         # Every P583 startCook capture has hasPreheat 0; the map declares no PREHEAT.

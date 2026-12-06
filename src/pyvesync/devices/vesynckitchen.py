@@ -3,6 +3,7 @@
 - ``VeSyncAirFryer158``: CS137/CS158 (Bypass V1 API, times in minutes).
 - ``VeSyncTurboBlazeFryer``: CAF-DC601S (bypassV2 ``startCook``).
 - ``VeSyncDualBlazeFryer``: CAF-P583S (bypassV2 ``startCook``).
+- ``VeSyncDualBlazeFryerEU``: CAF-P583S-KEU (Dual Blaze, ``accountId`` key).
 - ``VeSyncAirFryer358``: CS358-AF (TurboBlaze protocol, preheat handoff).
 - ``VeSyncDualAirFryer``: CAF-TF101S / CAF-TF102S / CAF-DC111S (bypassV2
   ``startMultiCook``, two chambers).
@@ -567,6 +568,30 @@ class VeSyncTurboBlazeFryer(BypassV2Mixin, VeSyncFryer):
             self._cook_request_dict(recipe, ready_start=ready_start)
         )
 
+    def _current_temp_from_api(self, current_temp: int | None) -> int | None:
+        """Convert the reported ``currentTemp`` to the device's ``temp_unit``.
+
+        ``currentTemp`` in the bypassV2 ``getAirfryerStatus`` response is the
+        hardware sensor reading, which the firmware always reports in Celsius
+        whatever the reported ``tempUnit``. ``tempUnit`` governs only the echoed
+        ``cookTemp`` / ``preheatTemp``. Converting lets consumers compare
+        ``cook_temp`` and ``current_temp`` directly.
+        """
+        if current_temp is not None and self.temp_unit == TemperatureUnits.FAHRENHEIT:
+            return round(
+                TemperatureUnits.to_fahrenheit(current_temp, TemperatureUnits.CELSIUS)
+            )
+        return current_temp
+
+    def _set_standby_state(self, resp_model: models.FryerTurboBlazeDetailResult) -> None:
+        """Set the standby state from a standby status response.
+
+        The DC601S and CS358-AF captures report ``currentTemp`` 0 in standby,
+        so the temperature is cleared with the rest of the cook values.
+        """
+        del resp_model
+        self.state.set_standby()
+
     async def get_details(self) -> None:
         resp = await self.call_bypassv2_api(
             payload_method='getAirfryerStatus',
@@ -591,7 +616,7 @@ class VeSyncTurboBlazeFryer(BypassV2Mixin, VeSyncFryer):
             resp_model.cookStatus == AirFryerCookStatus.STANDBY.value
             or not resp_model.stepArray
         ):
-            self.state.set_standby()
+            self._set_standby_state(resp_model)
             return
 
         if resp_model.cookStatus not in self.status_map:
@@ -613,18 +638,6 @@ class VeSyncTurboBlazeFryer(BypassV2Mixin, VeSyncFryer):
 
         cook_step = resp_model.stepArray[resp_model.stepIndex]
 
-        # currentTemp from the bypassV2 getAirfryerStatus response is the
-        # device's hardware sensor reading, which the firmware always
-        # reports in Celsius regardless of the reported tempUnit. The
-        # tempUnit field governs only the echoed cookTemp/preheatTemp
-        # values. Normalize so consumers can compare cook_temp and
-        # current_temp without a unit-aware crutch.
-        _current_temp = resp_model.currentTemp
-        if _current_temp is not None and self.temp_unit == TemperatureUnits.FAHRENHEIT:
-            _current_temp = round(
-                TemperatureUnits.to_fahrenheit(_current_temp, TemperatureUnits.CELSIUS)
-            )
-
         self.state_chamber_1.set_state(
             cook_status=self.status_map[resp_model.cookStatus],
             cook_time=cook_step.cookSetTime,
@@ -634,7 +647,7 @@ class VeSyncTurboBlazeFryer(BypassV2Mixin, VeSyncFryer):
             # preheatSetTime is 0 when the cook has no preheat step.
             preheat_set_time=resp_model.preheatSetTime or None,
             preheat_last_time=resp_model.preheatLastTime,
-            current_temp=_current_temp,
+            current_temp=self._current_temp_from_api(resp_model.currentTemp),
             recipe=cook_step.recipeName or None,
             total_last_time=resp_model.totalTimeRemaining,
         )
@@ -733,15 +746,25 @@ class VeSyncDualBlazeFryer(VeSyncTurboBlazeFryer):
     Uses the TurboBlaze bypassV2 protocol with the request shape from the
     CAF-P583S-KUS capture (2025-05-21): ``startCook`` data uses ``accountID``
     (not ``accountId``) and sends ``hasLinkage`` False, and every payload
-    carries ``subDeviceNo`` and ``subDeviceType``. The KEU variant has no
-    capture and is assumed to match. The P583S has no preheat, so
-    ``preheat_time`` is dropped with a debug log.
+    carries ``subDeviceNo`` and ``subDeviceType``. The KEU variant uses
+    ``VeSyncDualBlazeFryerEU``. The P583S has no preheat, so ``preheat_time``
+    is dropped with a debug log. Unlike the DC601S, it keeps ``current_temp``
+    in standby, because its standby response carries the sensor reading.
     """
 
     __slots__ = ()
 
     def _payload_update(self) -> dict | None:
         return dict(BYPASSV2_SUB_DEVICE_PAYLOAD)
+
+    def _set_standby_state(self, resp_model: models.FryerTurboBlazeDetailResult) -> None:
+        """Set the standby state and keep the reported temperature.
+
+        The P583S reports the sensor reading in standby too (KUS capture
+        2025-05-21: ``currentTemp`` 24 with no ``stepArray``; KEU report #619).
+        """
+        self.state.set_standby()
+        self.state.current_temp = self._current_temp_from_api(resp_model.currentTemp)
 
     def _build_cook_request(
         self, recipe: AirFryerPresetRecipe, *, ready_start: bool
@@ -750,6 +773,26 @@ class VeSyncDualBlazeFryer(VeSyncTurboBlazeFryer):
         cook_req['accountID'] = cook_req.pop('accountId')
         cook_req['hasLinkage'] = False
         return models.FryerDualBlazeRequestData.from_dict(cook_req)
+
+
+class VeSyncDualBlazeFryerEU(VeSyncDualBlazeFryer):
+    """Cosori Dual Blaze Air Fryer, EU variant (CAF-P583S-KEU).
+
+    Same as ``VeSyncDualBlazeFryer`` except that the ``startCook`` data uses
+    ``accountId``, as the TurboBlaze does. A hardware test on a CAF-P583S-KEU
+    (issue #619) got ``11000000 Invalid bypass parameter`` with ``accountID``
+    and a successful start with ``accountId``. ``hasLinkage`` False and the
+    ``subDeviceNo`` / ``subDeviceType`` payload keys are unchanged.
+    """
+
+    __slots__ = ()
+
+    def _build_cook_request(
+        self, recipe: AirFryerPresetRecipe, *, ready_start: bool
+    ) -> RequestBaseModel:
+        cook_req = self._cook_request_dict(recipe, ready_start=ready_start)
+        cook_req['hasLinkage'] = False
+        return models.FryerTurboBlazeRequestData.from_dict(cook_req)
 
 
 class VeSyncAirFryer358(VeSyncTurboBlazeFryer):
