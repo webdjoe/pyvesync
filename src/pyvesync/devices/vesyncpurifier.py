@@ -64,58 +64,20 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class VeSyncAirBypass(BypassV2Mixin, VeSyncPurifier):
-    """Initialize air purifier devices.
+    """Class for the Levoit Core 200S, 300S, 400S and 600S air purifiers.
 
-    Instantiated by VeSync manager object. Inherits from
-    VeSyncBaseDevice class. This is the primary class for most
-    air purifiers, using the Bypass V2 API, except the original LV-PUR131S.
+    Instantiated by VeSync manager object. Uses the Bypass V2 API with
+    snake-case payloads. `VeSyncAirBaseV2` subclasses it for the purifiers
+    that use camel-case payloads.
 
-    Parameters:
-        details (dict): Dictionary of device details
+    Args:
+        details (ResponseDeviceDetailsModel): Device details from the API.
         manager (VeSync): Instantiated VeSync object used to make API calls
         feature_map (PurifierMap): Device map template
 
-    Attributes:
-        state (PurifierState): State of the device.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
-        modes (list[str]): List of modes supported by the device.
-        fan_levels (list[int]): List of fan levels supported by the device.
-        nightlight_modes (list[str]): List of nightlight modes supported by the device.
-        auto_preferences (list[str]): List of auto preferences supported by the device.
-
-    Notes:
-        The `details` attribute holds device information that is updated when
-        the `update()` method is called. An example of the `details` attribute:
-    ```python
-        json.dumps(self.details, indent=4)
-        {
-            'filter_life': 0,
-            'mode': 'manual',
-            'level': 0,
-            'display': False,
-            'child_lock': False,
-            'night_light': 'off',
-            'air_quality': 0 # air quality level
-            'air_quality_value': 0, # PM2.5 value from device,
-            'display_forever': False
-        }
-    ```
+    Note:
+        The device state is held in `state` (`PurifierState`) and refreshed by
+        `update()`.
     """
 
     __slots__ = ()
@@ -135,8 +97,8 @@ class VeSyncAirBypass(BypassV2Mixin, VeSyncPurifier):
         Populates `self.state` and instance variables with device details.
 
         Args:
-            result (InnerPurifierResult): Data model for inner result in purifier
-                details response.
+            result (PurifierCoreDetailsResult): Data model for inner result in
+                purifier details response.
         """
         self.state.connection_status = ConnectionStatus.ONLINE
         self.state.device_status = DeviceStatus.ON if result.enabled else DeviceStatus.OFF
@@ -198,8 +160,6 @@ class VeSyncAirBypass(BypassV2Mixin, VeSyncPurifier):
 
     async def set_timer(self, duration: int, action: str | None = None) -> bool:
         action = DeviceStatus.OFF  # No other actions available for this device
-        if self.state.device_status != DeviceStatus.ON:
-            _LOGGER.debug("Can't set timer when device is off")
         payload_data = {'action': str(action), 'total': duration}
         r_dict = await self.call_bypassv2_api('addTimer', payload_data)
         resp_model = process_bypassv2_result(
@@ -230,8 +190,6 @@ class VeSyncAirBypass(BypassV2Mixin, VeSyncPurifier):
         return True
 
     async def set_auto_preference(self, preference: str, room_size: int = 800) -> bool:
-        if self.state.device_status != DeviceStatus.ON:
-            _LOGGER.debug("Can't set auto preference when device is off")
         payload_data = {'type': preference, 'room_size': room_size}
         r_dict = await self.call_bypassv2_api('setAutoPreference', payload_data)
         r = Helpers.process_dev_response(_LOGGER, 'set_auto_preference', self, r_dict)
@@ -280,7 +238,9 @@ class VeSyncAirBypass(BypassV2Mixin, VeSyncPurifier):
         `turn_off_child_lock`.
 
         Args:
-            toggle (bool): True to turn child lock on, False to turn off
+            toggle (bool | None): True to turn child lock on, False to turn off.
+                If None, turn it on when `state.child_lock` is False, otherwise
+                off.
 
         Returns:
             bool : True if child lock is set, False if not
@@ -380,7 +340,10 @@ class VeSyncAirBypass(BypassV2Mixin, VeSyncPurifier):
     @property
     @deprecated('Use self.state.air_quality instead.')
     def air_quality(self) -> int | None:
-        """Get air quality value PM2.5 (ug/m3)."""
+        """Get air quality value PM2.5 (ug/m3).
+
+        Deprecated: use `self.state.pm25`.
+        """
         return self.state.pm25
 
     @property
@@ -400,7 +363,7 @@ class VeSyncAirBypass(BypassV2Mixin, VeSyncPurifier):
     def display_state(self) -> bool:
         """Get display state.
 
-        See [self.state.display_status][`pyvesync.VeSyncAirBypass.state.display_status`]
+        Deprecated: use `self.state.display_status`.
         """
         return self.state.display_status == DeviceStatus.ON
 
@@ -418,40 +381,21 @@ class VeSyncAirBypass(BypassV2Mixin, VeSyncPurifier):
 class VeSyncAirBaseV2(VeSyncAirBypass):
     """Levoit V2 Air Purifier Class.
 
-    Handles the Vital 100S/200S and Sprout Air Purifiers. The
-    Sprout purifier has a separate class
-    [VeSyncAirSprout][pyvesync.devices.vesyncpurifier.VeSyncAirSprout]
-    that overrides the `_set_state` method. Inherits from VeSyncAirBypass
-    and VeSyncBaseDevice class. For newer devices that use camel-case API calls.
+    Handles the Vital 100S (LAP-V102S), Vital 200S (LAP-V201S) and Everest Air
+    (LAP-EL551S). Inherits from VeSyncAirBypass and VeSyncBaseDevice class.
+    For newer devices that use camel-case API calls.
+
+    The Sprout Air has a separate class
+    [VeSyncAirSprout][pyvesync.devices.vesyncpurifier.VeSyncAirSprout] that
+    overrides the `_set_state` method.
+    [VeSyncAirTimerV2][pyvesync.devices.vesyncpurifier.VeSyncAirTimerV2] adds
+    the version 2 timer and is the base of the Vital Pet, Vital Pet Pro, Core
+    300S MaxAQ / Eleva 300X and Eleva 500X classes.
 
     Args:
-        details (dict): Dictionary of device details
+        details (ResponseDeviceDetailsModel): Device details from the API.
         manager (VeSync): Instantiated VeSync object
         feature_map (PurifierMap): Device map template
-
-    Attributes:
-        state (PurifierState): State of the device.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
-        modes (list[str]): List of modes supported by the device.
-        fan_levels (list[int]): List of fan levels supported by the device.
-        nightlight_modes (list[str]): List of nightlight modes supported by the device.
-        auto_preferences (list[str]): List of auto preferences supported by the device.
     """
 
     __slots__ = ()
@@ -539,15 +483,19 @@ class VeSyncAirBaseV2(VeSyncAirBypass):
         return await self.toggle_light_detection(toggle)
 
     async def toggle_light_detection(self, toggle: bool | None = None) -> bool:
-        """Enable/Disable Light Detection Feature."""
-        if bool(self.state.light_detection_status) == toggle:
-            _LOGGER.debug(
-                'Light detection is already %s', self.state.light_detection_status
-            )
-            return True
+        """Turn light detection on or off.
 
+        Sent without checking the cached state.
+
+        Args:
+            toggle (bool | None): True to turn light detection on, False to
+                turn it off. If None, flip `state.light_detection_switch`.
+
+        Returns:
+            bool: True if successful, False otherwise.
+        """
         if toggle is None:
-            toggle = not bool(self.state.light_detection_status)
+            toggle = self.state.light_detection_switch != DeviceStatus.ON
         payload_data = {'lightDetectionSwitch': int(toggle)}
         r_dict = await self.call_bypassv2_api('setLightDetection', payload_data)
         r = Helpers.process_dev_response(_LOGGER, 'set_light_detection', self, r_dict)
@@ -560,11 +508,7 @@ class VeSyncAirBaseV2(VeSyncAirBypass):
 
     async def toggle_switch(self, toggle: bool | None = None) -> bool:
         if toggle is None:
-            toggle = not bool(self.state.device_status)
-        if toggle == bool(self.state.device_status):
-            _LOGGER.debug('Purifier is already %s', self.state.device_status)
-            return True
-
+            toggle = self.state.device_status != DeviceStatus.ON
         payload_data = {'powerSwitch': int(toggle), 'switchIdx': 0}
         r_dict = await self.call_bypassv2_api('setSwitch', payload_data)
         r = Helpers.process_dev_response(_LOGGER, 'toggle_switch', self, r_dict)
@@ -576,10 +520,11 @@ class VeSyncAirBaseV2(VeSyncAirBypass):
         return True
 
     async def toggle_child_lock(self, toggle: bool | None = None) -> bool:
-        """Levoit 100S/200S set Child Lock.
+        """Set the child lock.
 
-        Parameters:
-            toggle (bool): True to turn child lock on, False to turn off
+        Args:
+            toggle (bool | None): True to turn child lock on, False to turn off.
+                If None, toggle the current state.
 
         Returns:
             bool : True if successful, False if not
@@ -598,14 +543,17 @@ class VeSyncAirBaseV2(VeSyncAirBypass):
         return True
 
     async def toggle_display(self, mode: bool) -> bool:
-        if bool(self.state.light_detection_status):
-            _LOGGER.error('Cannot set display when light detection is enabled')
-            return False
+        """Turn the display on or off.
 
-        if bool(self.state.display_set_status) == mode:
-            _LOGGER.debug('Display is already %s', mode)
-            return True
+        Sent without checking the cached state or light detection; the device
+        may ignore it while light detection controls the screen.
 
+        Args:
+            mode (bool): True to turn the display on, False to turn it off.
+
+        Returns:
+            bool: True if successful, False otherwise.
+        """
         payload_data = {'screenSwitch': int(mode)}
         r_dict = await self.call_bypassv2_api('setDisplay', payload_data)
 
@@ -662,13 +610,20 @@ class VeSyncAirBaseV2(VeSyncAirBypass):
     async def set_auto_preference(
         self, preference: str = PurifierAutoPreference.DEFAULT, room_size: int = 600
     ) -> bool:
-        """Set Levoit Vital 100S/200S auto mode.
+        """Set the auto mode preference and room size.
 
-        Parameters:
-            preference (str | None | PurifierAutoPreference):
-                Preference for auto mode, default 'default' (default, efficient, quiet)
-            room_size (int | None):
-                Room size in square feet, by default 600
+        `state.mode` is not changed. The preference must be one of
+        `self.auto_preferences`; on devices that list none (the Vital Pet and
+        Eleva classes) it returns False without a request.
+
+        Args:
+            preference (str): Auto mode preference, one of
+                `self.auto_preferences` (`PurifierAutoPreference`), defaults to
+                'default'.
+            room_size (int): Room size in square feet, defaults to 600.
+
+        Returns:
+            bool: True if successful, False otherwise.
         """
         if preference not in self.auto_preferences:
             _LOGGER.warning(
@@ -764,33 +719,9 @@ class VeSyncAirSprout(VeSyncAirBaseV2):  # pylint: disable=too-many-ancestors
     class for more information.
 
     Args:
-        details (dict): Dictionary of device details
+        details (ResponseDeviceDetailsModel): Device details from the API.
         manager (VeSync): Instantiated VeSync object
         feature_map (PurifierMap): Device map template
-
-    Attributes:
-        state (PurifierState): State of the device.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
-        modes (list[str]): List of modes supported by the device.
-        fan_levels (list[int]): List of fan levels supported by the device.
-        nightlight_modes (list[str]): List of nightlight modes supported by the device.
-        auto_preferences (list[str]): List of auto preferences supported by the device.
     """
 
     def __init__(
@@ -954,7 +885,10 @@ class VeSyncAirTimerV2(VeSyncAirBaseV2):  # pylint: disable=too-many-ancestors
 
         `delTimerV2` is sent with the id of the known timer (`state.timer`),
         or `DEFAULT_TIMER_ID` when no timer is known, without reading the
-        timer list first, as the VeSync app does.
+        timer list first, as the VeSync app does. A timer known only from the
+        status (`timerRemain`) is stored with `DEFAULT_TIMER_ID`, so to cancel
+        a timer set elsewhere (for example in the VeSync app) by its own id,
+        run `get_timer()` first.
 
         Returns:
             bool: True if successful, False on error.
@@ -1003,7 +937,8 @@ class VeSyncAirVitalPet(VeSyncAirTimerV2):  # pylint: disable=too-many-ancestors
     app's Auto button does.
 
     In Auto and Sleep modes the device reports `fanSpeedLevel` values outside
-    the manual levels 1-3; `state.fan_level` keeps the reported value.
+    the manual levels 1-3; `state.fan_level` keeps the reported value, except
+    255, which is stored as 0.
 
     Display on and child lock re-send settings from the last status, so run
     `update()` before them. Light detection and filter reset are not
@@ -1014,31 +949,6 @@ class VeSyncAirVitalPet(VeSyncAirTimerV2):  # pylint: disable=too-many-ancestors
         details (ResponseDeviceDetailsModel): Device details from the API.
         manager (VeSync): Instantiated VeSync object.
         feature_map (PurifierMap): Device map template.
-
-    Attributes:
-        state (PurifierState): State of the device.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
-        modes (list[str]): List of modes supported by the device.
-        fan_levels (list[int]): List of fan levels supported by the device.
-        nightlight_modes (list[str]): List of nightlight modes supported by the device.
-        auto_preferences (list[str]): List of auto preferences supported by the device.
-        auto_mode_types (list[str]): Auto mode types supported by the device.
     """
 
     __slots__ = ()
@@ -1196,10 +1106,6 @@ class VeSyncAirVitalPet(VeSyncAirTimerV2):  # pylint: disable=too-many-ancestors
         Returns:
             bool: True if successful, False otherwise.
         """
-        if bool(self.state.display_set_status) == mode:
-            _LOGGER.debug('Display is already %s', mode)
-            return True
-
         payload_data: dict[str, int]
         if not mode:
             payload_data = {'screenSwitch': int(DeviceStatus.OFF)}
@@ -1341,31 +1247,6 @@ class VeSyncAirVitalPetPro(VeSyncAirVitalPet):  # pylint: disable=too-many-ances
         details (ResponseDeviceDetailsModel): Device details from the API.
         manager (VeSync): Instantiated VeSync object.
         feature_map (PurifierMap): Device map template.
-
-    Attributes:
-        state (PurifierState): State of the device.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
-        modes (list[str]): List of modes supported by the device.
-        fan_levels (list[int]): List of fan levels supported by the device.
-        nightlight_modes (list[str]): List of nightlight modes supported by the device.
-        auto_preferences (list[str]): List of auto preferences supported by the device.
-        auto_mode_types (list[str]): Auto mode types supported by the device.
     """
 
     __slots__ = ()
@@ -1432,30 +1313,6 @@ class VeSyncAirEleva(VeSyncAirTimerV2):  # pylint: disable=too-many-ancestors
         details (ResponseDeviceDetailsModel): Device details from the API.
         manager (VeSync): Instantiated VeSync object.
         feature_map (PurifierMap): Device map template.
-
-    Attributes:
-        state (PurifierState): State of the device.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
-        modes (list[str]): List of modes supported by the device.
-        fan_levels (list[int]): List of fan levels supported by the device.
-        nightlight_modes (list[str]): List of nightlight modes supported by the device.
-        auto_preferences (list[str]): List of auto preferences supported by the device.
     """
 
     __slots__ = ()
@@ -1888,31 +1745,6 @@ class VeSyncAirEleva500(VeSyncAirEleva):  # pylint: disable=too-many-ancestors
         details (ResponseDeviceDetailsModel): Device details from the API.
         manager (VeSync): Instantiated VeSync object.
         feature_map (PurifierMap): Device map template.
-
-    Attributes:
-        state (PurifierState): State of the device.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
-        modes (list[str]): List of modes supported by the device.
-        fan_levels (list[int]): List of fan levels supported by the device.
-        nightlight_modes (list[str]): List of nightlight modes supported by the device.
-        auto_preferences (list[str]): List of auto preferences supported by the device.
-        auto_mode_types (list[str]): Auto mode types supported by the device.
     """
 
     __slots__ = ()
@@ -2015,30 +1847,6 @@ class VeSyncAir131(BypassV1Mixin, VeSyncPurifier):
     """Levoit Air Purifier Class.
 
     Class for LV-PUR131S, using BypassV1 API.
-
-    Attributes:
-        state (PurifierState): State of the device.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
-        modes (list[str]): List of modes supported by the device.
-        fan_levels (list[int]): List of fan levels supported by the device.
-        nightlight_modes (list[str]): List of nightlight modes supported by the device.
-        auto_preferences (list[str]): List of auto preferences supported by the device.
     """
 
     __slots__ = ()
@@ -2175,31 +1983,7 @@ class VeSyncAir131(BypassV1Mixin, VeSyncPurifier):
 class VeSyncAirRH131(BypassV2Mixin, VeSyncPurifier):
     """Levoit Air Purifier Class.
 
-    Class for LV-PUR131S, using BypassV1 API.
-
-    Attributes:
-        state (PurifierState): State of the device.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
-        modes (list[str]): List of modes supported by the device.
-        fan_levels (list[int]): List of fan levels supported by the device.
-        nightlight_modes (list[str]): List of nightlight modes supported by the device.
-        auto_preferences (list[str]): List of auto preferences supported by the device.
+    Class for LV-RH131S, using BypassV2 API.
     """
 
     __slots__ = ()

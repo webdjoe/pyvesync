@@ -179,7 +179,7 @@ class Fryer158PreheatModeStart(Fryer158PreheatModeBase):
 
 @dataclass
 class FryerTurboBlazeDetailResult(BypassV2InnerResult):
-    """Result model for TurboBlaze and Dual Blaze air fryer details."""
+    """Result model for TurboBlaze, Dual Blaze and CS358-AF air fryer details."""
 
     stepArray: list[FryerTurboBlazeStepItem]
     cookMode: str
@@ -213,7 +213,7 @@ class FryerTurboBlazeStepItem(ResponseBaseModel):
 
 @dataclass
 class FryerTurboBlazeRequestData(RequestBaseModel):
-    """Request model for TurboBlaze (CAF-DC601S) startCook commands."""
+    """Request model for TurboBlaze (CAF-DC601S), CS358-AF and CAF-P583S-KEU startCook."""
 
     accountId: str
     hasWarm: bool
@@ -230,7 +230,7 @@ class FryerTurboBlazeRequestData(RequestBaseModel):
 
 @dataclass
 class FryerDualBlazeRequestData(RequestBaseModel):
-    """Request model for Dual Blaze (CAF-P583S) startCook commands."""
+    """Request model for Dual Blaze (CAF-P583S-KUS) startCook commands."""
 
     accountID: str
     hasLinkage: bool

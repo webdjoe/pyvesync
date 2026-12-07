@@ -127,9 +127,9 @@ class TestAirPurifiers(TestBase):
     ]
     # TODO: Add timer tests
     device_methods = {
-        "Core200S": [["set_sleep_mode"],],
+        "Core200S": [["set_sleep_mode"], ["reset_filter"]],
         "Core300S": [["set_auto_mode"], ['set_sleep_mode'], ["turn_on_display"], ["turn_off_display"]],
-        "Core400S": [["set_auto_mode"], ['set_sleep_mode'], ["turn_on_display"], ["turn_off_display"]],
+        "Core400S": [["set_auto_mode"], ['set_sleep_mode'], ["turn_on_display"], ["turn_off_display"], ["reset_filter"]],
         "Core600S": [["set_auto_mode"], ['set_sleep_mode'], ["turn_on_display"], ["turn_off_display"]],
         "LV-PUR131S": [["set_auto_mode"], ['set_sleep_mode'], ["turn_on_display"], ["turn_off_display"]],
         "LV-RH131S": [["set_auto_mode"], ['set_sleep_mode'], ["turn_on_display"], ["turn_off_display"]],
@@ -2030,3 +2030,160 @@ class TestEleva500(PurifierTestHelpers, TestBase):
         assert device.state.quiet_period_mode == "light_control"
         assert device.state.quiet_period_start == 79200
         assert device.state.quiet_period_end == 21600
+
+
+class TestAirQualityLevel:
+    """Unit tests for AirQualityLevel string mapping."""
+
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [
+            ("excellent", const.AirQualityLevel.EXCELLENT),
+            ("very good", const.AirQualityLevel.EXCELLENT),
+            ("good", const.AirQualityLevel.GOOD),
+            ("moderate", const.AirQualityLevel.MODERATE),
+            ("fine", const.AirQualityLevel.MODERATE),
+            ("FINE", const.AirQualityLevel.MODERATE),
+            ("poor", const.AirQualityLevel.POOR),
+            ("bad", const.AirQualityLevel.POOR),
+            ("unknown", const.AirQualityLevel.UNKNOWN),
+            ("unrecognized", const.AirQualityLevel.UNKNOWN),
+            (None, const.AirQualityLevel.UNKNOWN),
+        ],
+    )
+    def test_from_string(self, raw, expected):
+        """String air quality values including 'fine' map to expected levels."""
+        assert const.AirQualityLevel.from_string(raw) is expected
+
+
+class TestPur131SDetails(PurifierTestHelpers, TestBase):
+    """LV-PUR131S status parsing tests."""
+
+    setup_entry = "LV-PUR131S"
+
+    def test_air_quality_fine_maps_to_moderate(self):
+        """LV-PUR131S airQuality 'fine' (issue #629) maps to moderate."""
+        details = dict(call_json_purifiers.PURIFIER_DETAILS["LV-PUR131S"]) | {
+            "airQuality": "fine",
+        }
+        response = call_json_purifiers.build_bypass_v1_response(result_dict=details)
+        self.mock_api.return_value = (response, 200)
+        device = self._device()
+        self.run_in_loop(device.update)
+
+        assert device.state.air_quality_level == int(const.AirQualityLevel.MODERATE)
+        assert device.state.air_quality_string == "moderate"
+
+
+class TestAirBaseV2Toggles(TestBase):
+    """Light detection and display toggles in VeSyncAirBaseV2."""
+
+    @pytest.mark.parametrize("room_dark", [True, False])
+    @pytest.mark.parametrize("enable", [True, False])
+    def test_light_detection_follows_switch_not_room(self, enable, room_dark):
+        """The guard must compare against the feature switch, not the room reading."""
+        self.mock_api.return_value = ({"code": 0, "msg": "success"}, 200)
+        purifier = self.get_device("air_purifiers", "LAP-V201S")
+        purifier.state.light_detection_switch = const.DeviceStatus.from_bool(not enable)
+        purifier.state.light_detection_status = const.DeviceStatus.from_bool(room_dark)
+
+        assert self.run_in_loop(purifier.toggle_light_detection, enable)
+        assert self.mock_api.call_count == 1
+        assert parse_args(self.mock_api)["json_object"]["payload"]["data"] == {
+            "lightDetectionSwitch": int(enable)
+        }
+        assert purifier.state.light_detection_switch == const.DeviceStatus.from_bool(enable)
+
+    def test_light_detection_sent_when_state_matches(self):
+        """Light detection is sent even when the cached switch already matches."""
+        self.mock_api.return_value = ({"code": 0, "msg": "success"}, 200)
+        purifier = self.get_device("air_purifiers", "LAP-V201S")
+        purifier.state.light_detection_switch = const.DeviceStatus.ON
+        purifier.state.light_detection_status = const.DeviceStatus.OFF
+
+        assert self.run_in_loop(purifier.toggle_light_detection, True)
+        assert self.mock_api.call_count == 1
+        assert parse_args(self.mock_api)["json_object"]["payload"]["data"] == {
+            "lightDetectionSwitch": 1
+        }
+
+    @pytest.mark.parametrize("toggle", [True, False])
+    def test_power_sent_when_state_matches(self, toggle):
+        """Power is sent even when the cached state already matches."""
+        self.mock_api.return_value = ({"code": 0, "msg": "success"}, 200)
+        purifier = self.get_device("air_purifiers", "LAP-V201S")
+        purifier.state.device_status = const.DeviceStatus.from_bool(toggle)
+
+        assert self.run_in_loop(purifier.toggle_switch, toggle)
+        assert parse_args(self.mock_api)["json_object"]["payload"]["data"] == {
+            "powerSwitch": int(toggle),
+            "switchIdx": 0,
+        }
+
+    @pytest.mark.parametrize("enabled", [True, False])
+    def test_power_toggle_without_argument_flips_state(self, enabled):
+        self.mock_api.return_value = ({"code": 0, "msg": "success"}, 200)
+        purifier = self.get_device("air_purifiers", "LAP-V201S")
+        purifier.state.device_status = const.DeviceStatus.from_bool(enabled)
+
+        assert self.run_in_loop(purifier.toggle_switch)
+        assert parse_args(self.mock_api)["json_object"]["payload"]["data"] == {
+            "powerSwitch": int(not enabled),
+            "switchIdx": 0,
+        }
+        assert purifier.state.device_status == const.DeviceStatus.from_bool(not enabled)
+
+    @pytest.mark.parametrize("mode", [True, False])
+    def test_display_sent_when_state_matches(self, mode):
+        """The display is sent even when the cached setting already matches."""
+        self.mock_api.return_value = ({"code": 0, "msg": "success"}, 200)
+        purifier = self.get_device("air_purifiers", "LAP-V201S")
+        purifier.state.light_detection_status = const.DeviceStatus.OFF
+        purifier.state.display_set_status = const.DeviceStatus.from_bool(mode)
+
+        assert self.run_in_loop(purifier.toggle_display, mode)
+        assert parse_args(self.mock_api)["json_object"]["payload"]["data"] == {
+            "screenSwitch": int(mode)
+        }
+
+    def test_vital_pet_display_sent_when_state_matches(self):
+        """Vital Pet: display on is sent even when the cached setting is on."""
+        self.mock_api.return_value = ({"code": 0, "msg": "success"}, 200)
+        purifier = self.get_device("air_purifiers", "LAP-P201S")
+        purifier.state.display_set_status = const.DeviceStatus.ON
+        purifier.state.display_on_type = const.PurifierScreenOnType.ALWAYS_ON
+
+        assert self.run_in_loop(purifier.toggle_display, True)
+        assert parse_args(self.mock_api)["json_object"]["payload"]["data"] == {
+            "screenOnType": 1,
+            "screenSwitch": 1,
+        }
+
+    @pytest.mark.parametrize("enabled", [True, False])
+    def test_light_detection_toggle_flips_switch_not_room(self, enabled):
+        """With no argument, the toggle flips the feature switch, not the room reading."""
+        self.mock_api.return_value = ({"code": 0, "msg": "success"}, 200)
+        purifier = self.get_device("air_purifiers", "LAP-V201S")
+        purifier.state.light_detection_switch = const.DeviceStatus.from_bool(enabled)
+        purifier.state.light_detection_status = const.DeviceStatus.from_bool(not enabled)
+
+        assert self.run_in_loop(purifier.toggle_light_detection)
+        assert parse_args(self.mock_api)["json_object"]["payload"]["data"] == {
+            "lightDetectionSwitch": int(not enabled)
+        }
+
+    @pytest.mark.parametrize("mode", [True, False])
+    @pytest.mark.parametrize("dev_type", ["LAP-V102S", "LAP-V201S"])
+    def test_display_calls_api_with_light_detection_on(self, dev_type, mode):
+        """A display change is sent with light detection on and the room dark."""
+        self.mock_api.return_value = ({"code": 0, "msg": "success"}, 200)
+        purifier = self.get_device("air_purifiers", dev_type)
+        purifier.state.light_detection_switch = const.DeviceStatus.ON
+        purifier.state.light_detection_status = const.DeviceStatus.ON
+        purifier.state.display_set_status = const.DeviceStatus.from_bool(not mode)
+
+        assert self.run_in_loop(purifier.toggle_display, mode)
+        assert parse_args(self.mock_api)["json_object"]["payload"]["data"] == {
+            "screenSwitch": int(mode)
+        }
+        assert purifier.state.display_set_status == const.DeviceStatus.from_bool(mode)

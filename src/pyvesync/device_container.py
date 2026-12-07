@@ -1,13 +1,17 @@
 """Module to contain VeSync device instances.
 
+Each `VeSync` manager creates and owns its own `DeviceContainer`, available as
+`manager.devices`.
+
 Attributes:
-    DeviceContainerInstance (DeviceContainer): Singleton instance of the DeviceContainer
-        class. This is imported by the `vesync` module.
+    DeviceContainerInstance (DeviceContainer): Module-level `DeviceContainer`
+        instance. Not used by the library; each `VeSync` manager creates its own
+        container.
 
 Classes:
     DeviceContainer: Container for VeSync device instances.
-        This class should not be instantiated directly. Use the `DeviceContainerInstance`
-        instead.
+        The `VeSync` manager creates one; use `manager.devices` rather than
+        instantiating it directly.
     _DeviceContainerBase: Base class for VeSync device
         container. Inherits from `MutableSet`.
 """
@@ -47,7 +51,7 @@ T = TypeVar('T')
 
 def _clean_string(string: str) -> str:
     """Clean a string by removing non alphanumeric characters and making lowercase."""
-    return re.sub(r'[^a0zA-Z0-9]', '', string)
+    return re.sub(r'[^a-zA-Z0-9]', '', string).lower()
 
 
 class _DeviceContainerBase(MutableSet[VeSyncBaseDevice]):
@@ -102,15 +106,15 @@ class DeviceContainer(_DeviceContainerBase):
     /// admonition | Warning
     type: warning
 
-    This class should not be instantiated directly. Use the `DeviceContainerInstance`
-    instead.
+    This class should not be instantiated directly. Each `VeSync` manager creates
+    its own container; use `manager.devices`.
     ///
 
     The `DeviceContainer` class is a container for VeSync device instances that
     inherits behavior from `MutableSet`. The container contains all VeSync devices
-    and is used to store and manage device instances. The container is a singleton
-    and is instantiated directly by the `DeviceContainerInstance` in the
-    `device_container` module and imported as needed.
+    and is used to store and manage device instances. Each `VeSync` instance creates
+    its own container, which is available through the
+    [VeSync.devices][pyvesync.vesync.VeSync.devices] property.
 
     Use the [`add_new_devices`][pyvesync.device_container.DeviceContainer.add_new_devices]
     class method to add devices from the device list model API response and
@@ -148,13 +152,9 @@ class DeviceContainer(_DeviceContainerBase):
             manager (VeSync): The VeSync instance to pass to the device instance
 
         Returns:
-            VeSyncBaseDevice: The device instance created from the device list
-                response model, or None if the device type is not mapped or
-                the device class rejects the device (logged as a warning).
-
-        Raises:
-            VeSyncAPIResponseError: If the model is not an instance of
-                `ResponseDeviceDetailsModel`.
+            VeSyncBaseDevice | None: The device instance created from the device list
+                response model, or None if the device type is not mapped (logged at
+                debug) or the device class rejects the device (logged as a warning).
         """
         device_features = get_device_config(device.deviceType, device.configModule)
         if device_features is None:
@@ -179,14 +179,13 @@ class DeviceContainer(_DeviceContainerBase):
     ) -> None:
         """Add a single device from the device list response model.
 
+        A device whose type is not in the device map, or that the device class
+        rejects, is logged and skipped.
+
         Args:
             device (ResponseDeviceDetailsModel): The device details model from the
                 device list response model.
             manager (VeSync): The VeSync instance to pass to the device instance
-
-        Raises:
-            VeSyncAPIResponseError: If the model is not an instance of
-                `ResponseDeviceDetailsModel`.
         """
         device_obj = self._build_device_instance(device, manager)
         if device_obj is not None:
@@ -202,8 +201,8 @@ class DeviceContainer(_DeviceContainerBase):
 
         Args:
             cid (str): The cid of the device to check.
-            sub_device_no (int): The sub_device_no of the device to check, defaults to 0
-                for most devices.
+            sub_device_no (int | None): The sub_device_no of the device to check,
+                defaults to None.
 
         Returns:
             bool: True if the device exists, False otherwise.
@@ -293,7 +292,7 @@ class DeviceContainer(_DeviceContainerBase):
         """
         device_list = device_list_result.result.list
         for device in device_list:
-            if self.device_exists(device.cid, device.subDeviceNo) not in self._data:
+            if not self.device_exists(device.cid, device.subDeviceNo):
                 self.add_device_from_model(device, manager)
 
     @property
@@ -370,8 +369,8 @@ class DeviceContainer(_DeviceContainerBase):
 
 
 DeviceContainerInstance = DeviceContainer()
-"""Singleton instance of the DeviceContainer class.
+"""Module-level instance of the DeviceContainer class.
 
-This attribute should be imported by the `vesync` module and
-not the `DeviceContainer` class directly.
+Not used by the library: each `VeSync` manager creates its own `DeviceContainer`,
+available as `manager.devices`.
 """

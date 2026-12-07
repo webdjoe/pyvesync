@@ -1,23 +1,31 @@
-files: 'src/pyvesync/.*\.py$'
 ci:
   autoupdate_commit_msg: "chore: pre-commit autoupdate"
 repos:
 - repo: https://github.com/pre-commit/pre-commit-hooks
   rev: v6.0.0
   hooks:
+  # check-yaml and check-toml check every YAML and TOML file; --unsafe allows
+  # the python tag in mkdocs.yml. The other hooks apply to src/pyvesync only.
   - id: check-yaml
+    args: [ --unsafe ]
   - id: trailing-whitespace
+    files: 'src/pyvesync/.*\.py$'
   - id: end-of-file-fixer
+    files: 'src/pyvesync/.*\.py$'
   - id: check-ast
+    files: 'src/pyvesync/.*\.py$'
   - id: check-toml
 - repo: https://github.com/pre-commit/mirrors-mypy
   rev: v2.4.1
   hooks:
   - id: mypy
+    files: 'src/pyvesync/.*\.py$'
 - repo: https://github.com/astral-sh/ruff-pre-commit
   rev: v0.17.6
   hooks:
     - id: ruff-check
       args: [ --fix, --config=ruff.toml ]
+      files: 'src/pyvesync/.*\.py$'
     - id: ruff-format
       args: [ --config=ruff.toml ]
+      files: 'src/pyvesync/.*\.py$'

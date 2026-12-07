@@ -11,7 +11,12 @@ from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 import orjson
 
-from pyvesync.const import ConnectionStatus, DeviceStatus
+from pyvesync.const import (
+    DEVICE_JSON_REDACT_KEYS,
+    DEVICE_JSON_REDACTED_VALUE,
+    ConnectionStatus,
+    DeviceStatus,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +45,7 @@ class VeSyncBaseDevice(ABC, Generic[VS_STATE_T]):
             subclass of DeviceMapTemplate based on device type.
 
     Attributes:
-        state (pyvesync.base_devices.vesyncbasedevice.DeviceState): Device state object
+        state (pyvesync.base_devices.vesyncbasedevice.DeviceState): Device state object.
             Each device has a separate state base class in the base_devices module.
         last_response (ResponseInfo): Last response from API call.
         manager (VeSync): Manager object for API calls.
@@ -56,22 +61,10 @@ class VeSyncBaseDevice(ABC, Generic[VS_STATE_T]):
         current_firm_version (str): Current firmware version of device.
         latest_firm_version (str | None): Latest firmware version of device.
         device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
+        pid (str | None): Product ID of device, pulled by some devices on update.
         sub_device_no (int): Sub-device number of device.
         product_type (str): Product type of device.
-        features (dict): Features of device.
-
-    Methods:
-        set_timer: Set timer for device.
-        get_timer: Get timer for device from API.
-        clear_timer: Clear timer for device from API.
-        set_state: Set device state attribute.
-        get_state: Get device state attribute.
-        update: Update device details.
-        display: Print formatted static device info to stdout.
-        to_json: Print JSON API string
-        to_jsonb: JSON API bytes device details
-        to_dict: Return device information as a dictionary.
+        features (list[str]): Features of device.
 
     Note:
         Device states are found in the `state` attribute in a subclass of DeviceState
@@ -79,7 +72,7 @@ class VeSyncBaseDevice(ABC, Generic[VS_STATE_T]):
         base_devices module.
 
         The `last_response` attribute is used to store the last response and error
-        information from the API call. See the `pyvesync.errors` module for more
+        information from the API call. See the `pyvesync.utils.errors` module for more
         information.
     """
 
@@ -190,7 +183,10 @@ class VeSyncBaseDevice(ABC, Generic[VS_STATE_T]):
 
         Args:
             duration (int): Duration in seconds.
-            action (str | None): Action to take when timer expires.
+            action (str | None): Action to take when timer expires, `DeviceStatus.ON`
+                or `DeviceStatus.OFF` ('on' or 'off'). Devices that implement it
+                default to the opposite of the current power state when None.
+                Purifiers support only 'off'.
 
         Returns:
             bool: True if successful, False otherwise.
@@ -201,7 +197,7 @@ class VeSyncBaseDevice(ABC, Generic[VS_STATE_T]):
         return False
 
     async def get_timer(self) -> Timer | None:
-        """Get timer for device from API and set the `state.Timer` attribute.
+        """Get timer for device from API and set the `state.timer` attribute.
 
         This may not be implemented for all devices. Please open an issue
         if there is an error.
@@ -254,13 +250,17 @@ class VeSyncBaseDevice(ABC, Generic[VS_STATE_T]):
             state (bool): If True, include state in display, defaults to True.
 
         Example:
-        ```
-        Device Name:..................Living Room Lamp
-        Model:........................ESL100
-        Subdevice No:.................0
-        Type:.........................wifi
-        CID:..........................1234567890abcdef
-        ```
+            The first lines of the output. With `state=True`, the state attributes
+            follow.
+            ```
+            Device Name:.................. Living Room Lamp
+            Product Type: ................ bulb
+            Model: ....................... ESL100
+            Subdevice No: ................ None
+            Type: ........................ wifi
+            CID: ......................... 1234567890abcdef
+            ...
+            ```
         """
         # noinspection SpellCheckingInspection
         display_list = [
@@ -283,17 +283,26 @@ class VeSyncBaseDevice(ABC, Generic[VS_STATE_T]):
         if state:
             self.state.display()
 
-    def to_json(self, state: bool = True, indent: bool = True) -> str:
-        """Print JSON API string for device details.
+    def to_json(
+        self, state: bool = True, indent: bool = True, redact: bool = False
+    ) -> str:
+        """Return device details as a JSON string.
+
+        The output is not redacted unless `redact` is True, whatever the
+        manager's `redact` setting. With `redact=True` the `cid` and
+        `device_name` values are replaced by `##_REDACTED_##`. `to_dict()` is
+        never redacted.
 
         Args:
             state (bool): If True, include state in JSON output, defaults to True.
             indent (bool): If True, indent JSON output, defaults to True.
+            redact (bool): If True, replace the `cid` and `device_name` values,
+                defaults to False.
 
         Returns:
             str: JSON formatted string of device details.
         """
-        return self.to_jsonb(state, indent).decode()
+        return self.to_jsonb(state, indent, redact).decode()
 
     def to_dict(self, state: bool = True) -> dict[str, Any]:
         """Return device information as a dictionary.
@@ -319,29 +328,41 @@ class VeSyncBaseDevice(ABC, Generic[VS_STATE_T]):
         state_dict = self.state.to_dict() if state else {}
         return device_dict | state_dict
 
-    def to_jsonb(self, state: bool = True, indent: bool = True) -> bytes:
-        """JSON API bytes for device details.
+    def to_jsonb(
+        self, state: bool = True, indent: bool = True, redact: bool = False
+    ) -> bytes:
+        """Return device details as JSON bytes.
+
+        The output is not redacted unless `redact` is True, whatever the
+        manager's `redact` setting. With `redact=True` the `cid` and
+        `device_name` values are replaced by `##_REDACTED_##`.
 
         Args:
             state (bool): If True, include state in JSON output, defaults to True.
             indent (bool): If True, indent JSON output, defaults to True.
+            redact (bool): If True, replace the `cid` and `device_name` values,
+                defaults to False.
 
         Returns:
             bytes: JSON formatted bytes of device details.
 
         Example:
-            This is an example without state.
+            Some of the keys in the output of `to_jsonb(redact=True)`.
             ```
             {
-                "Device Name": "Living Room Lamp",
-                "Model": "ESL100",
-                "Subdevice No": "0",
-                "Type": "wifi",
-                "CID": "1234567890abcdef"
+              "device_name": "##_REDACTED_##",
+              "product_type": "bulb",
+              "model": "ESL100",
+              "cid": "##_REDACTED_##",
+              ...
             }
             ```
         """
         return_dict = self.to_dict(state=state)
+        if redact:
+            for key in DEVICE_JSON_REDACT_KEYS:
+                if return_dict.get(key):
+                    return_dict[key] = DEVICE_JSON_REDACTED_VALUE
         if indent:
             return orjson.dumps(
                 return_dict,
@@ -360,49 +381,13 @@ class VeSyncBaseToggleDevice(VeSyncBaseDevice, Generic[VS_STATE_T]):
         feature_map (DeviceMapTemplate): Device configuration map, will be specific
             subclass of DeviceMapTemplate based on device type.
 
-    Attributes:
-        state (pyvesync.base_devices.vesyncbasedevice.DeviceState): Device state object
-            Each device has a separate state base class in the base_devices module.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
-
-    Methods:
-        set_timer: Set timer for device.
-        get_timer: Get timer for device from API.
-        clear_timer: Clear timer for device from API.
-        set_state: Set device state attribute.
-        get_state: Get device state attribute.
-        update: Update device details.
-        display: Print formatted static device info to stdout.
-        to_json: Print JSON API string
-        to_jsonb: JSON API bytes device details
-        to_dict: Return device information as a dictionary.
-        toggle_switch: Toggle device power on or off.
-        turn_on: Turn device on.
-        turn_off: Turn device off.
-
     Note:
         Device states are found in the `state` attribute in a subclass of DeviceState
         based on the device type. The `DeviceState` subclass is located in device the
         base_devices module.
 
         The `last_response` attribute is used to store the last response and error
-        information from the API call. See the `pyvesync.errors` module for more
+        information from the API call. See the `pyvesync.utils.errors` module for more
         information.
     """
 
@@ -442,15 +427,9 @@ class DeviceState:
         connection_status (str): Connection status of device.
         device (VeSyncBaseDevice): Device object.
         device_status (str): Device status.
-        features (dict): Features of device.
+        features (list[str]): Features of device.
         last_update_ts (int): Last update timestamp in UTC, defaults to None.
-
-    Methods:
-        update_ts: Update last update timestamp.
-        to_dict: Dump state to JSON.
-        to_json: Dump state to JSON string.
-        to_jsonb: Dump state to JSON bytes.
-        as_tuple: Convert state to tuple of (name, value) tuples.
+        timer (Timer | None): Timer running on the device, None if there is none.
 
     Note:
         This cannot be instantiated directly. It should be inherited by the state class

@@ -2,6 +2,24 @@
 
 The `pyvesync` library parses the code provided in the API response to determine if the request was successful and a possible reason for failure.
 
+## Contents
+
+<!-- markdownlint-disable MD052 -->
+
+- [ResponseInfo][pyvesync.utils.errors.ResponseInfo]
+- [ErrorTypes][pyvesync.utils.errors.ErrorTypes]
+- [ErrorCodes][pyvesync.utils.errors.ErrorCodes]
+- [raise_api_errors][pyvesync.utils.errors.raise_api_errors]
+- [VeSync Exceptions](#vesync-exceptions)
+    - [VeSyncError][pyvesync.utils.errors.VeSyncError]
+    - [VeSyncLoginError][pyvesync.utils.errors.VeSyncLoginError]
+    - [VeSyncInvalidCredentialsError][pyvesync.utils.errors.VeSyncInvalidCredentialsError]
+    - [VeSyncTokenError][pyvesync.utils.errors.VeSyncTokenError]
+    - [VeSyncServerError][pyvesync.utils.errors.VeSyncServerError]
+    - [VeSyncRateLimitError][pyvesync.utils.errors.VeSyncRateLimitError]
+    - [VeSyncAPIResponseError][pyvesync.utils.errors.VeSyncAPIResponseError]
+    - [VeSyncAPIStatusCodeError][pyvesync.utils.errors.VeSyncAPIStatusCodeError]
+
 ::: pyvesync.utils.errors
     handler: python
     options:

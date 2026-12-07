@@ -24,32 +24,56 @@ logger = logging.getLogger(__name__)
 class HumidifierState(DeviceState):
     """State Class for VeSync Humidifiers.
 
-    This is the state class for all vesync humidifiers. If there are
-    new features or state attributes.
+    This is the state class for all vesync humidifiers. New features or state
+    attributes are added here.
 
     Attributes:
         auto_preference (int): Auto preference level.
         auto_stop_target_reached (bool): Automatic stop target reached.
         auto_target_humidity (int): Target humidity level.
         automatic_stop_config (bool): Automatic stop configuration.
+        breathing_lamp (BreathingLampState): Breathing lamp settings (Sprout
+            humidifier), None when not reported.
+        child_lock (bool): Child lock status.
         display_set_status (str): Display set status.
         display_status (str): Display status.
         drying_mode_auto_switch (str): Drying mode auto switch status.
         drying_mode_level (int): Drying mode level.
-        drying_mode_status (str): Drying mode status.
+        drying_mode_status (DryingModes): Drying mode status.
         drying_mode_time_remain (int): Drying mode time remaining.
-        filter_life_percent (int): Filter life percentage.
+        filter_life (int): Filter life percentage.
+        hepa_filter_life (int): HEPA filter life percentage (Sprout humidifier).
         humidity (int): Current humidity level.
         humidity_high (bool): High humidity status.
         mist_level (int): Mist level.
         mist_virtual_level (int): Mist virtual level.
-        mode (str): Current mode.
+        mode (str): Current mode, as the library key from the device's
+            `mist_modes` (for example 'auto'), not the API value. None before
+            the first update, or when the device reports a mode that is not in
+            `mist_modes`.
         nightlight_brightness (int): Nightlight brightness level.
+        nightlight_color_temp (int): Night light color temperature in Kelvin
+            (Sprout humidifier).
         nightlight_status (str): Nightlight status.
+        rgb_nightlight_status (str): RGB night light status, as reported.
+        rgb_nightlight_brightness (int): RGB night light brightness.
+        rgb_nightlight_red (int): Red value of the RGB night light color, at
+            full brightness.
+        rgb_nightlight_green (int): Green value of the RGB night light color,
+            at full brightness.
+        rgb_nightlight_blue (int): Blue value of the RGB night light color, at
+            full brightness.
+        rgb_nightlight_color_mode (str): RGB night light color mode, as
+            reported.
+        rgb_nightlight_set_time (float): Time (`time.time()`) of the last RGB
+            night light change; reported RGB values are ignored for a short
+            time after it.
         temperature (float): Current temperature.
         warm_mist_enabled (bool): Warm mist enabled status.
         warm_mist_level (int): Warm mist level.
         water_lacks (bool): Water lacks status.
+        water_lacks_drying_switch (str): Water shortage drying switch
+            (`waterShortageDryingSwitch`, Sprout humidifier), 'on' or 'off'.
         water_tank_lifted (bool): Water tank lifted status.
     """
 
@@ -216,7 +240,7 @@ class HumidifierState(DeviceState):
 
 
 class VeSyncHumidifier(VeSyncBaseToggleDevice):
-    """VeSyncHumdifier Base Class.
+    """VeSyncHumidifier Base Class.
 
     This is the base device to be inherited by all Humidifier devices.
     This class only holds the device configuration and static attributes.
@@ -224,27 +248,11 @@ class VeSyncHumidifier(VeSyncBaseToggleDevice):
 
     Attributes:
         state (HumidifierState): The state of the humidifier.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
-        mist_levels (list): List of mist levels.
-        mist_modes (list): List of mist modes.
-        target_minmax (tuple): Tuple of target min and max values.
-        warm_mist_levels (list): List of warm mist levels.
+        mist_levels (list[int]): List of mist levels.
+        mist_modes (dict[str, str]): Mist modes, mapping the library mode key
+            to the API value.
+        target_minmax (tuple[int, int]): Minimum and maximum target humidity.
+        warm_mist_levels (list[int]): List of warm mist levels.
 
     """
 
@@ -443,7 +451,8 @@ class VeSyncHumidifier(VeSyncBaseToggleDevice):
         """Set Humidifier Target Humidity.
 
         Args:
-            humidity (int): Target humidity level.
+            humidity (int): Target humidity level, within `self.target_minmax`
+                (inclusive). Values outside it return False without a request.
 
         Returns:
             bool: Success of request.
@@ -456,7 +465,8 @@ class VeSyncHumidifier(VeSyncBaseToggleDevice):
         """Set Humidifier night light brightness.
 
         Args:
-            brightness (int): Target night light brightness.
+            brightness (int): Target night light brightness, 0 to 100. 0 turns
+                the night light off.
 
         Returns:
             bool: Success of request.
@@ -494,6 +504,8 @@ class VeSyncHumidifier(VeSyncBaseToggleDevice):
     ) -> bool:
         """Set RGB nightlight state and color.
 
+        An argument left as None keeps the last known value from `state`.
+
         Args:
             power: Turn nightlight on (True) or off (False).
             brightness: Brightness level (0-100).
@@ -515,7 +527,8 @@ class VeSyncHumidifier(VeSyncBaseToggleDevice):
         """Set Humidifier Warm Level.
 
         Args:
-            warm_level (int): Target warm level.
+            warm_level (int): Target warm level, one of `self.warm_mist_levels`.
+                Other values return False without a request.
 
         Returns:
             bool: Success of request.

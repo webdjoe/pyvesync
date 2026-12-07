@@ -8,9 +8,9 @@ import enum
 class IntEnumMixin(enum.IntEnum):
     """Mixin class to handle missing enum values.
 
-    Adds __missing__ method using the `extend_enum` function to
-    return a new enum member with the name "UNKNOWN" and the
-    missing value.
+    Overrides `_missing_` so that looking up an unknown value returns a
+    pseudo-member with the name "UNKNOWN" and the missing value, instead of
+    raising `ValueError`. The pseudo-member is not added to the enum.
     """
 
     @classmethod

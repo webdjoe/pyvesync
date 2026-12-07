@@ -25,7 +25,7 @@ class ResponseSwitchDetails(ResponseCodeModel):
 
 @dataclass
 class InternalSwitchResult(ResponseBaseModel):
-    """Dimmer Status Response Dict."""
+    """Wall switch details result model."""
 
     deviceStatus: str
     connectionStatus: str
@@ -60,7 +60,7 @@ class DimmerRGB:
 
 @dataclass
 class RequestSwitchBase(RequestBypassV1):
-    """Base Dimmer Request Dict.
+    """Base switch and dimmer request model.
 
     Inherits from RequestBypassV1 to include the common fields for all requests.
     """
@@ -68,7 +68,7 @@ class RequestSwitchBase(RequestBypassV1):
 
 @dataclass
 class RequestDimmerBrightness(RequestBypassV1):
-    """Dimmer Status Request Dict."""
+    """Dimmer brightness request model (`dimmerBrightnessCtl`)."""
 
     brightness: str
 
@@ -80,7 +80,7 @@ class RequestDimmerDetails(RequestBypassV1):
 
 @dataclass
 class RequestSwitchStatus(RequestBypassV1):
-    """Dimmer Details Request Dict."""
+    """Wall switch power request model (`deviceStatus`)."""
 
     status: str
     switchNo: int
@@ -88,13 +88,16 @@ class RequestSwitchStatus(RequestBypassV1):
 
 @dataclass
 class RequestDimmerStatus(RequestBypassV1):
-    """Dimmer Status Request Dict."""
+    """Dimmer status request model.
+
+    Used for the power switch, indicator light and RGB backlight requests.
+    """
 
     status: str
     rgbValue: dict | None = None
 
     class Config(BaseConfig):  # type: ignore[override]
-        """Dimmer Indicator Control Config Dict."""
+        """Omit None and default values, such as an unset `rgbValue`."""
 
         omit_none = True
         omit_default = True

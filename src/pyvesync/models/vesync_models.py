@@ -63,7 +63,7 @@ class RequestGetTokenModel(RequestBaseModel):
 class RespGetTokenResultModel(ResponseBaseModel):
     """Model for the 'result' field in auth response with authorizeCode and account ID.
 
-    This class is referenced by the `ResponseAuthModel` class.
+    This class is referenced by the `ResponseLoginModel` class.
     """
 
     accountID: str
@@ -124,11 +124,11 @@ class RespLoginTokenResultModel(ResponseBaseModel):
 class ResponseLoginModel(ResponseCodeModel):
     """Model for the login response.
 
-    Inherits from `BaseResultModel`. The `BaseResultModel` class provides the
-    defaults "code" and "msg" fields for the response.
+    Inherits from `ResponseCodeModel`. The `ResponseCodeModel` class provides the
+    `traceId`, `code` and `msg` fields for the response.
 
     Attributes:
-        result: ResponseLoginResultModel
+        result: RespLoginTokenResultModel | RespGetTokenResultModel
             The inner model for the 'result' field in the login response.
 
     Examples:
@@ -147,7 +147,7 @@ class ResponseLoginModel(ResponseCodeModel):
             }
         }
         b = ResponseLoginModel.from_dict(a)
-        account_id = b.result.accountId
+        account_id = b.result.accountID
         token = b.result.token
         ```
     """
@@ -192,9 +192,9 @@ class ResponseDeviceDetailsModel(ResponseBaseModel):
 
     Populates the 'list' field in the `InternalDeviceListResult`.
 
-    Certain Devices have device status information in the `deviceProp` or `extension`
-    fields. This model flattens those fields into the `deviceStatus` and
-    `connectionStatus` fields before deserialization.
+    Certain devices have device status information in the `deviceProp` field. This
+    model flattens that field into the `deviceStatus`, `connectionStatus` and `macID`
+    fields before deserialization. The `extension` field is kept as a nested model.
     """
 
     deviceRegion: str
@@ -253,18 +253,16 @@ class InternalDeviceListResult(ResponseBaseModel):
 class ResponseDeviceListModel(ResponseCodeModel):
     """Device list response model.
 
-    Inherits from `BaseResultModel`. The `BaseResultModel` class provides the
-    defaults "code" and "msg" fields for the response.
+    Inherits from `ResponseCodeModel`. The `ResponseCodeModel` class provides the
+    `traceId`, `code` and `msg` fields for the response.
 
     Attributes:
         result: InternalDeviceListResult
             The inner model for the 'result' field in the device list response.
-        module: str | None
-        stacktrace: str | None
 
     Notes:
-        See the `DeviceListResultModel` and `DeviceListDeviceModel` classes for
-        the inner model of the 'result' field.
+        See the `InternalDeviceListResult` and `ResponseDeviceDetailsModel` classes
+        for the inner model of the 'result' field.
     """
 
     result: InternalDeviceListResult
@@ -274,7 +272,7 @@ class ResponseDeviceListModel(ResponseCodeModel):
 class InternalDeviceListExtension(ResponseBaseModel):
     """Internal Optional 'extension' field in device list response.
 
-    Used by the `InnerRespDeviceListDevModel` class to populate
+    Used by the `ResponseDeviceDetailsModel` class to populate
     the extension field in the device list response.
     """
 
@@ -386,8 +384,8 @@ class RequestDeviceConfiguration(RequestBaseModel):
 class ResponseDeviceConfiguration(ResponseCodeModel):
     """Model for the device configuration response.
 
-    Inherits from `BaseResultModel`. The `BaseResultModel` class provides the
-    defaults "code" and "msg" fields for the response.
+    Inherits from `ResponseCodeModel`. The `ResponseCodeModel` class provides the
+    `traceId`, `code` and `msg` fields for the response.
 
     Attributes:
         result: dict

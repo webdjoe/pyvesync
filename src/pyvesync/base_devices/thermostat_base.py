@@ -37,6 +37,31 @@ class ThermostatState(DeviceState):
         device (VeSyncThermostat): The thermostat device.
         details (ResponseDeviceDetailsModel): The thermostat device details.
         feature_map (ThermostatMap): The thermostat feature map.
+
+    Attributes:
+        alert_status (int): Alert status (`alertStatus`).
+        battery_level (int): Battery level. Not read from the API, so it stays None.
+        configuration (ThermostatMinorDetails): Configuration from
+            `get_configuration()`, None until it is called.
+        cool_to_temp (int): Cool-to temperature (`coolToTemp`).
+        deadband (int): Deadband (`deadband`).
+        eco_type (ThermostatEcoTypes): Eco type.
+        fan_mode (ThermostatFanModes): Fan mode.
+        fan_status (ThermostatFanStatus): Fan status.
+        filter_life (int): Filter life. Not read from the API, so it stays None.
+        heat_to_temp (int): Heat-to temperature (`heatToTemp`).
+        hold_end_time (int): Hold end time (`holdEndTime`).
+        hold_option (ThermostatHoldOptions): Hold option.
+        humidity (int): Humidity.
+        lock_status (bool): Lock status, defaults to False.
+        routine_running_id (int): ID of the running routine.
+        routines (list[ThermostatSimpleRoutine]): Routines, defaults to an empty
+            list.
+        schedule_or_hold (ThermostatScheduleOrHoldOptions): Schedule or hold option.
+        temperature (float): Temperature.
+        temperature_unit (str): Temperature unit (`tempUnit`).
+        work_mode (ThermostatWorkModes): Work mode.
+        work_status (ThermostatWorkStatusCodes): Work status.
     """
 
     __slots__ = (
@@ -124,6 +149,13 @@ class VeSyncThermostat(VeSyncBaseDevice):
         details (ResponseDeviceDetailsModel): The thermostat device details.
         manager (VeSync): The VeSync manager instance.
         feature_map (ThermostatMap): The thermostat feature map.
+
+    Attributes:
+        state (ThermostatState): Thermostat state object.
+        eco_types (list[int]): Eco types, from the device map.
+        fan_modes (list[int]): Fan modes, from the device map.
+        hold_options (list[int]): Hold options, from the device map.
+        supported_work_modes (list[int]): Work modes, from the device map `modes`.
     """
 
     __slots__ = ('eco_types', 'fan_modes', 'hold_options', 'supported_work_modes')

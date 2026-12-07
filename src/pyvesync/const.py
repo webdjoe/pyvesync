@@ -4,14 +4,15 @@ All device states and information are defined by Enums in this module.
 
 Attributes:
     DEFAULT_LANGUAGE (str): Default language for the VeSync app.
-    API_BASE_URL (str): Base URL for the VeSync API. If not specified,
-        a region-specific API URL is automatically selected.
-    API_TIMEOUT (int): Timeout for API requests.
-    USER_AGENT (str): User agent for API requests.
-    DEFAULT_TZ (str): Default timezone for VeSync devices, updated by API after
-        login.
-    DEFAULT_REGION (str): Default region for VeSync devices,
-        updated by API when retrieving devices.
+    API_BASE_URL (str): Not used by the library; kept for backward compatibility.
+        The API URL comes from the account's region (`REGION_API_MAP`).
+    API_TIMEOUT (int): Not used by the library; kept for backward compatibility.
+        No request timeout is set.
+    USER_AGENT (str): Not used by the library; kept for backward compatibility.
+    DEFAULT_TZ (str): Default time zone for the `VeSync` `time_zone` argument.
+        Login does not change it.
+    DEFAULT_REGION (str): Default country code for the `VeSync` `country_code`
+        argument. Login sets the account's country code from the API.
     APP_VERSION (str): Version of the VeSync app.
     APP_ID (str): ID of the app. VeSync uses a random 8-letter string, but any non-empty
         string works.
@@ -41,10 +42,12 @@ REAUTH_WINDOW_SECONDS = 300
 """Window for `MAX_API_REAUTH_RETRIES`; the count starts over once it passes."""
 API_TOKEN_KEYS = ('token', 'tk')
 """Request body (`token`) and header (`tk`) keys that carry the login token."""
+DEVICE_JSON_REDACT_KEYS = ('cid', 'device_name')
+"""Device `to_json()` / `to_jsonb()` keys replaced when called with `redact=True`."""
+DEVICE_JSON_REDACTED_VALUE = '##_REDACTED_##'
+"""Replacement value for `DEVICE_JSON_REDACT_KEYS`, matching the log redaction."""
 DEFAULT_LANGUAGE = 'en'
-API_BASE_URL = None  # Global URL (non-EU regions): "https://smartapi.vesync.com"
-# If device is out of reach, the cloud api sends a timeout response after 7 seconds,
-# using 8 here so there is time enough to catch that message
+API_BASE_URL = None  # Unused, kept for backward compatibility
 API_BASE_URL_US = 'https://smartapi.vesync.com'
 API_BASE_URL_EU = 'https://smartapi.vesync.eu'
 REGION_API_MAP = {
@@ -52,8 +55,8 @@ REGION_API_MAP = {
     'EU': API_BASE_URL_EU,
 }
 NON_EU_COUNTRY_CODES = ['US', 'CA', 'MX', 'JP']
-API_TIMEOUT = 8
-USER_AGENT = (
+API_TIMEOUT = 8  # Unused, kept for backward compatibility
+USER_AGENT = (  # Unused, kept for backward compatibility
     'VeSync/3.2.39 (com.etekcity.vesyncPlatform; build:5; iOS 15.5.0) Alamofire/5.2.1'
 )
 DEFAULT_TZ = 'America/New_York'
@@ -174,7 +177,8 @@ class StrFlag(StrEnum):
 class NightlightStatus(StrEnum):
     """Nightlight status for VeSync devices.
 
-    Values can be converted to int and bool.
+    Values can be converted to bool (ON and AUTO are True). Only ON and OFF can
+    be converted to int; `int()` of AUTO or UNKNOWN raises ValueError.
 
     Attributes:
         ON: Nightlight is on.
@@ -478,30 +482,27 @@ class AirQualityLevel(Enum):
 
     Methods:
         from_string(value: str | None) -> AirQualityLevel:
-            Convert string value to corresponding integer.
+            Return the member for a string value, or UNKNOWN.
         from_int(value: int | None) -> AirQualityLevel:
-            Convert integer value to corresponding string.
+            Return the member for an integer value, or UNKNOWN.
 
     Note:
         Alias for "very good" is "excellent".
+        Alias for "fine" is "moderate".
         Alias for "bad" is "poor".
 
     Usage:
         ```python
-        AirQualityLevels.EXCELLENT
-        # <AirQualityLevels.EXCELLENT: 1>
-        AirQualityLevels.from_string("excellent")
+        AirQualityLevel.EXCELLENT
+        # <AirQualityLevel.EXCELLENT: 1>
+        AirQualityLevel.from_string("excellent")
+        # <AirQualityLevel.EXCELLENT: 1>
+        AirQualityLevel.from_int(2)
+        # <AirQualityLevel.GOOD: 2>
+        int(AirQualityLevel.EXCELLENT)
         # 1
-        AirQualityLevels.from_int(1)
+        str(AirQualityLevel.EXCELLENT)
         # "excellent"
-        int(AirQualityLevels.EXCELLENT)
-        # 1
-        str(AirQualityLevels.EXCELLENT)
-        # "excellent"
-        from_string("good")
-        # <AirQualityLevels.GOOD: 2>
-        from_int(2)
-        # "good"
         ```
     """
 
@@ -521,15 +522,15 @@ class AirQualityLevel(Enum):
 
     @classmethod
     def from_string(cls, value: str | None) -> AirQualityLevel:
-        """Convert string value to corresponding integer.
+        """Return the member for a string value.
 
         Get enum from string value to normalize different values of the same
-        format.
+        format. The match ignores case.
 
         Note:
             Values are excellent, good, moderate and poor. Aliases are:
-            very good for excellent and bad for poor. Unknown is returned
-            if value is None or not in the list.
+            very good for excellent, fine for moderate, and bad for poor.
+            Unknown is returned if value is None or not in the list.
         """
         _string_to_enum = MappingProxyType(
             {
@@ -537,6 +538,7 @@ class AirQualityLevel(Enum):
                 'very good': cls.EXCELLENT,  # Alias
                 'good': cls.GOOD,
                 'moderate': cls.MODERATE,
+                'fine': cls.MODERATE,  # Alias
                 'poor': cls.POOR,
                 'bad': cls.POOR,  # Alias
                 'unknown': cls.UNKNOWN,
@@ -548,7 +550,7 @@ class AirQualityLevel(Enum):
 
     @classmethod
     def from_int(cls, value: int | None) -> AirQualityLevel:
-        """Convert integer value to corresponding string."""
+        """Return the member for an integer value, or UNKNOWN if none matches."""
         if value in [itm.value for itm in cls]:
             return cls(value)
         return cls.UNKNOWN
@@ -582,6 +584,8 @@ class FanSleepPreference(StrEnum):
         TURBO: Turbo sleep mode.
         EFFICIENT: Efficient sleep mode.
         QUIET: Quiet sleep mode.
+        TEMP_SENSE: Temperature sense sleep mode.
+        KIDS: Kids sleep mode.
         UNKNOWN: Unknown sleep mode.
     """
 
@@ -616,6 +620,8 @@ class HumidifierFeatures(Features):
         WARM_MIST: Warm mist status.
         AUTO_STOP: Auto stop when target humidity is reached.
             Different from auto, which adjusts fan level to maintain humidity.
+        NIGHTLIGHT_BRIGHTNESS: Nightlight with settable brightness.
+        DRYING_MODE: Drying mode status and auto drying switch.
         RGB_NIGHTLIGHT: RGB nightlight with color control.
     """
 
@@ -646,9 +652,11 @@ class PurifierFeatures(Features):
         RESET_FILTER: Reset filter status.
         BUZZER: Button buzzer (beep) on/off; the VeSync app's Mute setting.
         AUTO_CLEAN: Pre-filter self-cleaning (Vital Pet Pro).
-        AQI_LIGHT: Air quality light ring brightness (Core 300S MaxAQ).
+        AQI_LIGHT: Air quality light ring brightness (Core 300S MaxAQ / Eleva
+            300X and Eleva 500X).
         HEALTH_PROTECT: Health Protect settings, the VeSync app's
-            "Personalized Air Purification" (Core 300S MaxAQ).
+            "Personalized Air Purification" (Core 300S MaxAQ / Eleva 300X and
+            Eleva 500X).
         QUIET_PERIOD_MODE: Quiet Period mode and Customized window can be set
             (Eleva 500X).
     """
@@ -698,7 +706,9 @@ class PurifierScreenOnType(IntEnum):
 
 
 class PurifierAqiLightMode(IntEnum):
-    """`mode` values for the Core 300S MaxAQ `setAqiLight` call (`aqiLightMode`).
+    """`mode` values for the Eleva `setAqiLight` call (`aqiLightMode`).
+
+    Used by the Core 300S MaxAQ / Eleva 300X and the Eleva 500X.
 
     The air quality light ring brightness, from the APK 6.0.10 enum
     `hoverbottommenus/a`. The library's public string is `member.name.lower()`
@@ -714,7 +724,9 @@ class PurifierAqiLightMode(IntEnum):
 
 
 class PurifierHealthProtectProfile(IntEnum):
-    """`group` values for the Core 300S MaxAQ `setHealthProtect` call.
+    """`group` values for the Eleva `setHealthProtect` call.
+
+    Used by the Core 300S MaxAQ / Eleva 300X and the Eleva 500X.
 
     The Health Protect profile ("Personalized Air Purification" in the VeSync
     app), from the APK 6.0.10 enum `protectGuide/a`, which names them
@@ -737,7 +749,9 @@ class PurifierHealthProtectProfile(IntEnum):
 
 
 class PurifierQuietPeriodMode(IntEnum):
-    """`modeIdx` values for the Core 300S MaxAQ `setQuietPeriod` call.
+    """`modeIdx` values for the Eleva `setQuietPeriod` call.
+
+    Used by the Core 300S MaxAQ / Eleva 300X and the Eleva 500X.
 
     How the Quiet Period turns on, from the APK 6.0.10 enum
     `protectDetail/i`. The library's public string is `member.name.lower()`.
@@ -879,7 +893,6 @@ class HumidifierModes(Features):
         TURBO: Turbo mode.
         PET: Pet mode.
         UNKNOWN: Unknown mode.
-        AUTOPRO: AutoPro mode.
     """
 
     AUTO = 'auto'
@@ -897,12 +910,12 @@ class FanModes(StrEnum):
     Attributes:
         AUTO: Auto mode.
         NORMAL: Normal mode.
-        MANUAL: Manual mode.
+        MANUAL: Alias of NORMAL (same value, 'normal').
         SLEEP: Sleep mode.
         TURBO: Turbo mode.
         PET: Pet mode.
+        ECO: Eco mode.
         UNKNOWN: Unknown mode.
-        ADVANCED_SLEEP: Advanced sleep mode.
     """
 
     AUTO = 'auto'
@@ -955,7 +968,9 @@ class AirFryerPresetRecipe:
     """Recipe for ``VeSyncFryer.set_mode_from_recipe()``.
 
     Get a fryer's presets with ``get_mode_recipe()`` and change them with
-    ``dataclasses.replace``. The recipe ID, name and type are sent as given.
+    ``dataclasses.replace``. The recipe ID, name and type are sent as given,
+    except on the CS358-AF, which sends its cook mode's own recipe ID, name and
+    type.
     The cook mode must be one of the fryer's modes and the times must be
     valid, otherwise ``set_mode_from_recipe()`` returns False without a
     request.
@@ -1263,7 +1278,8 @@ class AirFryerFeatures(Features):
         WHOLE_CHAMBER: Single merged basket with the divider removed
             (workChamber 3); adds ``WHOLE`` to ``supported_chambers``.
         CHAMBER_MODES: ``set_chamber_modes()`` is available: separate recipes
-            in Sync, or one recipe in both chambers in Match.
+            in Sync or Off, or one recipe in both chambers in Match. ``quit_sync()``
+            leaves Sync.
         COOK_CONFIG_SHAKE_TIME: ``startMultiCook`` cook configs include
             ``shakeTime``. Other dual-chamber fryers leave it out.
     """
@@ -1284,7 +1300,8 @@ class AirFryerCookStatus(StrEnum):
     these members; not every fryer reports every status.
 
     Attributes:
-        COOKING: Cooking. The CAF-P583S also reports keep-warm as cooking.
+        COOKING: Cooking. The CAF-P583S and CS358-AF also report keep-warm
+            (``keeping``) as cooking.
         COOK_STOP: Cook paused. The CS137/CS158 also reports it while a
             ``ready_start`` cook waits for the start button.
         COOK_END: Cook finished.
@@ -1366,7 +1383,9 @@ class AirFryerChamber(IntEnum):
             the only basket on single-chamber fryers.
         CHAMBER_2: Right chamber on the TF101S/TF102S, lower on the DC111S.
         WHOLE: Divider removed, one large basket (TwinFry models only).
-        BOTH: Both chambers cooking in sync (``workChamber`` 4).
+        BOTH: Both chambers (``workChamber`` 4). Sent with ``syncType`` SYNC
+            (finish together) by ``set_mode()`` and ``set_mode_from_recipe()``;
+            ``set_chamber_modes()`` can also send MATCH or OFF.
     """
 
     CHAMBER_1 = 1
@@ -1565,10 +1584,9 @@ class EnergyIntervals(StrEnum):
     """Energy history periods for VeSync outlets.
 
     Attributes:
-        DAILY: Daily energy history.
-        WEEKLY: Weekly energy history.
-        MONTHLY: Monthly energy history.
-        YEARLY: Yearly energy history.
+        WEEK: Weekly energy history.
+        MONTH: Monthly energy history.
+        YEAR: Yearly energy history.
     """
 
     WEEK = 'week'
@@ -1618,9 +1636,12 @@ The VeSync app shows energy history totals with four decimals.
 class DryingModes(StrEnum):
     """Drying modes for VeSync humidifiers.
 
+    The state of the drying run (`dryingState`), not the auto drying switch.
+
     Attributes:
-        ON: Drying mode is on.
-        OFF: Drying mode is off.
+        DONE: No drying run in progress (0).
+        RUNNING: Drying run in progress (1).
+        PAUSE: Drying run paused (2).
     """
 
     DONE = 'done'
@@ -1629,10 +1650,10 @@ class DryingModes(StrEnum):
 
     @classmethod
     def from_int(cls, value: int) -> DryingModes | None:
-        """Convert integer value to corresponding string.
+        """Return the member for an API integer value.
 
-        If value is 1, return ON and if 0, return OFF.
-        If value is -999, return NOT_SUPPORTED.
+        0 returns DONE, 1 returns RUNNING and 2 returns PAUSE. Any other value
+        returns None.
         """
         if value == 0:
             return cls.DONE

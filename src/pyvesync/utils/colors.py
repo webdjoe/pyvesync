@@ -17,8 +17,8 @@ class RGB:
     """RGB color space dataclass, for internal use in `utils.colors.Color` dataclass.
 
     Does not perform any validation, it should not be used directly. Used as an
-    attribute in the :obj:`pyvesync.helpers.Color` dataclass. This should only be
-    used through the :obj:`Color` dataclass with the Color.from_rgb(red, green, blue)
+    attribute in the `pyvesync.utils.colors.Color` dataclass. This should only be
+    used through the `Color` dataclass with the Color.from_rgb(red, green, blue)
     classmethod.
 
     Attributes:
@@ -67,11 +67,11 @@ class HSV:
     classmethod or Color.rgb_to_hsv(red, green, blue) method.
 
     Attributes:
-        hue (float): The hue component of the color, typically in the range [0, 360).
+        hue (float): The hue component of the color, in the range [0, 360].
         saturation (float): The saturation component of the color,
-            typically in the range [0, 1].
+            in the range [0, 100].
         value (float): The value (brightness) component of the color,
-            typically in the range [0, 1].
+            in the range [0, 100].
     """
 
     hue: float
@@ -114,12 +114,12 @@ class Color:
     values in RGB and HSV.
 
     Args:
-        color_object (HSV | RGB): Named tuple with color values.
+        color_object (HSV | RGB): HSV or RGB dataclass with color values.
 
     Attributes:
-        hsv (namedtuple): hue (0-360), saturation (0-100), value (0-100)
+        hsv (HSV): hue (0-360), saturation (0-100), value (0-100)
             see [`HSV dataclass`][pyvesync.utils.colors.HSV]
-        rgb (namedtuple): red (0-255), green (0-255), blue (0-255)
+        rgb (RGB): red (0-255), green (0-255), blue (0-255)
             see [`RGB dataclass`][pyvesync.utils.colors.RGB]
     """
 
@@ -129,7 +129,7 @@ class Color:
         self,
         color_object: HSV | RGB,
     ) -> None:
-        """Check HSV or RGB Values and create named tuples."""
+        """Set the HSV and RGB dataclasses from the color object."""
         if isinstance(color_object, HSV):
             self.hsv = color_object
             self.rgb = self.hsv_to_rgb(*self.hsv.to_tuple())
@@ -191,11 +191,11 @@ class Color:
 
         Args:
             hue (float): The hue component of the color,
-                in the range [0, 360).
+                in the range [0, 360].
             saturation (float): The saturation component of the color,
-                typically in the range [0, 1].
+                in the range [0, 100].
             value (float): The value (brightness) component of the color,
-                typically in the range [0, 1].
+                in the range [0, 100].
 
         Returns:
             Color | None: A Color object with the appropriate color values in RGB and HSV,
@@ -213,11 +213,11 @@ class Color:
         """Convert HSV to RGB.
 
         Args:
-            hue (float): The hue component of the color, in the range [0, 360).
+            hue (float): The hue component of the color, in the range [0, 360].
             saturation (float): The saturation component of the color,
-                in the range [0, 1].
+                in the range [0, 100].
             value (float): The value (brightness) component of the color,
-                in the range [0, 1].
+                in the range [0, 100].
 
         Returns:
             RGB: An RGB dataclass with red, green, and blue components.
