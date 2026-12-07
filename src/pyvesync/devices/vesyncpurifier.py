@@ -160,8 +160,6 @@ class VeSyncAirBypass(BypassV2Mixin, VeSyncPurifier):
 
     async def set_timer(self, duration: int, action: str | None = None) -> bool:
         action = DeviceStatus.OFF  # No other actions available for this device
-        if self.state.device_status != DeviceStatus.ON:
-            _LOGGER.debug("Can't set timer when device is off")
         payload_data = {'action': str(action), 'total': duration}
         r_dict = await self.call_bypassv2_api('addTimer', payload_data)
         resp_model = process_bypassv2_result(
@@ -192,8 +190,6 @@ class VeSyncAirBypass(BypassV2Mixin, VeSyncPurifier):
         return True
 
     async def set_auto_preference(self, preference: str, room_size: int = 800) -> bool:
-        if self.state.device_status != DeviceStatus.ON:
-            _LOGGER.debug("Can't set auto preference when device is off")
         payload_data = {'type': preference, 'room_size': room_size}
         r_dict = await self.call_bypassv2_api('setAutoPreference', payload_data)
         r = Helpers.process_dev_response(_LOGGER, 'set_auto_preference', self, r_dict)
@@ -487,15 +483,19 @@ class VeSyncAirBaseV2(VeSyncAirBypass):
         return await self.toggle_light_detection(toggle)
 
     async def toggle_light_detection(self, toggle: bool | None = None) -> bool:
-        """Enable/Disable Light Detection Feature."""
-        if bool(self.state.light_detection_status) == toggle:
-            _LOGGER.debug(
-                'Light detection is already %s', self.state.light_detection_status
-            )
-            return True
+        """Turn light detection on or off.
 
+        Sent without checking the cached state.
+
+        Args:
+            toggle (bool | None): True to turn light detection on, False to
+                turn it off. If None, flip `state.light_detection_switch`.
+
+        Returns:
+            bool: True if successful, False otherwise.
+        """
         if toggle is None:
-            toggle = not bool(self.state.light_detection_status)
+            toggle = self.state.light_detection_switch != DeviceStatus.ON
         payload_data = {'lightDetectionSwitch': int(toggle)}
         r_dict = await self.call_bypassv2_api('setLightDetection', payload_data)
         r = Helpers.process_dev_response(_LOGGER, 'set_light_detection', self, r_dict)
@@ -508,11 +508,7 @@ class VeSyncAirBaseV2(VeSyncAirBypass):
 
     async def toggle_switch(self, toggle: bool | None = None) -> bool:
         if toggle is None:
-            toggle = not bool(self.state.device_status)
-        if toggle == bool(self.state.device_status):
-            _LOGGER.debug('Purifier is already %s', self.state.device_status)
-            return True
-
+            toggle = self.state.device_status != DeviceStatus.ON
         payload_data = {'powerSwitch': int(toggle), 'switchIdx': 0}
         r_dict = await self.call_bypassv2_api('setSwitch', payload_data)
         r = Helpers.process_dev_response(_LOGGER, 'toggle_switch', self, r_dict)
@@ -547,14 +543,17 @@ class VeSyncAirBaseV2(VeSyncAirBypass):
         return True
 
     async def toggle_display(self, mode: bool) -> bool:
-        if bool(self.state.light_detection_status):
-            _LOGGER.error('Cannot set display when light detection is enabled')
-            return False
+        """Turn the display on or off.
 
-        if bool(self.state.display_set_status) == mode:
-            _LOGGER.debug('Display is already %s', mode)
-            return True
+        Sent without checking the cached state or light detection; the device
+        may ignore it while light detection controls the screen.
 
+        Args:
+            mode (bool): True to turn the display on, False to turn it off.
+
+        Returns:
+            bool: True if successful, False otherwise.
+        """
         payload_data = {'screenSwitch': int(mode)}
         r_dict = await self.call_bypassv2_api('setDisplay', payload_data)
 
@@ -1107,10 +1106,6 @@ class VeSyncAirVitalPet(VeSyncAirTimerV2):  # pylint: disable=too-many-ancestors
         Returns:
             bool: True if successful, False otherwise.
         """
-        if bool(self.state.display_set_status) == mode:
-            _LOGGER.debug('Display is already %s', mode)
-            return True
-
         payload_data: dict[str, int]
         if not mode:
             payload_data = {'screenSwitch': int(DeviceStatus.OFF)}
