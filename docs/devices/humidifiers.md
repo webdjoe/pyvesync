@@ -21,15 +21,17 @@
 
 `humidifier.mist_modes` maps each mode the model has to the string the API
 uses. Pass the mode name (a `HumidifierModes` value: `'auto'`, `'sleep'`,
-`'manual'`, or `'humidity'` on the Superior 6000S) to `set_mode()`.
+`'manual'`, `'humidity'` on the Superior 6000S, or `'fan'` on the Superior Studio
+450S) to `set_mode()`.
 `set_auto_mode()`, `set_manual_mode()` and `set_sleep_mode()` return `False`
 when the model doesn't have that mode. `state.mode` holds the name of the mode
 the device reports; a mode that isn't in `mist_modes` is logged as a warning and
 reads as `None`.
 
 The API strings differ by model. Auto sends `humidity` on the LV600S
-(LUH-A602S and LUH-A603S) and `autoPro` on the Superior 6000S and the Sprout
-Humidifier. The Superior 6000S also has a separate Humidity mode.
+(LUH-A602S and LUH-A603S) and `autoPro` on the Superior 6000S, the Superior Studio 450S and the Sprout
+Humidifier. The Superior 6000S also has a separate Humidity mode, and the
+Superior Studio 450S has a fan-only Fan mode.
 
 `set_humidity()` sets the target humidity, which must be within
 `humidifier.target_minmax`:
