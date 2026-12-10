@@ -29,9 +29,14 @@ the device reports; a mode that isn't in `mist_modes` is logged as a warning and
 reads as `None`.
 
 The API strings differ by model. Auto sends `humidity` on the LV600S
-(LUH-A602S and LUH-A603S) and `autoPro` on the Superior 6000S, the Superior Studio 450S and the Sprout
-Humidifier. The Superior 6000S also has a separate Humidity mode, and the
-Superior Studio 450S has a fan-only Fan mode.
+(LUH-A602S and LUH-A603S) and `autoPro` on the Superior 6000S, the Superior
+Studio 450S and the Sprout Humidifier. The Superior 6000S also has a separate
+Humidity mode, and the Superior Studio 450S has a Fan mode.
+
+The Superior Studio 450S only accepts a mist level in Fan mode. In Auto the
+device refuses `set_mist_level()` and the method returns `False`, with
+`last_response` holding `BYPASS_CANNOT_SET_LEVEL`. Call `set_mode('fan')`
+first.
 
 `set_humidity()` sets the target humidity, which must be within
 `humidifier.target_minmax`:
