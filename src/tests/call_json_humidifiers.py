@@ -285,7 +285,7 @@ HUMIDIFIER_DETAILS: dict[str, Any] = {
         "targetHumidity": HumidifierDefaults.target_humidity,
         "virtualLevel": 18,
         "mistLevel": HumidifierDefaults.mist_level,
-        "workMode": HumidifierDefaults.humidifier_mode.value,
+        "workMode": "fan",  # manual mode; this model reports it as "fan"
         "waterLacksState": int(HumidifierDefaults.water_lacks),
         "waterTankLifted": int(HumidifierDefaults.water_tank_lifted),
         "autoStopSwitch": int(HumidifierDefaults.auto_stop),

@@ -933,7 +933,6 @@ class HumidifierModes(Features):
         SLEEP: Sleep mode.
         TURBO: Turbo mode.
         PET: Pet mode.
-        FAN: Fan mode (Superior Studio 450S), where the mist level can be set.
         UNKNOWN: Unknown mode.
     """
 
@@ -943,7 +942,6 @@ class HumidifierModes(Features):
     SLEEP = 'sleep'
     TURBO = 'turbo'
     PET = 'pet'
-    FAN = 'fan'
     UNKNOWN = 'unknown'
 
 
