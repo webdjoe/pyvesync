@@ -12,6 +12,7 @@
     - [VeSync 200S/300S Humidifiers][pyvesync.devices.vesynchumidifier.VeSyncHumid200300S] - Classic 300S, Dual 200S, LV600S (LUH-A602S), OasisMist 4.5L and OasisMist 600S
     - [VeSync Classic 200S Humidifier][pyvesync.devices.vesynchumidifier.VeSyncHumid200S] - The 200S/300S class with its own `toggle_display()`
     - [VeSync Superior 6000S Humidifiers][pyvesync.devices.vesynchumidifier.VeSyncSuperior6000S]
+    - [VeSync Superior Studio 450S Humidifiers][pyvesync.devices.vesynchumidifier.VeSyncSuperiorStudio450S] - The 6000S class that also reads live state from the device list
     - [VeSync OasisMist 1000S Humidifiers][pyvesync.devices.vesynchumidifier.VeSyncHumid1000S]
     - [VeSync Sprout Humidifiers][pyvesync.devices.vesynchumidifier.VeSyncSproutHumid]
     - [VeSync LV600S (LUH-A603S) Humidifiers][pyvesync.devices.vesynchumidifier.VeSyncLV600S]
@@ -28,8 +29,14 @@ the device reports; a mode that isn't in `mist_modes` is logged as a warning and
 reads as `None`.
 
 The API strings differ by model. Auto sends `humidity` on the LV600S
-(LUH-A602S and LUH-A603S) and `autoPro` on the Superior 6000S and the Sprout
-Humidifier. The Superior 6000S also has a separate Humidity mode.
+(LUH-A602S and LUH-A603S) and `autoPro` on the Superior 6000S, the Superior
+Studio 450S and the Sprout Humidifier. Manual sends `fan` on the Superior Studio
+450S, which reports its manual mode under that name. The Superior 6000S also
+has a separate Humidity mode.
+
+The Superior Studio 450S does not accept a mist level in Auto mode. The device
+refuses `set_mist_level()` and the method returns `False`, with `last_response`
+holding `BYPASS_CANNOT_SET_LEVEL`. Call `set_manual_mode()` first.
 
 `set_humidity()` sets the target humidity, which must be within
 `humidifier.target_minmax`:
@@ -130,6 +137,24 @@ A target outside the range returns `False` without a request.
         docstring_options:
             ignore_init_summary: true
         merge_init_into_class: false
+
+::: pyvesync.devices.vesynchumidifier.VeSyncSuperiorStudio450S
+    options:
+        toc_label: "VeSync Superior Studio 450S"
+        filters:
+            - "!^_.*"
+        summary:
+            functions: false
+        group_by_category: true
+        show_root_heading: true
+        show_root_toc_entry: true
+        show_category_heading: true
+        show_source: true
+        show_if_no_docstring: true
+        inherited_members: true
+        docstring_options:
+            ignore_init_summary: true
+        merge_init_into_class: true
 
 ::: pyvesync.devices.vesynchumidifier.VeSyncHumid1000S
     options:
