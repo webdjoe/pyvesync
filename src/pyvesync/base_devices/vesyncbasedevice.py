@@ -196,7 +196,7 @@ class VeSyncBaseDevice(ABC, Generic[VS_STATE_T]):
         logger.debug('Not implemented - set_timer')
         return False
 
-    async def get_timer(self) -> Timer | None:
+    async def get_timer(self) -> Timer | None:  # pylint: disable=useless-return
         """Get timer for device from API and set the `state.timer` attribute.
 
         This may not be implemented for all devices. Please open an issue
