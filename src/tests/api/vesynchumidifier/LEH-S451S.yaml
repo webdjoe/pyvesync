@@ -68,7 +68,7 @@ set_manual_mode:
     method: bypassV2
     payload:
       data:
-        workMode: manual
+        workMode: fan
       method: setHumidityMode
       source: APP
     phoneBrand: pyvesync
