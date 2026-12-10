@@ -417,14 +417,3 @@ class TestHumidifiers(TestBase):
             self.run_in_loop(obj.update)
         assert obj.state.mode is None
         assert "Unknown mist mode received: bogus" in self.caplog.text
-
-    def test_superior_studio_fan_mode(self):
-        """Superior Studio 450S fan-only work mode maps to HumidifierModes.FAN."""
-        from copy import deepcopy
-        from pyvesync.models.humidifier_models import Superior6000SResult
-
-        obj = self.get_device("humidifiers", "LEH-S451S")
-        details = deepcopy(call_json_humidifiers.HUMIDIFIER_DETAILS["LEH-S451S"])
-        details["workMode"] = "fan"
-        obj._set_state(Superior6000SResult.from_dict(details))
-        assert obj.state.mode == const.HumidifierModes.FAN

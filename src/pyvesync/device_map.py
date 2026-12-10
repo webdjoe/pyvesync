@@ -925,8 +925,8 @@ humidifier_modules = [
         mist_modes={
             HumidifierModes.AUTO: 'autoPro',
             HumidifierModes.SLEEP: 'sleep',
-            HumidifierModes.MANUAL: 'manual',
-            HumidifierModes.FAN: 'fan',
+            # The device accepts 'manual' but only ever reports 'fan'
+            HumidifierModes.MANUAL: 'fan',
         },
         # virtualLevel 1-34 (maxFanLevel); mistLevel 1-3 is the coarse fan band
         mist_levels=list(range(1, 35)),
