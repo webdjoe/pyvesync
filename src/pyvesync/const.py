@@ -892,7 +892,7 @@ class HumidifierModes(Features):
         SLEEP: Sleep mode.
         TURBO: Turbo mode.
         PET: Pet mode.
-        FAN: Fan only mode (evaporative humidifiers, no humidification).
+        FAN: Fan mode (Superior Studio 450S), where the mist level can be set.
         UNKNOWN: Unknown mode.
     """
 
