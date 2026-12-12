@@ -91,6 +91,33 @@ FAN_DETAILS: dict[str, dict] = {
         "displayingType": 0,
         "errorCode": 0,
     },
+    "LTF-F362S": {
+        "powerSwitch": int(FanDefaults.fan_status),
+        "workMode": FanModes.AUTO.value,
+        "manualSpeedLevel": 12,
+        "fanSpeedLevel": 3,
+        "screenState": int(FanDefaults.screen_status),
+        "screenSwitch": int(FanDefaults.screen_status),
+        "oscillationSwitch": int(FanDefaults.oscillation_status),
+        "oscillationState": int(FanDefaults.oscillation_status),
+        "muteSwitch": int(FanDefaults.mute_status),
+        "muteState": int(FanDefaults.mute_status),
+        "timerRemain": 0,
+        "temperature": 739,
+        "errorCode": 0,
+        "sleepPreference": {
+            "sleepPreferenceType": "default",
+            "oscillationSwitch": 0,
+            "initFanSpeedLevel": 0,
+            "fallAsleepRemain": 0,
+            "autoChangeFanLevelSwitch": 0,
+        },
+        "scheduleCount": 1,
+        "displayingType": 0,
+        "supportDiyMode": 1,
+        "diyModeId": 0,
+        "autoPreferenceType": "default",
+    },
     "LPF-R423S": {
         "powerSwitch": int(FanDefaults.fan_status),
         "workMode": FanDefaults.fan_mode.value,
@@ -146,12 +173,14 @@ return dictionary for a successful `fan.update()` API request.
 
 DETAILS_RESPONSES = {
     "LTF-F422S": build_bypass_v2_response(inner_result=FAN_DETAILS["LTF-F422S"]),
+    "LTF-F362S": build_bypass_v2_response(inner_result=FAN_DETAILS["LTF-F362S"]),
     "LPF-R423S": build_bypass_v2_response(inner_result=FAN_DETAILS["LPF-R423S"]),
 }
 
 
 METHOD_RESPONSES = {
     "LTF-F422S": deepcopy(FunctionResponsesV2),
+    "LTF-F362S": deepcopy(FunctionResponsesV2),
     "LPF-R423S": deepcopy(FunctionResponsesV2)
 }
 """Default responses for device methods.
