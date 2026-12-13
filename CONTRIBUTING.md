@@ -177,10 +177,10 @@ has the details.
 
 On every pull request to `dev` or `master`:
 
-- **Run Linting and Unit Tests:** `ruff check`, `pylint`, and `pytest` on
-  Python 3.11, 3.12, 3.13 and 3.14. The MkDocs build also runs on PRs to `master`.
-- **pre-commit.ci:** the pre-commit hooks, including **mypy** (mypy is not part
-  of the test workflow, so run it locally).
+- **Run Linting and Unit Tests:** `ruff check`, `pylint`, `mypy` and `pytest`
+  on Python 3.11, 3.12, 3.13 and 3.14. The MkDocs build also runs on PRs to
+  `master`.
+- **pre-commit.ci:** the pre-commit hooks, including **mypy**.
 - **Semantic Title:** the Conventional Commits PR title check.
 
 ## Getting help
