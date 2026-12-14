@@ -44,7 +44,7 @@ dev = [
     "pyyaml",
     "pylint",
     "mypy",
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     "pre-commit",
     "tox",
     "requests",
@@ -53,7 +53,7 @@ dev = [
 docs = [
     "mkdocstrings-python",
     "mkdocs",
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     "Pygments",
     "mkdocs-material",
     "mkdocstrings",
