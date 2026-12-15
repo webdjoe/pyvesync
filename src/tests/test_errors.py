@@ -86,6 +86,12 @@ def test_known_code_matches_on_thousand():
     assert info.message.endswith(' - busy')
 
 
+def test_device_is_off_message():
+    info = ErrorCodes.get_error_info(11005000)
+    assert info.name == 'BYPASS_DEVICE_IS_OFF'
+    assert info.message == 'Device is off'
+
+
 def test_unknown_lookup_does_not_change_the_shared_entry():
     ErrorCodes.get_error_info(11923000, 'first')
     info = ErrorCodes.get_error_info(11923000, 'second')
