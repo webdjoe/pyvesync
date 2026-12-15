@@ -40,6 +40,11 @@ jobs:
         run: |
           pylint src/pyvesync --output-format=text --reports=n
         continue-on-error: true
+      - name: Type check with mypy
+        id: mypy
+        run: |
+          mypy src/pyvesync
+        continue-on-error: true
       - name: Test with pytest
         id: pytest
         run: |
@@ -62,6 +67,11 @@ jobs:
 
           if [ "${{ steps.pylint.outcome }}" = "failure" ]; then
             echo "::error::Pylint failed"
+            failed=true
+          fi
+
+          if [ "${{ steps.mypy.outcome }}" = "failure" ]; then
+            echo "::error::Mypy failed"
             failed=true
           fi
 

@@ -317,9 +317,10 @@ every YAML and TOML file); `src/tests` is excluded.
 - Fill in `.github/PULL_REQUEST_TEMPLATE.md`, including the real-hardware section.
 - Do not bump `version` in `pyproject.toml` in feature or fix PRs; that happens
   in the release PR to `master`.
-- CI (`.github/workflows/RunTest.yaml`) runs ruff check, pylint and pytest on
-  Python 3.11–3.14; mkdocs build runs only on PRs to `master`. mypy is not in
-  CI. It runs through pre-commit and pre-commit.ci, so run it locally.
+- CI (`.github/workflows/RunTest.yaml`) runs ruff check, pylint, mypy and
+  pytest on Python 3.11–3.14; mkdocs build runs only on PRs to `master`. The
+  pre-commit mypy hook runs without the package's dependencies installed, so CI
+  is the full type check.
 
 ### Never commit
 

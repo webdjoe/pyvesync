@@ -320,13 +320,13 @@ Unit Tests** workflow runs:
 
 1. **Ruff**: `ruff check --output-format=github src/pyvesync`
 2. **Pylint**: `pylint src/pyvesync`
-3. **Pytest**: the full test suite on Python 3.11, 3.12, 3.13, and 3.14
-4. **MkDocs build**: only on PRs to `master` (Python 3.12)
+3. **Mypy**: `mypy src/pyvesync`, with the package's dependencies installed
+4. **Pytest**: the full test suite on Python 3.11, 3.12, 3.13, and 3.14
+5. **MkDocs build**: only on PRs to `master` (Python 3.12)
 
 The workflow fails if any of these steps fail. Separately:
 
-- **pre-commit.ci** runs the pre-commit hooks, including **mypy**. mypy is
-  not part of the test workflow, so run it locally.
+- **pre-commit.ci** runs the pre-commit hooks, including **mypy**.
 - **Semantic Title** checks the PR title.
 
 A maintainer then reviews the change against the Contribution Rules and the PR
