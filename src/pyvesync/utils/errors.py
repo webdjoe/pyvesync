@@ -753,7 +753,7 @@ class ErrorCodes:
             '11005000': ResponseInfo(
                 'BYPASS_DEVICE_IS_OFF',
                 ErrorTypes.DEVICE_ERROR,
-                'Device is offDevice is off',
+                'Device is off',
                 critical_error=True,
                 device_online=True,
             ),
