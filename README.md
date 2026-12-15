@@ -29,7 +29,7 @@ The library connects to the VeSync cloud API, which reads the state of the devic
 
 ## Installation
 
-pyvesync requires Python 3.11 or later. Install the latest release from PyPI:
+pyvesync requires Python 3.12 or later. Install the latest release from PyPI:
 
 ```bash
 pip install pyvesync
@@ -362,7 +362,7 @@ In order to test a new feature with a script, install the branch into a new virt
 ```bash
 mkdir python_test && cd python_test
 
-# Check Python version is 3.11 or higher
+# Check Python version is 3.12 or higher
 python3 --version # or python --version
 # Create a new venv
 python3 -m venv pyvesync-venv

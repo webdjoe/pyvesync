@@ -29,7 +29,7 @@ pyvesync is an asynchronous python library that interacts with devices that are 
 
 ## Installation
 
-pyvesync requires Python 3.11 or later. Install the latest release from PyPI:
+pyvesync requires Python 3.12 or later. Install the latest release from PyPI:
 
 ```bash
 pip install pyvesync
