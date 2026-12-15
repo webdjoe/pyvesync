@@ -16,6 +16,7 @@ from pyvesync.const import (
     ConnectionStatus,
     DeviceStatus,
     DryingModes,
+    HumidifierFeatures,
 )
 from pyvesync.models import humidifier_models as models
 from pyvesync.models.bypass_models import (
@@ -614,6 +615,8 @@ class VeSyncSuperior6000S(BypassV2Mixin, VeSyncHumidifier):
         return True
 
     async def toggle_automatic_stop(self, toggle: bool | None = None) -> bool:
+        if HumidifierFeatures.AUTO_STOP not in self.features:
+            return await super().toggle_automatic_stop(toggle)
         if toggle is None:
             toggle = self.state.automatic_stop_config is not True
 
