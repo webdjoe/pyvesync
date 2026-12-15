@@ -7,7 +7,7 @@ import logging
 from abc import ABC, abstractmethod
 from datetime import UTC
 from datetime import datetime as dt
-from typing import TYPE_CHECKING, Any, Generic, TypeVar
+from typing import TYPE_CHECKING, Any
 
 import orjson
 
@@ -28,11 +28,7 @@ if TYPE_CHECKING:
     from pyvesync.utils.helpers import Timer
 
 
-VS_TYPE = TypeVar('VS_TYPE', bound='VeSyncBaseDevice')
-VS_STATE_T = TypeVar('VS_STATE_T', bound='DeviceState')
-
-
-class VeSyncBaseDevice(ABC, Generic[VS_STATE_T]):
+class VeSyncBaseDevice[VS_STATE_T: 'DeviceState'](ABC):
     """Properties shared across all VeSync devices.
 
     Abstract Base Class for all VeSync devices. The device class is used solely
@@ -372,7 +368,7 @@ class VeSyncBaseDevice(ABC, Generic[VS_STATE_T]):
         return orjson.dumps(return_dict, option=orjson.OPT_NON_STR_KEYS)
 
 
-class VeSyncBaseToggleDevice(VeSyncBaseDevice, Generic[VS_STATE_T]):
+class VeSyncBaseToggleDevice[VS_STATE_T: 'DeviceState'](VeSyncBaseDevice[VS_STATE_T]):
     """Base class for VeSync devices that can be toggled on and off.
 
     Parameters:

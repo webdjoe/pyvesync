@@ -61,7 +61,7 @@ publicly; the capturing guide explains how to share them privately.
 
 ## Development setup
 
-Requires Python 3.11 or newer.
+Requires Python 3.12 or newer.
 
 ```bash
 # Fork on GitHub, then clone your fork
@@ -160,9 +160,9 @@ Or use tox (environments from `tox.ini`):
 
 ```bash
 tox                 # all environments
-tox -e 3.11         # pytest on Python 3.11 (also 3.12, 3.13, 3.14)
+tox -e 3.12         # pytest on Python 3.12 (also 3.13, 3.14)
 tox -e lint         # pylint
-tox -e flake8       # flake8 + flake8-docstrings
+tox -e flake8       # flake8
 tox -e mypy         # mypy
 tox -e ruff         # ruff check
 tox -e 3.12 -- src/tests/test_outlets.py --write_api   # pass pytest args after --
@@ -178,7 +178,7 @@ has the details.
 On every pull request to `dev` or `master`:
 
 - **Run Linting and Unit Tests:** `ruff check`, `pylint`, `mypy` and `pytest`
-  on Python 3.11, 3.12, 3.13 and 3.14. The MkDocs build also runs on PRs to
+  on Python 3.12, 3.13 and 3.14. The MkDocs build also runs on PRs to
   `master`.
 - **pre-commit.ci:** the pre-commit hooks, including **mypy**.
 - **Semantic Title:** the Conventional Commits PR title check.

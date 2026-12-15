@@ -7,7 +7,7 @@ name = "pyvesync"
 version = "3.6.0"
 description = "Async library to control VeSync devices: outlets, switches, bulbs, fans, air purifiers, humidifiers, air fryers and thermostats from Etekcity, Levoit, Cosori and other brands."
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = { text = "MIT" }
 authors = [
     { name = "Joe Trabulsy", email = "webdjoe@gmail.com" },
@@ -20,7 +20,6 @@ classifiers = [
     "Natural Language :: English",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
