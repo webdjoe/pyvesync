@@ -351,6 +351,12 @@ See [pyvesync V3](https://webdjoe.github.io/pyvesync/latest/pyvesync3/) for the 
 
 If you would like to request a new device to be added to the library, please open an issue with the [device request template](https://github.com/webdjoe/pyvesync/issues/new?template=device-request.yml). Be sure to include the device model number and a link to the product page. A packet capture or a shared device is required: either provide packet captures, or share the device temporarily with a maintainer. See the [Packet Capturing for New Device Support](https://webdjoe.github.io/pyvesync/latest/development/capturing) document for more details.
 
+For humidifiers that use the `bypassV2` API, the [dump_humidifier_status.py](./testing_scripts/dump_humidifier_status.py) script logs the raw device list entry and the `getHumidifierStatus` response for any device type, even one not yet in the device map, and writes a redacted JSON file. Attach it to the issue alongside the packet capture or shared device; it does not replace them:
+
+```bash
+python testing_scripts/dump_humidifier_status.py --email <email> --password <password> --filter <model, e.g. S451S>
+```
+
 Before filing an issue to request a new feature or device, please ensure that you will take the time to test the feature thoroughly on the physical device, either with a script or through Home Assistant.
 
 Have a bug or a general question? Submit an [issue](https://github.com/webdjoe/pyvesync/issues) or check out [discussions](https://github.com/webdjoe/pyvesync/discussions). For Home Assistant issues, please submit on that repository.
