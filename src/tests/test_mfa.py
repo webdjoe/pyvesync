@@ -266,3 +266,81 @@ def test_device_update_propagates_mfa_challenge() -> None:
                 await manager.update_all_devices()
 
     asyncio.run(run())
+
+
+def test_session_exchange_failure_does_not_resubmit_code() -> None:
+    """An exchange failure cannot cause reuse of a one-time code."""
+    from pyvesync.mfa import MFAError
+
+    async def run() -> None:
+        challenge = {
+            'code': -11257129,
+            'result': {'bizToken': 'challenge-example', 'accountID': 'account-example'},
+        }
+        verified = {'code': 0, 'result': {'authorizeCode': 'authorization-example'}}
+        with (
+            patch(
+                'pyvesync.mfa._post_wrapped',
+                new_callable=AsyncMock,
+                side_effect=[(200, challenge), (200, verified)],
+            ) as post,
+            patch(
+                'pyvesync.mfa._exchange_authorize_code',
+                new_callable=AsyncMock,
+                side_effect=MFAError('Exchange failed'),
+            ),
+        ):
+            with pytest.raises(MFAError):
+                await async_login_with_otp(
+                    object(),
+                    username='test@example.invalid',
+                    password='example',
+                    otp_code='123456',
+                    country_code='HU',
+                    time_zone='UTC',
+                )
+        assert post.await_count == 2
+
+    asyncio.run(run())
+
+
+def test_account_host_failure_before_code_uses_eu_fallback() -> None:
+    """Retry an unreachable account host only before submitting a code."""
+    from pyvesync.mfa import MFAError
+
+    async def run() -> None:
+        expected = MFASession('session-example', 'account-example', 'HU', 'EU')
+        challenge = {
+            'code': -11257129,
+            'result': {'bizToken': 'challenge-example', 'accountID': 'account-example'},
+        }
+        verified = {'code': 0, 'result': {'authorizeCode': 'authorization-example'}}
+        with (
+            patch(
+                'pyvesync.mfa._post_wrapped',
+                new_callable=AsyncMock,
+                side_effect=[
+                    MFAError('network failure'),
+                    (200, challenge),
+                    (200, verified),
+                ],
+            ) as post,
+            patch(
+                'pyvesync.mfa._exchange_authorize_code',
+                new_callable=AsyncMock,
+                return_value=expected,
+            ),
+        ):
+            result = await async_login_with_otp(
+                object(),
+                username='test@example.invalid',
+                password='example',
+                otp_code='123456',
+                country_code='HU',
+                time_zone='UTC',
+            )
+        assert result == expected
+        assert post.await_count == 3
+        assert post.await_args_list[1].kwargs['base_url'].endswith('.eu')
+
+    asyncio.run(run())

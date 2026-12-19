@@ -33,6 +33,10 @@ class MFAError(VeSyncLoginError):
     """Base error for the VeSync MFA flow."""
 
 
+class _AccountHostUnavailableError(MFAError):
+    """The account host failed before the code was submitted."""
+
+
 class MFAInvalidCodeError(MFAError):
     """The submitted authenticator code was rejected or expired."""
 
@@ -206,22 +210,25 @@ async def _login_on_account_host(  # noqa: PLR0913
     app_id = secrets.token_hex(4)
     password_hash = md5(password.encode('utf-8')).hexdigest()  # noqa: S324
 
-    status, first = await _post_wrapped(
-        session,
-        base_url=account_base,
-        endpoint=_AUTH_ENDPOINT,
-        context=_web_context(
-            method='authByPWDOrOTM',
-            time_zone=time_zone,
-            terminal_id=terminal_id,
-            app_id=app_id,
-        ),
-        data={
-            'password': password_hash,
-            'email': username,
-            'authProtocolType': 'generic',
-        },
-    )
+    try:
+        status, first = await _post_wrapped(
+            session,
+            base_url=account_base,
+            endpoint=_AUTH_ENDPOINT,
+            context=_web_context(
+                method='authByPWDOrOTM',
+                time_zone=time_zone,
+                terminal_id=terminal_id,
+                app_id=app_id,
+            ),
+            data={
+                'password': password_hash,
+                'email': username,
+                'authProtocolType': 'generic',
+            },
+        )
+    except MFAError as exc:
+        raise _AccountHostUnavailableError('Account host unavailable') from exc
     password_hash = ''
     first_result = first.get('result')
     if not isinstance(first_result, dict):
@@ -306,9 +313,7 @@ async def async_login_with_otp(
             region=region,
             time_zone=time_zone,
         )
-    except (MFAInvalidCodeError, MFARateLimitError, MFAAccountLockedError):
-        raise
-    except MFAError:
+    except _AccountHostUnavailableError:
         if region != 'EU':
             raise
     return await _login_on_account_host(
