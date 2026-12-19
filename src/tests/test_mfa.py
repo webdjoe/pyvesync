@@ -344,3 +344,71 @@ def test_account_host_failure_before_code_uses_eu_fallback() -> None:
         assert post.await_args_list[1].kwargs['base_url'].endswith('.eu')
 
     asyncio.run(run())
+
+
+def test_normal_login_mfa_and_device_discovery_together() -> None:
+    """Exercise the public manager API from the challenge through discovery."""
+    import call_json
+
+    class Response:
+        status = 200
+
+        def __init__(self, body):
+            self.body = body
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def json(self, **_kwargs):
+            return self.body
+
+    class Session:
+        def __init__(self):
+            self.responses = iter(
+                [
+                    {
+                        'code': -11257129,
+                        'result': {
+                            'bizToken': 'challenge-example',
+                            'accountID': 'account-example',
+                        },
+                    },
+                    {'code': 0, 'result': {'authorizeCode': 'authorization-example'}},
+                    {
+                        'code': 0,
+                        'result': {
+                            'token': 'session-example',
+                            'accountID': 'account-example',
+                            'countryCode': 'US',
+                            'currentRegion': 'US',
+                        },
+                    },
+                ]
+            )
+
+        def post(self, _url, **_kwargs):
+            return Response(next(self.responses))
+
+    async def run() -> None:
+        challenge = {'code': -11257129, 'result': {}}
+        devices = call_json.DeviceList.device_list_response('Core300S')
+        async with VeSync(
+            'test@example.invalid', 'example', 'US', session=Session()
+        ) as manager:
+            with patch.object(
+                VeSync,
+                'async_call_api',
+                new_callable=AsyncMock,
+                side_effect=[(challenge, 200), (devices, 200)],
+            ) as api:
+                with pytest.raises(VeSyncMFARequiredError):
+                    await manager.login()
+                assert await manager.login_with_otp('123456')
+                assert await manager.get_devices()
+                assert len(manager.devices.air_purifiers) == 1
+                assert api.await_args.kwargs['json_object']['token'] == 'session-example'
+
+    asyncio.run(run())
