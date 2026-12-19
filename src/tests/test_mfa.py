@@ -246,3 +246,23 @@ def test_expired_session_signals_mfa_once_until_code_entered() -> None:
             assert manager.token == 'new-session'
 
     asyncio.run(run())
+
+
+def test_device_update_propagates_mfa_challenge() -> None:
+    """Device task failures surface an MFA challenge to the coordinator."""
+
+    async def run() -> None:
+        async with VeSync(
+            'test@example.invalid', 'example', 'US', session=object()
+        ) as manager:
+
+            async def fail() -> None:
+                manager._mfa_required = True
+                raise VeSyncMFARequiredError('Authenticator code required')
+
+            device = type('Device', (), {'update': staticmethod(fail)})()
+            manager._device_container = [device]
+            with pytest.raises(VeSyncMFARequiredError):
+                await manager.update_all_devices()
+
+    asyncio.run(run())

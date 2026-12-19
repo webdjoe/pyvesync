@@ -476,10 +476,10 @@ class VeSync:  # pylint: disable=function-redefined
 
         Raises:
             VeSyncInvalidCredentialsError: If a re-login was rejected because
-                of the username or password, after all devices have been
-                updated. Automatic re-login has stopped, so the caller should
-                ask for new credentials.
+                of the username or password.
+            VeSyncMFARequiredError: If an authenticator code is required.
         """
+        self._raise_if_reauth_stopped()
         logger.debug('Start updating the device details one by one')
         if len(self._device_container) == 0:
             logger.error('No devices to update')
@@ -488,13 +488,17 @@ class VeSync:  # pylint: disable=function-redefined
             asyncio.create_task(device.update()) for device in self._device_container
         ]
         done, _ = await asyncio.wait(update_tasks, return_when=asyncio.ALL_COMPLETED)
-        credentials_error: VeSyncInvalidCredentialsError | None = None
+        credentials_error: (
+            VeSyncInvalidCredentialsError | VeSyncMFARequiredError | None
+        ) = None
         for task in done:
             exc = task.exception()
             if exc is None:
                 continue
             # Raised only if a re-login was rejected, not for a device response.
-            if isinstance(exc, VeSyncInvalidCredentialsError) and self._reauth_stopped:
+            if (
+                isinstance(exc, VeSyncInvalidCredentialsError) and self._reauth_stopped
+            ) or (isinstance(exc, VeSyncMFARequiredError) and self._mfa_required):
                 if credentials_error is None:
                     credentials_error = exc
                 logger.debug('Error updating device: %s', exc)
