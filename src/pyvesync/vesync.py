@@ -422,6 +422,21 @@ class VeSync:  # pylint: disable=function-redefined
                 self._reauth_stopped = False
             return success
 
+    async def login_with_otp(self, otp_code: str) -> bool:
+        """Log in using the current authenticator code.
+
+        Use after login raises VeSyncMFARequiredError. The code is used for
+        this request only and is not stored.
+        """
+        async with self._reauth_lock:
+            if self.session is None:
+                self.session = ClientSession()
+                self._close_session = True
+            await self._auth.login_with_otp(otp_code)
+            self.enabled = True
+            self._reauth_stopped = False
+            return True
+
     async def update(self) -> None:
         """Fetch updated information about devices and new device list.
 

@@ -112,6 +112,8 @@ class LibraryLogger:
 
         - token
         - authorizeCode
+        - bizToken
+        - otpCode
         - password
         - email
         - tk
@@ -144,6 +146,8 @@ class LibraryLogger:
                     r'(?<=accountID":\s")|'
                     r'(?<=authKey":\s")|'
                     r'(?<=authorizeCode":\s")|'
+                    r'(?<=bizToken":\s")|'
+                    r'(?<=otpCode":\s")|'
                     r'(?<=uuid":\s")|'
                     r'(?<=cid":\s")|'
                     r'(?<=deviceId":\s")|'

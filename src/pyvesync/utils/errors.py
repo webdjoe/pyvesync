@@ -843,6 +843,10 @@ class VeSyncLoginError(VeSyncError):
         super().__init__(msg)
 
 
+class VeSyncMFARequiredError(VeSyncLoginError):
+    """The account requires a second authentication factor."""
+
+
 class VeSyncInvalidCredentialsError(VeSyncLoginError):
     """Exception raised when the API rejects the username or password.
 

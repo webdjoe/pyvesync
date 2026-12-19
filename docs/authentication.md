@@ -99,3 +99,19 @@ asyncio.run(main())
 ```
 
 For a full list of methods and attributes, refer to the [auth](development/auth_api.md) and [vesync](development/vesync_api.md) documentation.
+
+## Authenticator-based two-factor authentication
+
+For accounts with an authenticator app, `login()` raises
+`VeSyncMFARequiredError` when the service requests a second factor. Prompt the
+user for a current code, then call `await manager.login_with_otp(code)`. The
+code is used for that attempt only and is not saved. MFA login needs an active
+internet connection; an invalid or expired code raises `MFAInvalidCodeError`
+from `pyvesync.mfa`. Applications should never log the code or challenge.
+
+When an MFA account's session expires, an interactive application must ask for
+a fresh code again. Applications can persist and restore session credentials
+using the existing credential APIs, subject to their own secure-storage rules.
+
+The account-service protocol was verified previously through Home Assistant;
+this port has automated mock coverage but has not yet been tested live.

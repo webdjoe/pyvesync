@@ -1,0 +1,214 @@
+"""Tests for the account service authenticator-code flow."""
+
+import asyncio
+from unittest.mock import AsyncMock, patch
+
+import pytest
+
+from pyvesync import VeSync
+from pyvesync.mfa import MFAInvalidCodeError, MFASession, async_login_with_otp
+from pyvesync.utils.errors import VeSyncMFARequiredError
+from pyvesync.utils.logs import LibraryLogger
+
+
+def test_login_signals_second_factor() -> None:
+    """The normal login exposes the MFA challenge as a typed error."""
+
+    async def run() -> None:
+        async with VeSync(
+            'test@example.invalid', 'example', 'US', session=object()
+        ) as manager:
+            with patch.object(
+                VeSync,
+                'async_call_api',
+                new_callable=AsyncMock,
+                return_value=({'code': -11257129, 'result': {}}, 200),
+            ):
+                with pytest.raises(VeSyncMFARequiredError):
+                    await manager.login()
+                assert not manager.enabled
+
+    asyncio.run(run())
+
+
+def test_account_flow_submits_otp_and_installs_session() -> None:
+    """Use the captured challenge and submit the code to its account endpoint."""
+
+    async def run() -> None:
+        expected = MFASession('session-example', 'account-example', 'US', 'US')
+        challenge = {
+            'code': -11257129,
+            'result': {'bizToken': 'challenge-example', 'accountID': 'account-example'},
+        }
+        verified = {'code': 0, 'result': {'authorizeCode': 'authorization-example'}}
+        with (
+            patch(
+                'pyvesync.mfa._post_wrapped',
+                new_callable=AsyncMock,
+                side_effect=[(200, challenge), (200, verified)],
+            ) as post,
+            patch(
+                'pyvesync.mfa._exchange_authorize_code',
+                new_callable=AsyncMock,
+                return_value=expected,
+            ) as exchange,
+        ):
+            result = await async_login_with_otp(
+                object(),
+                username='test@example.invalid',
+                password='example',
+                otp_code='123456',
+                country_code='US',
+                time_zone='UTC',
+            )
+        assert result == expected
+        assert post.await_count == 2
+        assert post.await_args.kwargs['data'] == {
+            'mfaMethod': 'otp',
+            'bizToken': 'challenge-example',
+            'otpCode': '123456',
+        }
+        assert exchange.await_args.kwargs['authorize_code'] == 'authorization-example'
+        async with VeSync(
+            'test@example.invalid', 'example', 'US', session=object()
+        ) as manager:
+            with patch(
+                'pyvesync.auth.async_login_with_otp',
+                new_callable=AsyncMock,
+                return_value=expected,
+            ):
+                assert await manager.login_with_otp('123456')
+            assert manager.enabled
+            assert manager.token == 'session-example'
+            assert manager.account_id == 'account-example'
+
+    asyncio.run(run())
+
+
+def test_rejected_otp_does_not_replace_credentials() -> None:
+    """A failed MFA attempt keeps the current session intact."""
+
+    async def run() -> None:
+        async with VeSync(
+            'test@example.invalid', 'example', 'US', session=object()
+        ) as manager:
+            manager.set_credentials('old-session', 'old-account', 'US', 'US')
+            with patch(
+                'pyvesync.auth.async_login_with_otp',
+                new_callable=AsyncMock,
+                side_effect=MFAInvalidCodeError('rejected'),
+            ):
+                with pytest.raises(MFAInvalidCodeError):
+                    await manager.login_with_otp('000000')
+            assert manager.token == 'old-session'
+            assert manager.account_id == 'old-account'
+
+    asyncio.run(run())
+
+
+def test_challenge_values_are_redacted() -> None:
+    """Debug redaction includes the MFA fields."""
+    data = '{"bizToken": "challenge-example", "otpCode": "123456"}'
+    with patch.object(LibraryLogger, 'shouldredact', True):
+        result = LibraryLogger.redactor(data)
+    assert 'challenge-example' not in result
+    assert '123456' not in result
+
+
+def test_full_http_flow_with_captured_response_shapes() -> None:
+    """Exercise all three HTTP exchanges without a live account."""
+
+    class Response:
+        status = 200
+
+        def __init__(self, body):
+            self.body = body
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def json(self, **_kwargs):
+            return self.body
+
+    class Session:
+        def __init__(self):
+            self.calls = []
+            self.responses = iter(
+                [
+                    {
+                        'code': -11257129,
+                        'result': {
+                            'bizToken': 'challenge-example',
+                            'accountID': 'account-example',
+                        },
+                    },
+                    {'code': 0, 'result': {'authorizeCode': 'authorization-example'}},
+                    {
+                        'code': 0,
+                        'result': {
+                            'token': 'session-example',
+                            'accountID': 'account-example',
+                            'countryCode': 'US',
+                            'currentRegion': 'US',
+                        },
+                    },
+                ]
+            )
+
+        def post(self, url, **kwargs):
+            self.calls.append((url, kwargs['json']))
+            return Response(next(self.responses))
+
+    async def run():
+        session = Session()
+        result = await async_login_with_otp(
+            session,
+            username='test@example.invalid',
+            password='example',
+            otp_code='123456',
+            country_code='US',
+            time_zone='UTC',
+        )
+        assert result == MFASession('session-example', 'account-example', 'US', 'US')
+        assert session.calls[0][0].endswith('/authByPWDOrOTM')
+        assert session.calls[1][0].endswith('/authBy2fa')
+        assert session.calls[1][1]['data'] == {
+            'mfaMethod': 'otp',
+            'bizToken': 'challenge-example',
+            'otpCode': '123456',
+        }
+        assert session.calls[2][0].endswith('/loginByAuthorizeCode4Vesync')
+        assert session.calls[2][1]['authorizeCode'] == 'authorization-example'
+
+    asyncio.run(run())
+
+
+def test_invalid_code_is_not_retried_on_another_host() -> None:
+    """A rejected code must not trigger extra login attempts."""
+
+    async def run() -> None:
+        challenge = {
+            'code': -11257129,
+            'result': {'bizToken': 'challenge-example', 'accountID': 'account-example'},
+        }
+        rejected = {'code': 1, 'msg': 'invalid code'}
+        with patch(
+            'pyvesync.mfa._post_wrapped',
+            new_callable=AsyncMock,
+            side_effect=[(200, challenge), (200, rejected)],
+        ) as post:
+            with pytest.raises(MFAInvalidCodeError):
+                await async_login_with_otp(
+                    object(),
+                    username='test@example.invalid',
+                    password='example',
+                    otp_code='000000',
+                    country_code='HU',
+                    time_zone='UTC',
+                )
+        assert post.await_count == 2
+
+    asyncio.run(run())
