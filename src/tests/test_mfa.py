@@ -212,3 +212,37 @@ def test_invalid_code_is_not_retried_on_another_host() -> None:
         assert post.await_count == 2
 
     asyncio.run(run())
+
+
+def test_expired_session_signals_mfa_once_until_code_entered() -> None:
+    """Stop automatic retries and propagate the interactive challenge."""
+
+    async def run() -> None:
+        async with VeSync(
+            'test@example.invalid', 'example', 'US', session=object()
+        ) as manager:
+            manager.set_credentials('old-session', 'old-account', 'US', 'US')
+            with patch(
+                'pyvesync.auth.VeSyncAuth.reauthenticate',
+                new_callable=AsyncMock,
+                side_effect=VeSyncMFARequiredError('Authenticator code required'),
+            ) as reauth:
+                with pytest.raises(VeSyncMFARequiredError):
+                    await manager._reauthenticate('old-session')
+                with pytest.raises(VeSyncMFARequiredError):
+                    await manager._reauthenticate('old-session')
+                assert reauth.await_count == 1
+                assert not manager.enabled
+
+            new_session = MFASession('new-session', 'old-account', 'US', 'US')
+            with patch(
+                'pyvesync.auth.async_login_with_otp',
+                new_callable=AsyncMock,
+                return_value=new_session,
+            ):
+                await manager.login_with_otp('123456')
+            manager._raise_if_reauth_stopped()
+            assert manager.enabled
+            assert manager.token == 'new-session'
+
+    asyncio.run(run())

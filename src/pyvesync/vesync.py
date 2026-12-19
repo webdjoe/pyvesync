@@ -39,6 +39,7 @@ from pyvesync.utils.errors import (
     VeSyncAPIStatusCodeError,
     VeSyncError,
     VeSyncInvalidCredentialsError,
+    VeSyncMFARequiredError,
     VeSyncServerError,
     VeSyncTokenError,
     raise_api_errors,
@@ -62,6 +63,7 @@ class VeSync:  # pylint: disable=function-redefined
         '_close_session',
         '_debug',
         '_device_container',
+        '_mfa_required',
         '_reauth_limit_logged',
         '_reauth_lock',
         '_reauth_runs',
@@ -153,6 +155,7 @@ class VeSync:  # pylint: disable=function-redefined
         self._retry_rejection_logged: tuple[int, str] | None = None
         self._reauth_runs = 0
         self._reauth_stopped = False
+        self._mfa_required = False
         self._reauth_succeeded = False
         self._reauth_lock = asyncio.Lock()
         self._close_session = False
@@ -303,6 +306,8 @@ class VeSync:  # pylint: disable=function-redefined
                 request is sent.
         """
         self._auth.set_credentials(token, account_id, country_code, region)
+        self._mfa_required = False
+        self._reauth_stopped = False
 
     def log_to_file(self, filename: str | Path, stdout: bool = True) -> None:
         """Log to file and enable debug logging.
@@ -420,6 +425,7 @@ class VeSync:  # pylint: disable=function-redefined
             if success:
                 self.enabled = True
                 self._reauth_stopped = False
+                self._mfa_required = False
             return success
 
     async def login_with_otp(self, otp_code: str) -> bool:
@@ -435,6 +441,7 @@ class VeSync:  # pylint: disable=function-redefined
             await self._auth.login_with_otp(otp_code)
             self.enabled = True
             self._reauth_stopped = False
+            self._mfa_required = False
             return True
 
     async def update(self) -> None:
@@ -570,6 +577,10 @@ class VeSync:  # pylint: disable=function-redefined
             self._reauth_succeeded = False
             try:
                 await self.auth.reauthenticate()
+            except VeSyncMFARequiredError:
+                self._mfa_required = True
+                self.enabled = False
+                raise
             except VeSyncInvalidCredentialsError:
                 # Re-raised to the caller, so no traceback in the log.
                 logger.error(  # noqa: TRY400
@@ -594,6 +605,8 @@ class VeSync:  # pylint: disable=function-redefined
         Raises:
             VeSyncInvalidCredentialsError: If re-login is stopped.
         """
+        if self._mfa_required:
+            raise VeSyncMFARequiredError('Authenticator code required')
         if self._reauth_stopped:
             msg = (
                 'Automatic re-login stopped because the username or password '
