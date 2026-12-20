@@ -6,7 +6,14 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from pyvesync import VeSync
-from pyvesync.mfa import MFAInvalidCodeError, MFASession, async_login_with_otp
+from pyvesync.const import API_BASE_URL_EU, API_BASE_URL_US
+from pyvesync.mfa import (
+    MFAError,
+    MFAInvalidCodeError,
+    MFASession,
+    async_login_with_otp,
+    _AccountHostUnavailableError,
+)
 from pyvesync.utils.errors import VeSyncMFARequiredError
 from pyvesync.utils.logs import LibraryLogger
 
@@ -43,7 +50,7 @@ def test_account_flow_submits_otp_and_installs_session() -> None:
         verified = {'code': 0, 'result': {'authorizeCode': 'authorization-example'}}
         with (
             patch(
-                'pyvesync.mfa._post_wrapped',
+                'pyvesync.mfa._post_json',
                 new_callable=AsyncMock,
                 side_effect=[(200, challenge), (200, verified)],
             ) as post,
@@ -63,7 +70,7 @@ def test_account_flow_submits_otp_and_installs_session() -> None:
             )
         assert result == expected
         assert post.await_count == 2
-        assert post.await_args.kwargs['data'] == {
+        assert post.await_args.kwargs['body']['data'] == {
             'mfaMethod': 'otp',
             'bizToken': 'challenge-example',
             'otpCode': '123456',
@@ -115,7 +122,15 @@ def test_challenge_values_are_redacted() -> None:
     assert '123456' not in result
 
 
-def test_full_http_flow_with_captured_response_shapes() -> None:
+@pytest.mark.parametrize(
+    ('country', 'region', 'app_host'),
+    [
+        ('HU', 'EU', API_BASE_URL_EU),
+        ('US', 'US', API_BASE_URL_US),
+        ('JP', 'US', API_BASE_URL_US),
+    ],
+)
+def test_full_http_flow_with_captured_response_shapes(country, region, app_host) -> None:
     """Exercise all three HTTP exchanges without a live account."""
 
     class Response:
@@ -151,8 +166,8 @@ def test_full_http_flow_with_captured_response_shapes() -> None:
                         'result': {
                             'token': 'session-example',
                             'accountID': 'account-example',
-                            'countryCode': 'US',
-                            'currentRegion': 'US',
+                            'countryCode': country,
+                            'currentRegion': region,
                         },
                     },
                 ]
@@ -169,17 +184,43 @@ def test_full_http_flow_with_captured_response_shapes() -> None:
             username='test@example.invalid',
             password='example',
             otp_code='123456',
-            country_code='US',
+            country_code=country,
             time_zone='UTC',
         )
-        assert result == MFASession('session-example', 'account-example', 'US', 'US')
+        assert result == MFASession('session-example', 'account-example', country, region)
         assert session.calls[0][0].endswith('/authByPWDOrOTM')
         assert session.calls[1][0].endswith('/authBy2fa')
-        assert session.calls[1][1]['data'] == {
-            'mfaMethod': 'otp',
-            'bizToken': 'challenge-example',
-            'otpCode': '123456',
-        }
+        first, second, exchange = [body for _, body in session.calls]
+        auth_host = app_host if country == 'JP' else 'https://accountapi.vesync.com'
+        assert [url for url, _ in session.calls] == [
+            auth_host + '/globalPlatform/api/accountAuth/v1/authByPWDOrOTM',
+            auth_host + '/globalPlatform/api/accountAuth/v1/authBy2fa',
+            app_host + '/user/api/accountManage/v1/loginByAuthorizeCode4Vesync',
+        ]
+        otp = {'mfaMethod': 'otp', 'bizToken': 'challenge-example', 'otpCode': '123456'}
+        if country == 'JP':
+            assert first['method'] == 'authByPWDOrOTM'
+            assert first['password'] != 'example'
+            assert second == {
+                **{
+                    k: v
+                    for k, v in first.items()
+                    if k not in ('email', 'password', 'authProtocolType')
+                },
+                'method': 'authBy2fa',
+                **otp,
+            }
+            assert first['terminalId'] == exchange['terminalId']
+        else:
+            assert first['context']['method'] == 'authByPWDOrOTM'
+            assert second['context']['method'] == 'authBy2fa'
+            assert (
+                first['context']['terminalId']
+                == second['context']['terminalId']
+                == exchange['terminalId']
+            )
+            assert second['data'] == otp
+        assert exchange['userCountryCode'] == country
         assert session.calls[2][0].endswith('/loginByAuthorizeCode4Vesync')
         assert session.calls[2][1]['authorizeCode'] == 'authorization-example'
 
@@ -196,7 +237,7 @@ def test_invalid_code_is_not_retried_on_another_host() -> None:
         }
         rejected = {'code': 1, 'msg': 'invalid code'}
         with patch(
-            'pyvesync.mfa._post_wrapped',
+            'pyvesync.mfa._post_json',
             new_callable=AsyncMock,
             side_effect=[(200, challenge), (200, rejected)],
         ) as post:
@@ -270,7 +311,6 @@ def test_device_update_propagates_mfa_challenge() -> None:
 
 def test_session_exchange_failure_does_not_resubmit_code() -> None:
     """An exchange failure cannot cause reuse of a one-time code."""
-    from pyvesync.mfa import MFAError
 
     async def run() -> None:
         challenge = {
@@ -280,7 +320,7 @@ def test_session_exchange_failure_does_not_resubmit_code() -> None:
         verified = {'code': 0, 'result': {'authorizeCode': 'authorization-example'}}
         with (
             patch(
-                'pyvesync.mfa._post_wrapped',
+                'pyvesync.mfa._post_json',
                 new_callable=AsyncMock,
                 side_effect=[(200, challenge), (200, verified)],
             ) as post,
@@ -306,7 +346,6 @@ def test_session_exchange_failure_does_not_resubmit_code() -> None:
 
 def test_account_host_failure_before_code_uses_eu_fallback() -> None:
     """Retry an unreachable account host only before submitting a code."""
-    from pyvesync.mfa import MFAError
 
     async def run() -> None:
         expected = MFASession('session-example', 'account-example', 'HU', 'EU')
@@ -317,10 +356,10 @@ def test_account_host_failure_before_code_uses_eu_fallback() -> None:
         verified = {'code': 0, 'result': {'authorizeCode': 'authorization-example'}}
         with (
             patch(
-                'pyvesync.mfa._post_wrapped',
+                'pyvesync.mfa._post_json',
                 new_callable=AsyncMock,
                 side_effect=[
-                    MFAError('network failure'),
+                    _AccountHostUnavailableError('network failure'),
                     (200, challenge),
                     (200, verified),
                 ],
@@ -346,7 +385,8 @@ def test_account_host_failure_before_code_uses_eu_fallback() -> None:
     asyncio.run(run())
 
 
-def test_normal_login_mfa_and_device_discovery_together() -> None:
+@pytest.mark.parametrize('country', ['JP', 'HU', 'US'])
+def test_normal_login_mfa_and_device_discovery_together(country: str) -> None:
     """Exercise the public manager API from the challenge through discovery."""
     import call_json
 
@@ -382,8 +422,8 @@ def test_normal_login_mfa_and_device_discovery_together() -> None:
                         'result': {
                             'token': 'session-example',
                             'accountID': 'account-example',
-                            'countryCode': 'US',
-                            'currentRegion': 'US',
+                            'countryCode': country,
+                            'currentRegion': 'EU' if country == 'HU' else 'US',
                         },
                     },
                 ]
@@ -396,7 +436,7 @@ def test_normal_login_mfa_and_device_discovery_together() -> None:
         challenge = {'code': -11257129, 'result': {}}
         devices = call_json.DeviceList.device_list_response('Core300S')
         async with VeSync(
-            'test@example.invalid', 'example', 'US', session=Session()
+            'test@example.invalid', 'example', country, session=Session()
         ) as manager:
             with patch.object(
                 VeSync,
@@ -407,8 +447,53 @@ def test_normal_login_mfa_and_device_discovery_together() -> None:
                 with pytest.raises(VeSyncMFARequiredError):
                     await manager.login()
                 assert await manager.login_with_otp('123456')
+                assert manager.country_code == country
+                assert manager.current_region == ('EU' if country == 'HU' else 'US')
                 assert await manager.get_devices()
                 assert len(manager.devices.air_purifiers) == 1
                 assert api.await_args.kwargs['json_object']['token'] == 'session-example'
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize('country', ['JP', 'HU'])
+@pytest.mark.parametrize(
+    ('failure', 'expected'),
+    [
+        (
+            {'code': -11231129, 'msg': 'the verification code does not match'},
+            MFAInvalidCodeError,
+        ),
+        ({'code': -11265129, 'msg': 'login temporary auth code expired'}, MFAError),
+    ],
+)
+def test_verification_and_exchange_errors(country, failure, expected):
+    """Report the failing stage without replaying a code."""
+
+    async def run():
+        responses = [
+            (200, {'code': -11257129, 'result': {'bizToken': 'challenge-example'}})
+        ]
+        if expected is MFAError:
+            responses.append(
+                (200, {'code': 0, 'result': {'authorizeCode': 'authorization-example'}})
+            )
+        responses.append((200, failure))
+        with patch('pyvesync.mfa._post_json', side_effect=responses) as post:
+            async with VeSync(
+                'test@example.invalid', 'example', country, session=object()
+            ) as manager:
+                with pytest.raises(MFAError) as error:
+                    await manager.login_with_otp('012345')
+                assert type(error.value) is expected
+                assert not manager.enabled
+                assert post.await_count == len(responses)
+                assert (
+                    sum(
+                        call.kwargs['endpoint'].endswith('/authBy2fa')
+                        for call in post.await_args_list
+                    )
+                    == 1
+                )
 
     asyncio.run(run())

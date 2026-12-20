@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import secrets
 from dataclasses import dataclass
-from hashlib import md5
 from http import HTTPStatus
 from typing import Any
 from uuid import uuid4
@@ -14,10 +13,12 @@ from aiohttp import ClientError, ClientSession, ClientTimeout
 from pyvesync.const import (
     API_BASE_URL_EU,
     API_BASE_URL_US,
+    AUTHORIZATION_CODE_EXPIRED,
+    MFA_CODE_MISMATCH,
     MFA_REQUIRED_CODE,
     NON_EU_COUNTRY_CODES,
 )
-from pyvesync.models.vesync_models import RequestLoginTokenModel
+from pyvesync.models.vesync_models import RequestGetTokenModel, RequestLoginTokenModel
 from pyvesync.utils.errors import VeSyncLoginError
 
 _ACCOUNT_GLOBAL = 'https://accountapi.vesync.com'
@@ -100,41 +101,57 @@ def _web_context(
     }
 
 
-async def _post_wrapped(
+async def _post_json(
     session: ClientSession,
     *,
     base_url: str,
     endpoint: str,
-    context: dict[str, Any],
-    data: dict[str, Any],
+    body: dict[str, Any],
 ) -> tuple[int, dict[str, Any]]:
     try:
         async with session.post(
             base_url + endpoint,
-            json={'context': context, 'data': data},
+            json=body,
+            allow_redirects=False,
             timeout=_TIMEOUT,
             raise_for_status=False,
         ) as response:
             status = response.status
+            if status == HTTPStatus.TOO_MANY_REQUESTS:
+                raise MFARateLimitError('VeSync rate-limited the authentication request')
             raw = await response.json(content_type=None)
     except (ClientError, TimeoutError, ValueError, TypeError) as exc:
+        if endpoint == _AUTH_ENDPOINT:
+            raise _AccountHostUnavailableError('Account host unavailable') from exc
         raise MFAError('Unable to obtain a usable response from VeSync') from exc
     if not isinstance(raw, dict):
         raise MFAError('VeSync returned an invalid authentication response')
+    if status != HTTPStatus.OK:
+        _raise_auth_error(status, raw, verifying_otp=endpoint == _MFA_ENDPOINT)
     return status, raw
 
 
-def _raise_auth_error(status: int, raw: dict[str, Any]) -> None:
+def _raise_auth_error(
+    status: int, raw: dict[str, Any], *, verifying_otp: bool = False
+) -> None:
     message = str(raw.get('msg') or '').casefold()
     if (
         status == HTTPStatus.TOO_MANY_REQUESTS
         or 'too many' in message
-        or 'rate' in message
+        or 'rate limit' in message
     ):
         raise MFARateLimitError('VeSync rate-limited the authentication request')
     if 'locked' in message or 'frozen' in message:
         raise MFAAccountLockedError('VeSync reported the account as locked')
-    if any(word in message for word in ('invalid', 'incorrect', 'wrong', 'expired')):
+    if raw.get('code') == AUTHORIZATION_CODE_EXPIRED:
+        raise MFAError('VeSync rejected the temporary authorization code as expired')
+    if verifying_otp and (
+        raw.get('code') == MFA_CODE_MISMATCH
+        or any(
+            word in message
+            for word in ('invalid', 'incorrect', 'wrong', 'expired', 'does not match')
+        )
+    ):
         raise MFAInvalidCodeError('The authenticator code was rejected or expired')
     raise MFAError('VeSync rejected the MFA request')
 
@@ -156,19 +173,11 @@ async def _exchange_authorize_code(
         timeZone=time_zone,
         userCountryCode=country_code,
     )
-    try:
-        async with session.post(
-            base_url + _LOGIN_ENDPOINT,
-            json=request.to_dict(),
-            timeout=_TIMEOUT,
-            raise_for_status=False,
-        ) as response:
-            status = response.status
-            raw = await response.json(content_type=None)
-    except (ClientError, TimeoutError, ValueError, TypeError) as exc:
-        raise MFAError('Unable to exchange the VeSync authorization code') from exc
-    if not isinstance(raw, dict) or raw.get('code') != 0:
-        _raise_auth_error(status, raw if isinstance(raw, dict) else {})
+    status, raw = await _post_json(
+        session, base_url=base_url, endpoint=_LOGIN_ENDPOINT, body=request.to_dict()
+    )
+    if raw.get('code') != 0:
+        _raise_auth_error(status, raw)
     result = raw.get('result')
     if not isinstance(result, dict):
         raise MFAError('VeSync token response did not contain a result')
@@ -195,6 +204,39 @@ async def _exchange_authorize_code(
     )
 
 
+def _verification_body(
+    first_body: dict[str, Any], first_result: dict[str, Any], otp_code: str
+) -> dict[str, Any]:
+    """Reuse the challenge's client identity without resending the password."""
+    biz_token = first_result.get('bizToken')
+    account_id = first_result.get('accountID')
+    if not isinstance(biz_token, str) or not biz_token:
+        raise MFAError('VeSync MFA challenge did not contain a challenge token')
+
+    verification = {'mfaMethod': 'otp', 'bizToken': biz_token, 'otpCode': otp_code}
+    if 'context' not in first_body:
+        second_body = {
+            key: value
+            for key, value in first_body.items()
+            if key not in ('email', 'password', 'authProtocolType')
+        }
+        second_body.update(method='authBy2fa', **verification)
+    else:
+        second_body = {
+            'context': _web_context(
+                method='authBy2fa',
+                time_zone=first_body['context']['timeZone'],
+                terminal_id=first_body['context']['terminalId'],
+                app_id=first_body['context']['appID'],
+                account_id=account_id
+                if isinstance(account_id, str) and account_id
+                else 'common',
+            ),
+            'data': verification,
+        }
+    return second_body
+
+
 async def _login_on_account_host(  # noqa: PLR0913
     session: ClientSession,
     *,
@@ -206,30 +248,32 @@ async def _login_on_account_host(  # noqa: PLR0913
     region: str,
     time_zone: str,
 ) -> MFASession:
-    terminal_id = f'MallWeb-{uuid4()}'
-    app_id = secrets.token_hex(4)
-    password_hash = md5(password.encode('utf-8')).hexdigest()  # noqa: S324
-
-    try:
-        status, first = await _post_wrapped(
-            session,
-            base_url=account_base,
-            endpoint=_AUTH_ENDPOINT,
-            context=_web_context(
+    # JP accounts can reject a web-issued authorization code on the app host.
+    if account_base == API_BASE_URL_US:
+        first_body = RequestGetTokenModel(
+            email=username, method='authByPWDOrOTM', password=password
+        ).to_dict()
+        terminal_id = first_body['terminalId']
+    else:
+        terminal_id = f'MallWeb-{uuid4()}'
+        app_id = secrets.token_hex(4)
+        first_body = {
+            'context': _web_context(
                 method='authByPWDOrOTM',
                 time_zone=time_zone,
                 terminal_id=terminal_id,
                 app_id=app_id,
             ),
-            data={
-                'password': password_hash,
+            'data': {
+                'password': RequestGetTokenModel.hash_password(password),
                 'email': username,
                 'authProtocolType': 'generic',
             },
-        )
-    except MFAError as exc:
-        raise _AccountHostUnavailableError('Account host unavailable') from exc
-    password_hash = ''
+        }
+
+    status, first = await _post_json(
+        session, base_url=account_base, endpoint=_AUTH_ENDPOINT, body=first_body
+    )
     first_result = first.get('result')
     if not isinstance(first_result, dict):
         first_result = {}
@@ -248,32 +292,12 @@ async def _login_on_account_host(  # noqa: PLR0913
     if first.get('code') != MFA_REQUIRED_CODE:
         _raise_auth_error(status, first)
 
-    biz_token = first_result.get('bizToken')
-    account_id = first_result.get('accountID')
-    if not isinstance(biz_token, str) or not biz_token:
-        raise MFAError('VeSync MFA challenge did not contain a challenge token')
-
-    status, second = await _post_wrapped(
-        session,
-        base_url=account_base,
-        endpoint=_MFA_ENDPOINT,
-        context=_web_context(
-            method='authBy2fa',
-            time_zone=time_zone,
-            terminal_id=terminal_id,
-            app_id=app_id,
-            account_id=account_id
-            if isinstance(account_id, str) and account_id
-            else 'common',
-        ),
-        data={
-            'mfaMethod': 'otp',
-            'bizToken': biz_token,
-            'otpCode': otp_code,
-        },
+    second_body = _verification_body(first_body, first_result, otp_code)
+    status, second = await _post_json(
+        session, base_url=account_base, endpoint=_MFA_ENDPOINT, body=second_body
     )
     if second.get('code') != 0:
-        _raise_auth_error(status, second)
+        _raise_auth_error(status, second, verifying_otp=True)
     second_result = second.get('result')
     if not isinstance(second_result, dict):
         second_result = {}
@@ -301,11 +325,12 @@ async def async_login_with_otp(
     time_zone: str,
 ) -> MFASession:
     """Complete the verified VeSync password + authenticator flow."""
+    country_code = country_code.upper()
     region = region_for_country(country_code)
     try:
         return await _login_on_account_host(
             session,
-            account_base=_ACCOUNT_GLOBAL,
+            account_base=API_BASE_URL_US if country_code == 'JP' else _ACCOUNT_GLOBAL,
             username=username,
             password=password,
             otp_code=otp_code,
