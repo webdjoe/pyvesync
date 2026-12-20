@@ -126,6 +126,7 @@ def test_challenge_values_are_redacted() -> None:
     ('country', 'region', 'app_host'),
     [
         ('HU', 'EU', API_BASE_URL_EU),
+        ('DE', 'EU', API_BASE_URL_EU),
         ('US', 'US', API_BASE_URL_US),
         ('JP', 'US', API_BASE_URL_US),
     ],
@@ -191,14 +192,16 @@ def test_full_http_flow_with_captured_response_shapes(country, region, app_host)
         assert session.calls[0][0].endswith('/authByPWDOrOTM')
         assert session.calls[1][0].endswith('/authBy2fa')
         first, second, exchange = [body for _, body in session.calls]
-        auth_host = app_host if country == 'JP' else 'https://accountapi.vesync.com'
+        auth_host = (
+            app_host if country in ('HU', 'JP') else 'https://accountapi.vesync.com'
+        )
         assert [url for url, _ in session.calls] == [
             auth_host + '/globalPlatform/api/accountAuth/v1/authByPWDOrOTM',
             auth_host + '/globalPlatform/api/accountAuth/v1/authBy2fa',
             app_host + '/user/api/accountManage/v1/loginByAuthorizeCode4Vesync',
         ]
         otp = {'mfaMethod': 'otp', 'bizToken': 'challenge-example', 'otpCode': '123456'}
-        if country == 'JP':
+        if country in ('HU', 'JP'):
             assert first['method'] == 'authByPWDOrOTM'
             assert first['password'] != 'example'
             assert second == {
@@ -220,6 +223,10 @@ def test_full_http_flow_with_captured_response_shapes(country, region, app_host)
                 == exchange['terminalId']
             )
             assert second['data'] == otp
+        if country == 'HU':
+            for body in (first, second, exchange):
+                assert body['userCountryCode'] == 'HU'
+                assert body['timeZone'] == 'UTC'
         assert exchange['userCountryCode'] == country
         assert session.calls[2][0].endswith('/loginByAuthorizeCode4Vesync')
         assert session.calls[2][1]['authorizeCode'] == 'authorization-example'
@@ -348,7 +355,7 @@ def test_account_host_failure_before_code_uses_eu_fallback() -> None:
     """Retry an unreachable account host only before submitting a code."""
 
     async def run() -> None:
-        expected = MFASession('session-example', 'account-example', 'HU', 'EU')
+        expected = MFASession('session-example', 'account-example', 'DE', 'EU')
         challenge = {
             'code': -11257129,
             'result': {'bizToken': 'challenge-example', 'accountID': 'account-example'},
@@ -375,7 +382,7 @@ def test_account_host_failure_before_code_uses_eu_fallback() -> None:
                 username='test@example.invalid',
                 password='example',
                 otp_code='123456',
-                country_code='HU',
+                country_code='DE',
                 time_zone='UTC',
             )
         assert result == expected

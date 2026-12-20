@@ -248,11 +248,13 @@ async def _login_on_account_host(  # noqa: PLR0913
     region: str,
     time_zone: str,
 ) -> MFASession:
-    # JP accounts can reject a web-issued authorization code on the app host.
-    if account_base == API_BASE_URL_US:
+    # HU and JP accounts can reject a web-issued authorization code on the app host.
+    if account_base in (API_BASE_URL_EU, API_BASE_URL_US):
         first_body = RequestGetTokenModel(
             email=username, method='authByPWDOrOTM', password=password
         ).to_dict()
+        if country_code == 'HU':
+            first_body.update(userCountryCode=country_code, timeZone=time_zone)
         terminal_id = first_body['terminalId']
     else:
         terminal_id = f'MallWeb-{uuid4()}'
@@ -327,10 +329,11 @@ async def async_login_with_otp(
     """Complete the verified VeSync password + authenticator flow."""
     country_code = country_code.upper()
     region = region_for_country(country_code)
+    app_host = {'HU': API_BASE_URL_EU, 'JP': API_BASE_URL_US}.get(country_code)
     try:
         return await _login_on_account_host(
             session,
-            account_base=API_BASE_URL_US if country_code == 'JP' else _ACCOUNT_GLOBAL,
+            account_base=app_host or _ACCOUNT_GLOBAL,
             username=username,
             password=password,
             otp_code=otp_code,
@@ -339,7 +342,7 @@ async def async_login_with_otp(
             time_zone=time_zone,
         )
     except _AccountHostUnavailableError:
-        if region != 'EU':
+        if app_host or region != 'EU':
             raise
     return await _login_on_account_host(
         session,

@@ -110,8 +110,9 @@ internet connection; an invalid or expired code raises `MFAInvalidCodeError`
 from `pyvesync.mfa`. Applications should never log the code or challenge.
 
 Pass the account country when creating the manager. For example, use
-`VeSync(username, password, country_code="JP")` for Japan. Japanese accounts
-use the US app API for all three MFA requests with one terminal ID. Other
+`VeSync(username, password, country_code="JP")` for Japan or set `country_code="HU"` for Hungary.
+Hungarian accounts use the EU app API and Japanese accounts use the US app
+API for all three MFA requests with one terminal ID. Other
 countries keep the account website flow followed by a regional session
 exchange. An expired temporary authorization code during that exchange raises
 `MFAError`. Start a fresh login instead of resubmitting the same OTP.
