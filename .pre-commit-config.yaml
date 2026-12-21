@@ -16,12 +16,12 @@ repos:
     files: 'src/pyvesync/.*\.py$'
   - id: check-toml
 - repo: https://github.com/pre-commit/mirrors-mypy
-  rev: v2.4.1
+  rev: v2.5.0
   hooks:
   - id: mypy
     files: 'src/pyvesync/.*\.py$'
 - repo: https://github.com/astral-sh/ruff-pre-commit
-  rev: v0.17.6
+  rev: v0.17.8
   hooks:
     - id: ruff-check
       args: [ --fix, --config=ruff.toml ]
