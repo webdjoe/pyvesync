@@ -19,7 +19,9 @@ from typing import Any
 from pyvesync.const import (
     AUTH_METHOD_2FA,
     AUTH_METHOD_EMAIL_CODE,
+    AUTH_METHOD_TRUST_DEVICE,
     VERIFY_CODE_SOURCE_2FA,
+    DeviceTrustStatus,
 )
 from pyvesync.models.base_models import (
     DefaultValues,
@@ -31,7 +33,7 @@ from pyvesync.models.base_models import (
 
 @dataclass(kw_only=True)
 class RequestAccountAuthModel(RequestBaseModel):
-    """Cloud context shared by password and two-factor authentication."""
+    """Cloud context shared by account authentication and device trust."""
 
     acceptLanguage: str = DefaultValues.acceptLanguage
     accountID: str = ''
@@ -107,6 +109,15 @@ class RequestAuthBy2faModel(RequestAccountAuthModel):
     def __post_serialize__(self, d: dict[str, Any]) -> dict[str, Any]:
         """Omit the codes for unselected methods."""
         return {key: value for key, value in d.items() if value is not None}
+
+
+@dataclass(kw_only=True)
+class RequestTrustDeviceModel(RequestAccountAuthModel):
+    """Trust a login device or revoke its trust for the current account."""
+
+    deviceId: str
+    trustStatus: DeviceTrustStatus
+    method: str = AUTH_METHOD_TRUST_DEVICE
 
 
 @dataclass

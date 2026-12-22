@@ -44,12 +44,16 @@ API_TOKEN_KEYS = ('token', 'tk')
 """Request body (`token`) and header (`tk`) keys that carry the login token."""
 ACCOUNT_AUTH_PATH = '/globalPlatform/api/accountAuth/v1/'
 """API path prefix for account authentication and two-factor endpoints."""
+ACCOUNT_DATA_MANAGE_PATH = '/globalPlatform/api/accountDataManage/v1/'
+"""API path prefix for account data management."""
 AUTH_METHOD_CREDENTIALS = 'authByPWDOrOTM'
 """Method name for password authentication (`authByPWDOrOTM`)."""
 AUTH_METHOD_EMAIL_CODE = 'sendVerifyEmailCodeNoAuth'
 """Method name for sending a 2FA email code (`sendVerifyEmailCodeNoAuth`)."""
 AUTH_METHOD_2FA = 'authBy2fa'
 """Method name for verifying a two-factor authentication code (`authBy2fa`)."""
+AUTH_METHOD_TRUST_DEVICE = 'trustOrRevokeDevice'
+"""Method name for trusting a login device or revoking its trust."""
 VERIFY_CODE_SOURCE_2FA = 'verify2fa'
 """Email verification business type (`bizType`) used during two-factor login."""
 DEVICE_JSON_REDACT_KEYS = ('cid', 'device_name')
@@ -117,6 +121,13 @@ class TwoFactorAuthMethod(StrEnum):
     OTP = 'otp'
     EMAIL = 'email'
     BACKUP_CODE = 'backupCode'
+
+
+class DeviceTrustStatus(IntEnum):
+    """Trust status of a device used to log in to VeSync."""
+
+    UNTRUSTED = 0
+    TRUSTED = 1
 
 
 class TimeUnits(StrEnum):

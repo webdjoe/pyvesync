@@ -75,9 +75,23 @@ When VeSync reports a known two-factor or challenge token error, `send_2fa_email
 - For `TwoFactorErrorReason.ACCOUNT_LOCKED`, `manager.auth.pending_2fa` also stays set. Check the account in the VeSync app before you retry.
 - For `TwoFactorErrorReason.CHALLENGE_EXPIRED`, the manager clears the challenge. Start over with `login()`.
 
-After you use a backup code, save the replacement from `manager.auth.new_backup_code` securely, even if token exchange fails. VeSync has already consumed the old code. Automatic re-authentication preserves the replacement, but the credentials file excludes it. Save it before you start another login, complete another challenge, or clear or replace credentials.
+After you use a backup code, save the replacement from `manager.auth.new_backup_code` securely, even if token exchange or device trust fails. VeSync has already consumed the old code. Automatic re-authentication preserves the replacement, but the credentials file excludes it. Save it before you start another login, complete another challenge, or clear or replace credentials.
 
 Automatic re-authentication can also raise `VeSyncTwoFactorRequiredError`. The manager sets `enabled` to `False` and pauses automatic login. Complete the challenge on that manager, then retry the interrupted operation.
+
+Completing a challenge leaves device trust unchanged. After `complete_2fa_login()` succeeds, you can trust this terminal for future password logins or revoke its trust.
+
+```python
+await manager.set_device_trust(True)
+```
+
+To revoke trust, call `await manager.set_device_trust(False)`. By default, `set_device_trust()` uses this terminal's `pyvesync.const.TERMINAL_ID`. To change trust for another login device, pass its ID as the `device_id` keyword argument.
+
+If `set_device_trust()` fails after login, check `manager.enabled` before you retry.
+
+- If VeSync rejects the trust request, you stay logged in and `manager.enabled` remains `True`. Retry the trust request without submitting the verification code again.
+- If automatic re-authentication raises `VeSyncTwoFactorRequiredError`, the manager sets `enabled` to `False`. Complete the new challenge on the same manager.
+- If automatic re-authentication raises `VeSyncInvalidCredentialsError`, the manager sets `enabled` to `False`. Log in with valid credentials before you retry.
 
 ### Loading authentication data
 

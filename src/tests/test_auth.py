@@ -32,6 +32,7 @@ from pyvesync.const import (
     PHONE_BRAND,
     PHONE_OS,
     REAUTH_WINDOW_SECONDS,
+    TERMINAL_ID,
     TwoFactorAuthMethod,
 )
 from pyvesync.models.vesync_models import (
@@ -60,6 +61,7 @@ AUTH_PATH = '/globalPlatform/api/accountAuth/v1/authByPWDOrOTM'
 EMAIL_PATH = '/globalPlatform/api/accountAuth/v1/sendVerifyEmailCodeNoAuth'
 VERIFY_PATH = '/globalPlatform/api/accountAuth/v1/authBy2fa'
 LOGIN_PATH = '/user/api/accountManage/v1/loginByAuthorizeCode4Vesync'
+TRUST_PATH = '/globalPlatform/api/accountDataManage/v1/trustOrRevokeDevice'
 DEVICES_PATH = '/cloud/v1/deviceManaged/devices'
 DEVICE_PATH = '/cloud/v2/deviceManaged/bypassV2'
 LEGACY_PATH = '/v1/device/sample-cid/detail'
@@ -80,6 +82,7 @@ UNKNOWN_ERROR_CODE = -1
 VARIABLE_FIELDS = {
     'traceId': TestDefaults.trace_id,
     'terminalId': TestDefaults.terminal_id,
+    'deviceId': TestDefaults.terminal_id,
     'appID': TestDefaults.app_id,
 }
 
@@ -575,6 +578,111 @@ class TestTwoFactorLogin(AuthTestCase):
             self.run_in_loop(self.manager.complete_2fa_login, code, method)
         assert self.manager.enabled is True
 
+    def test_trust_after_exchange(self) -> None:
+        """Trust the login terminal with the credentials issued by the exchange."""
+        self.start_challenge()
+        login = login_success()
+        login['result']['countryCode'] = 'JP'
+        self.respond(
+            LOGIN_RESPONSES.TWO_FACTOR_SUCCESS,
+            login,
+            LOGIN_RESPONSES.TRUST_DEVICE_SUCCESS,
+        )
+        assert self.run_in_loop(self.manager.complete_2fa_login, '012345', 'otp') is True
+        assert self.paths() == [AUTH_PATH, VERIFY_PATH, LOGIN_PATH]
+        assert self.run_in_loop(self.manager.set_device_trust, True) is True
+        assert self.paths() == [AUTH_PATH, VERIFY_PATH, LOGIN_PATH, TRUST_PATH]
+        request = self.requests[-1]
+        assert request['method'] == 'post'
+        body = request['json']
+        assert body['deviceId'] == body['terminalId'] == TERMINAL_ID
+        assert normalized(body) == {
+            'acceptLanguage': 'en',
+            'accountID': TestDefaults.account_id,
+            'appID': TestDefaults.app_id,
+            'clientInfo': PHONE_BRAND,
+            'clientType': CLIENT_TYPE,
+            'clientVersion': f'VeSync {APP_VERSION}',
+            'debugMode': False,
+            'deviceId': TestDefaults.terminal_id,
+            'method': 'trustOrRevokeDevice',
+            'osInfo': PHONE_OS,
+            'sourceAppID': APP_ID,
+            'terminalId': TestDefaults.terminal_id,
+            'timeZone': DEFAULT_TZ,
+            'token': NEW_TOKEN,
+            'traceId': TestDefaults.trace_id,
+            'trustStatus': 1,
+            'userCountryCode': 'JP',
+        }
+
+    def test_trust_failure_keeps_login(self) -> None:
+        """Failure after verification leaves the issued token available."""
+        self.start_challenge()
+        self.respond(
+            LOGIN_RESPONSES.TWO_FACTOR_SUCCESS,
+            login_success(),
+            call_json.response_body(UNKNOWN_ERROR_CODE, None),
+        )
+        assert self.run_in_loop(self.manager.complete_2fa_login, '012345', 'otp')
+        with pytest.raises(VeSyncAPIResponseError):
+            self.run_in_loop(self.manager.set_device_trust, True)
+        assert self.paths()[-1] == TRUST_PATH
+        assert self.manager.enabled is True
+        assert self.manager.token == NEW_TOKEN
+        assert self.manager.auth.pending_2fa is None
+
+    @pytest.mark.parametrize(
+        ('code', 'method'), [('012345', 'otp'), ('ABCD1234', 'backupCode')]
+    )
+    def test_trust_after_exchange_reauthenticates(self, code: str, method: str) -> None:
+        """Retry trust with a fresh token and keep any replacement backup code."""
+        self.start_challenge()
+        verified = copy.deepcopy(LOGIN_RESPONSES.TWO_FACTOR_SUCCESS)
+        if method == 'backupCode':
+            verified['result']['newBackupCode'] = TestDefaults.new_backup_code
+        self.respond(
+            verified,
+            login_success(OLD_TOKEN),
+            TOKEN_ERROR,
+            LOGIN_RESPONSES.GET_TOKEN_RESPONSE_SUCCESS,
+            login_success(),
+            LOGIN_RESPONSES.TRUST_DEVICE_SUCCESS,
+        )
+        assert self.run_in_loop(self.manager.complete_2fa_login, code, method)
+        trust = self.manager.set_device_trust(True)
+        assert self.run_in_loop(asyncio.wait_for, trust, timeout=2) is True
+        assert self.paths() == [
+            AUTH_PATH,
+            VERIFY_PATH,
+            LOGIN_PATH,
+            TRUST_PATH,
+            AUTH_PATH,
+            LOGIN_PATH,
+            TRUST_PATH,
+        ]
+        first = self.requests[3]['json']
+        assert first['token'] == OLD_TOKEN
+        assert self.requests[-1]['json'] == {**first, 'token': NEW_TOKEN}
+        assert self.manager.token == NEW_TOKEN
+        assert self.manager.auth.new_backup_code == verified['result']['newBackupCode']
+
+    def test_trust_challenge_keeps_backup_code(self) -> None:
+        """The caller still needs the replacement code if trust requires new 2FA."""
+        self.start_challenge()
+        verified = copy.deepcopy(LOGIN_RESPONSES.TWO_FACTOR_SUCCESS)
+        verified['result']['newBackupCode'] = TestDefaults.new_backup_code
+        self.respond(
+            verified, login_success(), TOKEN_ERROR, LOGIN_RESPONSES.TWO_FACTOR_REQUIRED
+        )
+        assert self.run_in_loop(self.manager.complete_2fa_login, 'ABCD1234', 'backupCode')
+        with pytest.raises(VeSyncTwoFactorRequiredError) as exc:
+            self.run_in_loop(self.manager.set_device_trust, True)
+        assert self.paths() == [AUTH_PATH, VERIFY_PATH, LOGIN_PATH, TRUST_PATH, AUTH_PATH]
+        assert self.manager.auth.pending_2fa is exc.value.challenge
+        assert not self.manager.enabled
+        assert self.manager.auth.new_backup_code == TestDefaults.new_backup_code
+
     def test_email_destination_and_cross_region_exchange(self) -> None:
         """The region retry uses its own token and preserves the authorization code."""
         self.start_challenge()
@@ -861,7 +969,7 @@ class TestTwoFactorLogin(AuthTestCase):
         assert self.manager._reauth_stop_reason is None
 
     def test_clear_credentials_while_complete_in_flight(self) -> None:
-        """Clearing credentials during exchange prevents installing the returned token."""
+        """Clearing credentials during exchange prevents login and device trust."""
         self.start_challenge()
         verified = copy.deepcopy(LOGIN_RESPONSES.TWO_FACTOR_SUCCESS)
         verified['result']['newBackupCode'] = TestDefaults.new_backup_code
@@ -876,6 +984,8 @@ class TestTwoFactorLogin(AuthTestCase):
         self.session.request.side_effect = serve
         with pytest.raises(VeSyncLoginError, match='credentials changed'):
             self.run_in_loop(self.manager.complete_2fa_login, 'ABCD1234', 'backupCode')
+        with pytest.raises(VeSyncLoginError, match='Not logged in'):
+            self.run_in_loop(self.manager.set_device_trust, True)
         assert self.paths() == [AUTH_PATH, VERIFY_PATH, LOGIN_PATH]
         assert self.manager.enabled is False
         assert self.manager.auth.is_authenticated is False
@@ -948,6 +1058,105 @@ class TestTwoFactorLogin(AuthTestCase):
         with pytest.raises(VeSyncTokenError):
             self.run_in_loop(self.manager.send_2fa_email_code)
         assert self.paths().count(AUTH_PATH) == 2
+
+
+class TestDeviceTrust(AuthTestCase):
+    """Manage trusted login devices independently of two-factor login."""
+
+    @pytest.mark.parametrize(('trusted', 'status'), [(True, 1), (False, 0)])
+    def test_set_device_trust(self, trusted: bool, status: int) -> None:
+        """Set the current terminal's trust status as a JSON integer."""
+        self.respond(LOGIN_RESPONSES.TRUST_DEVICE_SUCCESS)
+        assert self.run_in_loop(self.manager.set_device_trust, trusted) is True
+        assert self.paths() == [TRUST_PATH]
+        body = self.requests[0]['json']
+        assert body['deviceId'] == TERMINAL_ID
+        assert body['trustStatus'] == status
+        assert not isinstance(body['trustStatus'], bool)
+
+    def test_revoke_other_device(self) -> None:
+        """Trim the target device ID and keep the caller's terminal ID."""
+        self.respond(LOGIN_RESPONSES.TRUST_DEVICE_SUCCESS)
+        assert self.run_in_loop(
+            self.manager.auth.set_device_trust, False, device_id=' dev-1 '
+        ) is True
+        body = self.requests[0]['json']
+        assert body['deviceId'] == 'dev-1'
+        assert body['terminalId'] == TERMINAL_ID
+        assert body['trustStatus'] == 0
+
+    def test_unauthenticated(self) -> None:
+        """Reject requests without a login before sending anything."""
+        self.manager = VeSync(TestDefaults.email, TestDefaults.password)
+        with pytest.raises(VeSyncLoginError):
+            self.run_in_loop(self.manager.set_device_trust)
+        assert self.requests == []
+
+    @pytest.mark.parametrize(
+        ('trusted', 'device_id'),
+        [(1, None), ('false', None), (True, ''), (True, '   '), (False, 1)],
+    )
+    def test_invalid_inputs(self, trusted: object, device_id: object) -> None:
+        """Reject invalid arguments locally."""
+        with pytest.raises(VeSyncLoginError):
+            self.run_in_loop(self.manager.set_device_trust, trusted, device_id=device_id)
+        assert self.requests == []
+
+    @pytest.mark.parametrize(
+        ('body', 'error'),
+        [
+            (LOGIN_RESPONSES.TWO_FACTOR_REQUIRED, VeSyncTwoFactorRequiredError),
+            (call_json.response_body(-11201000), VeSyncInvalidCredentialsError),
+        ],
+    )
+    def test_trust_relogin_stops_polling(
+        self, body: dict, error: type[Exception]
+    ) -> None:
+        """A failed re-login that needs user input stops before the trust retry."""
+        self.respond(TOKEN_ERROR, body)
+        with pytest.raises(error):
+            self.run_in_loop(self.manager.set_device_trust)
+        assert self.paths() == [TRUST_PATH, AUTH_PATH]
+        assert not self.manager.enabled
+
+    @pytest.mark.parametrize(
+        ('body', 'error'),
+        [
+            (None, VeSyncAPIResponseError),
+            ({'code': False}, VeSyncAPIResponseError),
+            (
+                {**LOGIN_RESPONSES.TRUST_DEVICE_SUCCESS, 'code': False},
+                VeSyncAPIResponseError,
+            ),
+            (
+                {**LOGIN_RESPONSES.TRUST_DEVICE_SUCCESS, 'code': 0.0},
+                VeSyncAPIResponseError,
+            ),
+            ({'code': 0, 'result': None}, VeSyncAPIResponseError),
+            (call_json.response_body(UNKNOWN_ERROR_CODE, None), VeSyncAPIResponseError),
+            (call_json.response_body(-11102000), VeSyncServerError),
+        ],
+    )
+    def test_error_response(self, body: dict | None, error: type[Exception]) -> None:
+        """Distinguish malformed responses and API failures from server errors."""
+        self.respond(body)
+        with pytest.raises(error):
+            self.run_in_loop(self.manager.set_device_trust)
+        assert self.paths() == [TRUST_PATH]
+
+    def test_redacted_trust_request(self) -> None:
+        """Hide both device identifiers and the account credentials in debug logs."""
+        self.caplog.set_level(logging.DEBUG, logger='pyvesync')
+        self.respond(LOGIN_RESPONSES.TRUST_DEVICE_SUCCESS)
+        self.manager.redact = True
+        try:
+            self.run_in_loop(self.manager.set_device_trust, device_id='other-terminal')
+        finally:
+            self.manager.redact = False
+        assert 'trustOrRevokeDevice' in self.caplog.text
+        for key in ('token', 'accountID', 'terminalId', 'deviceId'):
+            assert self.requests[0]['json'][key] not in self.caplog.text
+            assert f'"{key}": "##_REDACTED_##"' in self.caplog.text
 
 
 class TestReauthenticate(AuthTestCase):

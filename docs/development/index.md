@@ -339,7 +339,7 @@ The custom exceptions inherit from [`VeSyncError`][pyvesync.utils.errors.VeSyncE
 
 An `aiohttp.ClientResponseError` is re-raised unchanged. A response with any other error code is returned, not raised: device methods log it, store it in `device.last_response` and return `False`.
 
-[`VeSyncAPIResponseError`][pyvesync.utils.errors.VeSyncAPIResponseError] is raised when `login()`, `send_2fa_email_code()`, `complete_2fa_login()`, `get_devices()`, or `check_firmware()` receives an invalid API response.
+[`VeSyncAPIResponseError`][pyvesync.utils.errors.VeSyncAPIResponseError] is raised when `login()`, `send_2fa_email_code()`, `complete_2fa_login()`, `set_device_trust()`, `get_devices()`, or `check_firmware()` receives an invalid API response. `set_device_trust()` also raises it if VeSync rejects the trust request.
 
 Login exceptions:
 

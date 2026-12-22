@@ -494,6 +494,29 @@ class VeSync:  # pylint: disable=function-redefined
                 self._sync_authenticated()
             return success
 
+    async def set_device_trust(
+        self, trusted: bool = True, *, device_id: str | None = None
+    ) -> bool:
+        """Trust a login device or revoke its trust for this account.
+
+        Args:
+            trusted: True to trust the device, False to revoke trust.
+            device_id: Login device ID. Defaults to this client's `TERMINAL_ID`.
+
+        Returns:
+            True if VeSync accepts the request.
+
+        Raises:
+            VeSyncLoginError: If the arguments are invalid or login is required.
+            VeSyncInvalidCredentialsError: If re-login rejects the username or password.
+            VeSyncTwoFactorRequiredError: If automatic re-login needs a second factor.
+            VeSyncTokenError: If re-login fails or VeSync rejects the new token.
+            VeSyncAPIResponseError: If VeSync rejects the request or the response
+                is malformed.
+            VeSyncServerError: If the server returns an error.
+        """
+        return await self._auth.set_device_trust(trusted, device_id=device_id)
+
     def _sync_authenticated(self) -> None:
         """Mark the manager logged in and resume automatic re-login."""
         self.enabled = True

@@ -156,6 +156,13 @@ class LoginResponses:
         },
     }
 
+    TRUST_DEVICE_SUCCESS = {
+        'traceId': TestDefaults.trace_id,
+        'code': 0,
+        'msg': 'request success',
+        'result': None,
+    }
+
     LOGIN_RESPONSE_SUCCESS = {
         "traceId": TestDefaults.trace_id,
         "code": 0,

@@ -12,16 +12,21 @@ from mashumaro.exceptions import MissingField, UnserializableDataError
 
 from pyvesync.const import (
     ACCOUNT_AUTH_PATH,
+    ACCOUNT_DATA_MANAGE_PATH,
     AUTH_METHOD_CREDENTIALS,
     DEFAULT_REGION,
     NON_EU_COUNTRY_CODES,
+    TERMINAL_ID,
+    DeviceTrustStatus,
     TwoFactorAuthMethod,
 )
+from pyvesync.models.base_models import ResponseCodeModel
 from pyvesync.models.vesync_models import (
     RequestAuthBy2faModel,
     RequestGetTokenModel,
     RequestLoginTokenModel,
     RequestSendVerifyEmailCodeModel,
+    RequestTrustDeviceModel,
     RespGetTokenResultModel,
     RespLoginTokenResultModel,
     ResponseLoginModel,
@@ -537,6 +542,60 @@ class VeSyncAuth:
             'Two-factor login successful for user: %s',
             LibraryLogger.redact_value(self._username),
         )
+        return True
+
+    async def set_device_trust(
+        self, trusted: bool = True, *, device_id: str | None = None
+    ) -> bool:
+        """Trust a login device or revoke its trust for this account.
+
+        Args:
+            trusted: True to trust the device, False to revoke trust.
+            device_id: Login device ID. Defaults to this client's `TERMINAL_ID`.
+
+        Returns:
+            True if VeSync accepts the request.
+
+        Raises:
+            VeSyncLoginError: If the arguments are invalid or login is required.
+            VeSyncInvalidCredentialsError: If re-login rejects the username or password.
+            VeSyncTwoFactorRequiredError: If automatic re-login needs a second factor.
+            VeSyncTokenError: If re-login fails or VeSync rejects the new token.
+            VeSyncAPIResponseError: If VeSync rejects the request or the response
+                is malformed.
+            VeSyncServerError: If the server returns an error.
+        """
+        if not isinstance(trusted, bool):
+            raise VeSyncLoginError('Trusted flag must be a boolean')
+        if device_id is None:
+            device_id = TERMINAL_ID
+        if not isinstance(device_id, str) or not (device_id := device_id.strip()):
+            raise VeSyncLoginError('Device ID must be a non-empty string')
+        if not self.is_authenticated or not self._token or not self._account_id:
+            raise VeSyncLoginError('Not logged in to VeSync')
+
+        status = DeviceTrustStatus.TRUSTED if trusted else DeviceTrustStatus.UNTRUSTED
+        request = RequestTrustDeviceModel(
+            token=self._token,
+            accountID=self._account_id,
+            userCountryCode=self._country_code,
+            deviceId=device_id,
+            trustStatus=status,
+        )
+        data, _ = await self.manager.async_call_api(
+            ACCOUNT_DATA_MANAGE_PATH + request.method, 'post', json_object=request
+        )
+        if data is None:
+            raise VeSyncAPIResponseError(
+                'Error receiving response to trust device request'
+            )
+        code = data.get('code')
+        if isinstance(code, bool) or not isinstance(code, int) or code != 0:
+            error_info = ErrorCodes.get_error_info(code, data.get('msg') or None)
+            msg = f'Trust device request failed: {error_info.message}'
+            raise VeSyncAPIResponseError(msg)
+        if Helpers.model_maker(logger, ResponseCodeModel, request.method, data) is None:
+            raise VeSyncAPIResponseError('Invalid trust device response')
         return True
 
     async def _call_account_auth(
