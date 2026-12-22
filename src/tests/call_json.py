@@ -126,6 +126,36 @@ class LoginResponses:
         },
     }
 
+    TWO_FACTOR_REQUIRED = {
+        'traceId': TestDefaults.trace_id,
+        'code': -11257129,
+        'msg': 'user login requires 2fa authentication',
+        'result': {
+            'accountID': None,
+            'authorizeCode': None,
+            'bizToken': TestDefaults.challenge_token,
+            'mfaMethodList': ['email', 'otp', 'backupCode'],
+        },
+    }
+
+    EMAIL_CODE_SENT = {
+        'traceId': TestDefaults.trace_id,
+        'code': 0,
+        'msg': 'request success',
+        'result': {'verifiedEmail': None, 'accountLockTimeInSec': None},
+    }
+
+    TWO_FACTOR_SUCCESS = {
+        'traceId': TestDefaults.trace_id,
+        'code': 0,
+        'msg': 'request success',
+        'result': {
+            'accountID': TestDefaults.account_id,
+            'authorizeCode': TestDefaults.authorization_code,
+            'newBackupCode': None,
+        },
+    }
+
     LOGIN_RESPONSE_SUCCESS = {
         "traceId": TestDefaults.trace_id,
         "code": 0,

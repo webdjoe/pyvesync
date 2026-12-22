@@ -6,7 +6,7 @@ The VeSync Authentication Module provides a clean separation of authentication l
 
 Username and password must still be provided when instantiating the `VeSync` class, but a token can be loaded instead of logging in. Loading a token does not validate it. If an API call is rejected because the token is invalid or expired, the library automatically re-authenticates with the username and password and repeats the call once with the new token. Calls that are rejected at the same time share a single re-authentication. If the credentials were loaded from a file, the new token is written back to that file. If the repeated call is rejected as well, or the library has already re-authenticated `MAX_API_REAUTH_RETRIES` (3) times within `REAUTH_WINDOW_SECONDS` (5 minutes), a [`VeSyncTokenError`][pyvesync.utils.errors.VeSyncTokenError] is raised; re-authentication is allowed again once that window has passed. If a re-authentication fails for another reason, such as a timeout or a server error, the call raises a `VeSyncTokenError` whose cause is the login error. The current token is kept and the next rejected call tries again.
 
-A rejected username or password raises a [`VeSyncInvalidCredentialsError`][pyvesync.utils.errors.VeSyncInvalidCredentialsError], a subclass of [`VeSyncLoginError`][pyvesync.utils.errors.VeSyncLoginError]. If that happens during an automatic re-authentication, the library stops re-authenticating and sets `enabled` to `False`: later rejected calls raise `VeSyncInvalidCredentialsError` without contacting the login API, until `login()` succeeds with valid credentials. `update()` raises it too, and `update_all_devices()` raises it after updating the other devices, while still swallowing other device errors. An application that polls with these methods can catch `VeSyncLoginError` and ask the user for new credentials.
+A rejected username or password raises a [`VeSyncInvalidCredentialsError`][pyvesync.utils.errors.VeSyncInvalidCredentialsError], a subclass of [`VeSyncLoginError`][pyvesync.utils.errors.VeSyncLoginError]. If that happens during an automatic re-authentication, the library stops re-authenticating and sets `enabled` to `False`. Later rejected calls raise `VeSyncInvalidCredentialsError` without contacting the login API until `login()` succeeds with valid credentials. `update()` raises it too, and `update_all_devices()` raises it after updating the other devices. Ask for new credentials only on `VeSyncInvalidCredentialsError`. A [two-factor challenge](#two-factor-authentication) requires a verification code.
 
 Each re-authentication problem is logged once, not once per request. Each failed re-authentication attempt is logged at `INFO`. The final failures are logged at `ERROR`: reaching the re-authentication limit (once per window), rejected credentials stopping re-authentication, and the API rejecting the new token. `update_all_devices()` logs these errors only at debug level.
 
@@ -35,6 +35,49 @@ async def main():
 
 asyncio.run(main())
 ```
+
+### Two-factor authentication
+
+Catch `VeSyncTwoFactorRequiredError` before `VeSyncLoginError`. Keep the same manager open while the user enters the code. You can return control to your application and read `manager.auth.pending_2fa` when the user responds.
+
+```python
+import asyncio
+from getpass import getpass
+
+from pyvesync import VeSync
+from pyvesync.const import TwoFactorAuthMethod
+from pyvesync.utils.errors import VeSyncTwoFactorRequiredError
+
+async def login(manager: VeSync) -> None:
+    try:
+        await manager.login()
+    except VeSyncTwoFactorRequiredError as exc:
+        method = exc.methods[0]
+        if method == TwoFactorAuthMethod.EMAIL:
+            await manager.send_2fa_email_code()
+        code = await asyncio.to_thread(getpass, f'Enter the {method} code: ')
+        await manager.complete_2fa_login(code, method)
+```
+
+Choose a method from `exc.methods`. For `method`, pass a `TwoFactorAuthMethod` member or its string value.
+
+- `TwoFactorAuthMethod.OTP` or `'otp'`
+- `TwoFactorAuthMethod.EMAIL` or `'email'`
+- `TwoFactorAuthMethod.BACKUP_CODE` or `'backupCode'`
+
+If you omit `method`, pyvesync uses the first method in `exc.methods`. Request an email code only for `'email'`. A successful request can return `None`.
+
+When VeSync reports a known two-factor or challenge token error, `send_2fa_email_code()` and `complete_2fa_login()` raise [`VeSyncTwoFactorError`][pyvesync.utils.errors.VeSyncTwoFactorError]. The `.reason` attribute holds a [`TwoFactorErrorReason`][pyvesync.utils.errors.TwoFactorErrorReason] from `pyvesync.utils.errors`, and `.code` preserves the original API error code.
+
+- For `TwoFactorErrorReason.INVALID_CODE` or `TwoFactorErrorReason.CODE_EXPIRED`, call `complete_2fa_login()` again with a fresh code.
+- For `TwoFactorErrorReason.SEND_LIMIT`, you can still use another method such as `TwoFactorAuthMethod.OTP` if the challenge offers it.
+- For `TwoFactorErrorReason.TOO_MANY_ATTEMPTS`, `manager.auth.pending_2fa` stays set. Wait before trying again.
+- For `TwoFactorErrorReason.ACCOUNT_LOCKED`, `manager.auth.pending_2fa` also stays set. Check the account in the VeSync app before you retry.
+- For `TwoFactorErrorReason.CHALLENGE_EXPIRED`, the manager clears the challenge. Start over with `login()`.
+
+After you use a backup code, save the replacement from `manager.auth.new_backup_code` securely, even if token exchange fails. VeSync has already consumed the old code. Automatic re-authentication preserves the replacement, but the credentials file excludes it. Save it before you start another login, complete another challenge, or clear or replace credentials.
+
+Automatic re-authentication can also raise `VeSyncTwoFactorRequiredError`. The manager sets `enabled` to `False` and pauses automatic login. Complete the challenge on that manager, then retry the interrupted operation.
 
 ### Loading authentication data
 

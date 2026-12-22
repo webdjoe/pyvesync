@@ -24,8 +24,15 @@ from pyvesync import VeSync
 from pyvesync.const import (
     API_BASE_URL_EU,
     API_BASE_URL_US,
+    APP_ID,
+    APP_VERSION,
+    CLIENT_TYPE,
+    DEFAULT_TZ,
     MAX_API_REAUTH_RETRIES,
+    PHONE_BRAND,
+    PHONE_OS,
     REAUTH_WINDOW_SECONDS,
+    TwoFactorAuthMethod,
 )
 from pyvesync.models.vesync_models import (
     RequestGetTokenModel,
@@ -33,11 +40,15 @@ from pyvesync.models.vesync_models import (
     ResponseDeviceDetailsModel,
 )
 from pyvesync.utils.errors import (
+    ErrorTypes,
+    TwoFactorErrorReason,
     VeSyncAPIResponseError,
     VeSyncInvalidCredentialsError,
     VeSyncLoginError,
     VeSyncServerError,
     VeSyncTokenError,
+    VeSyncTwoFactorError,
+    VeSyncTwoFactorRequiredError,
 )
 
 import call_json
@@ -46,6 +57,8 @@ from base_test_cases import TestApiFunc
 from defaults import TestDefaults
 
 AUTH_PATH = '/globalPlatform/api/accountAuth/v1/authByPWDOrOTM'
+EMAIL_PATH = '/globalPlatform/api/accountAuth/v1/sendVerifyEmailCodeNoAuth'
+VERIFY_PATH = '/globalPlatform/api/accountAuth/v1/authBy2fa'
 LOGIN_PATH = '/user/api/accountManage/v1/loginByAuthorizeCode4Vesync'
 DEVICES_PATH = '/cloud/v1/deviceManaged/devices'
 DEVICE_PATH = '/cloud/v2/deviceManaged/bypassV2'
@@ -451,6 +464,492 @@ class TestLogin(AuthTestCase):
         assert self.manager.token == NEW_TOKEN
 
 
+class TestTwoFactorLogin(AuthTestCase):
+    """Continue a login across separate calls on the same manager."""
+
+    def start_challenge(self, **changes: object) -> VeSyncTwoFactorRequiredError:
+        """Start a login with the supplied changes to the captured challenge."""
+        body = copy.deepcopy(LOGIN_RESPONSES.TWO_FACTOR_REQUIRED)
+        body['result'].update(changes)
+        self.respond(body)
+        with pytest.raises(VeSyncTwoFactorRequiredError) as exc:
+            self.run_in_loop(self.manager.login)
+        return exc.value
+
+    def test_challenge_without_account_id(self) -> None:
+        """The first request returns a challenge, leaving login incomplete."""
+        email = 'second-factor@example.com'
+        self.manager = VeSync(email, TestDefaults.password)
+        error = self.start_challenge()
+        assert self.paths() == [AUTH_PATH]
+        assert self.manager.enabled is False
+        assert self.manager.output_credentials_dict() is None
+        assert error.challenge is self.manager.auth.pending_2fa
+        assert error.challenge.account_id is None
+        assert error.biz_token == TestDefaults.challenge_token
+        assert error.email == email
+        assert error.methods == (
+            TwoFactorAuthMethod.EMAIL,
+            TwoFactorAuthMethod.OTP,
+            TwoFactorAuthMethod.BACKUP_CODE,
+        )
+        assert isinstance(error.methods[0], TwoFactorAuthMethod)
+        for secret in (error.biz_token, error.email):
+            assert secret not in str(error)
+            assert secret not in repr(error.challenge)
+
+    @pytest.mark.parametrize(
+        ('method', 'wire_method', 'key', 'code'),
+        [
+            (None, 'email', 'emailCode', '012345'),
+            (TwoFactorAuthMethod.OTP, 'otp', 'otpCode', '001234'),
+            ('backupCode', 'backupCode', 'backupCode', 'ABCD1234'),
+        ],
+    )
+    def test_verify_and_exchange(
+        self,
+        method: str | None,
+        wire_method: str,
+        key: str,
+        code: str,
+    ) -> None:
+        """Send only the selected code, then exchange the resulting authorization."""
+        self.manager = VeSync(
+            TestDefaults.email, TestDefaults.password, country_code='DE'
+        )
+        self.start_challenge()
+        assert self.requests[0]['json']['userCountryCode'] == TestDefaults.country_code
+        context = {
+            'acceptLanguage': 'en',
+            'accountID': '',
+            'appID': TestDefaults.app_id,
+            'clientInfo': PHONE_BRAND,
+            'clientType': CLIENT_TYPE,
+            'clientVersion': f'VeSync {APP_VERSION}',
+            'debugMode': False,
+            'osInfo': PHONE_OS,
+            'sourceAppID': APP_ID,
+            'terminalId': TestDefaults.terminal_id,
+            'timeZone': DEFAULT_TZ,
+            'token': '',
+            'traceId': TestDefaults.trace_id,
+            'userCountryCode': 'DE',
+            'bizToken': TestDefaults.challenge_token,
+        }
+        if wire_method == 'email':
+            self.respond(LOGIN_RESPONSES.EMAIL_CODE_SENT)
+            assert self.run_in_loop(self.manager.send_2fa_email_code) is None
+            assert self.paths() == [AUTH_PATH, EMAIL_PATH]
+            assert normalized(self.requests[-1]['json']) == {
+                **context,
+                'method': 'sendVerifyEmailCodeNoAuth',
+                'email': TestDefaults.email,
+                'bizType': 'verify2fa',
+            }
+
+        verified = copy.deepcopy(LOGIN_RESPONSES.TWO_FACTOR_SUCCESS)
+        if wire_method == 'backupCode':
+            verified['result']['newBackupCode'] = TestDefaults.new_backup_code
+        self.respond(verified, login_success())
+        assert (
+            self.run_in_loop(self.manager.complete_2fa_login, f' {code} ', method) is True
+        )
+        assert self.paths()[-2:] == [VERIFY_PATH, LOGIN_PATH]
+        assert all((r['method'], r['host']) == ('post', EU_HOST) for r in self.requests)
+        assert normalized(self.requests[-2]['json']) == {
+            **context,
+            'method': 'authBy2fa',
+            'mfaMethod': wire_method,
+            key: code,
+        }
+        assert (
+            self.requests[-1]['json']['authorizeCode'] == TestDefaults.authorization_code
+        )
+        assert 'bizToken' not in self.requests[-1]['json']
+        assert self.manager.token == NEW_TOKEN
+        assert self.manager.enabled is True
+        assert self.manager.auth.pending_2fa is None
+        assert self.manager.auth.new_backup_code == verified['result']['newBackupCode']
+        assert TestDefaults.new_backup_code not in self.manager.output_credentials_json()
+        with pytest.raises(VeSyncLoginError):
+            self.run_in_loop(self.manager.complete_2fa_login, code, method)
+        assert self.manager.enabled is True
+
+    def test_email_destination_and_cross_region_exchange(self) -> None:
+        """The region retry uses its own token and preserves the authorization code."""
+        self.start_challenge()
+        sent = copy.deepcopy(LOGIN_RESPONSES.EMAIL_CODE_SENT)
+        sent['result']['verifiedEmail'] = TestDefaults.email
+        self.respond(
+            sent, LOGIN_RESPONSES.TWO_FACTOR_SUCCESS, cross_region(), login_success()
+        )
+        assert self.run_in_loop(self.manager.send_2fa_email_code) == TestDefaults.email
+        assert self.run_in_loop(self.manager.complete_2fa_login, '012345', 'email')
+        assert self.paths() == [
+            AUTH_PATH,
+            EMAIL_PATH,
+            VERIFY_PATH,
+            LOGIN_PATH,
+            LOGIN_PATH,
+        ]
+        assert self.requests[-1]['host'] == EU_HOST
+        assert self.requests[-1]['json']['bizToken'] == TestDefaults.biz_token
+        assert self.requests[-1]['json']['regionChange'] == 'lastRegion'
+        assert self.manager.token == NEW_TOKEN
+
+    def test_invalid_input_sends_nothing(self) -> None:
+        """Reject absent challenges, unsupported methods and empty codes locally."""
+        with pytest.raises(VeSyncLoginError):
+            self.run_in_loop(self.manager.send_2fa_email_code)
+        with pytest.raises(VeSyncLoginError):
+            self.run_in_loop(self.manager.complete_2fa_login, '012345')
+        error = self.start_challenge(mfaMethodList=['unknown', 'otp'])
+        assert error.methods == (TwoFactorAuthMethod.OTP,)
+        with pytest.raises(VeSyncLoginError):
+            self.run_in_loop(self.manager.send_2fa_email_code)
+        for code, method in [
+            ('123', 'email'),
+            ('123', 'other'),
+            (' ', None),
+            (123, 'otp'),
+        ]:
+            with pytest.raises(VeSyncLoginError):
+                self.run_in_loop(self.manager.complete_2fa_login, code, method)
+        self.manager.auth.clear_credentials()
+        assert self.manager.auth.pending_2fa is None
+        assert self.paths() == [AUTH_PATH]
+
+    @pytest.mark.parametrize(
+        'changes',
+        [
+            {'bizToken': None},
+            {'bizToken': ' '},
+            {'bizToken': True},
+            {'mfaMethodList': []},
+            {'mfaMethodList': None},
+            {'mfaMethodList': ['unknown']},
+            {'mfaMethodList': {'email': None}},
+        ],
+    )
+    def test_unusable_challenge(self, changes: dict) -> None:
+        """Never expose a challenge that cannot be completed."""
+        with pytest.raises(VeSyncAPIResponseError):
+            self.start_challenge(**changes)
+        assert self.manager.auth.pending_2fa is None
+
+    @pytest.mark.parametrize('code', [-11231000, -11212000, -11217000])
+    def test_retry_verification(self, code: int) -> None:
+        """A wrong or expired code leaves the same challenge available."""
+        error = self.start_challenge()
+        self.respond(
+            call_json.response_body(code, ''),
+            LOGIN_RESPONSES.TWO_FACTOR_SUCCESS,
+            login_success(),
+        )
+        with pytest.raises(VeSyncTwoFactorError) as exc:
+            self.run_in_loop(self.manager.complete_2fa_login, '012345', 'otp')
+        assert exc.value.code == code
+        assert not str(exc.value).endswith(' - ')
+        assert self.manager.auth.pending_2fa is error.challenge
+        assert self.run_in_loop(self.manager.complete_2fa_login, '123456', 'otp')
+        assert self.paths() == [AUTH_PATH, VERIFY_PATH, VERIFY_PATH, LOGIN_PATH]
+        assert self.requests[-2]['json']['otpCode'] == '123456'
+
+    @pytest.mark.parametrize('code', [-11252000, -11253000, -11008129])
+    @pytest.mark.parametrize('email', [True, False])
+    def test_invalid_challenge_token(self, code: int, email: bool) -> None:
+        """A rejected challenge token requires a fresh login and never retries."""
+        self.start_challenge()
+        self.respond(call_json.response_body(code, 'the token is invalid'))
+        with pytest.raises(VeSyncTwoFactorError) as exc:
+            if email:
+                self.run_in_loop(self.manager.send_2fa_email_code)
+            else:
+                self.run_in_loop(self.manager.complete_2fa_login, '123456')
+        assert exc.value.code == code
+        assert self.manager.auth.pending_2fa is None
+        assert self.paths() == [AUTH_PATH, EMAIL_PATH if email else VERIFY_PATH]
+
+    @pytest.mark.parametrize('code', [-11214000, -11264000])
+    def test_restricted_email_can_switch_to_otp(self, code: int) -> None:
+        """An email restriction leaves the other offered methods available."""
+        self.start_challenge()
+        self.respond(
+            call_json.response_body(code),
+            LOGIN_RESPONSES.TWO_FACTOR_SUCCESS,
+            login_success(),
+        )
+        with pytest.raises(VeSyncTwoFactorError) as exc:
+            self.run_in_loop(self.manager.send_2fa_email_code)
+        assert exc.value.reason is TwoFactorErrorReason.SEND_LIMIT
+        assert self.run_in_loop(self.manager.complete_2fa_login, '123456', 'otp')
+        assert self.paths() == [AUTH_PATH, EMAIL_PATH, VERIFY_PATH, LOGIN_PATH]
+
+    def test_fresh_login_discards_old_challenge(self) -> None:
+        """Even a failed fresh login invalidates the previous challenge."""
+        self.start_challenge()
+        self.respond(None)
+        with pytest.raises(VeSyncAPIResponseError):
+            self.run_in_loop(self.manager.login)
+        assert self.manager.auth.pending_2fa is None
+        with pytest.raises(VeSyncLoginError):
+            self.run_in_loop(self.manager.complete_2fa_login, '012345')
+        assert self.paths() == [AUTH_PATH, AUTH_PATH]
+
+    def test_redacted_backup_login(self) -> None:
+        """Inspect both request and response logs for the full login."""
+        self.caplog.set_level(logging.DEBUG, logger='pyvesync')
+        self.manager.redact = True
+        try:
+            self.start_challenge()
+            verified = copy.deepcopy(LOGIN_RESPONSES.TWO_FACTOR_SUCCESS)
+            verified['result']['newBackupCode'] = TestDefaults.new_backup_code
+            self.respond(verified, login_success())
+            self.run_in_loop(self.manager.complete_2fa_login, 'ABCD1234', 'backupCode')
+        finally:
+            self.manager.redact = False
+        assert 'authBy2fa' in self.caplog.text
+        for secret in (
+            TestDefaults.challenge_token,
+            'ABCD1234',
+            TestDefaults.new_backup_code,
+        ):
+            assert secret not in self.caplog.text
+
+    @pytest.mark.parametrize('clear', [True, False])
+    def test_clear_backup_code(self, clear: bool) -> None:
+        """Only the current login can expose a replacement backup code."""
+        self.start_challenge()
+        verified = copy.deepcopy(LOGIN_RESPONSES.TWO_FACTOR_SUCCESS)
+        verified['result']['newBackupCode'] = TestDefaults.new_backup_code
+        self.respond(verified, login_success())
+        self.run_in_loop(self.manager.complete_2fa_login, 'ABCD1234', 'backupCode')
+        assert self.manager.auth.new_backup_code == TestDefaults.new_backup_code
+        if clear:
+            self.manager.auth.clear_credentials()
+        else:
+            self.start_challenge()
+        assert self.manager.auth.new_backup_code is None
+
+    @pytest.mark.parametrize(
+        ('field', 'value'),
+        [('accountID', None), ('authorizeCode', None), ('authorizeCode', '  ')],
+    )
+    def test_incomplete_authorization(self, field: str, value: str | None) -> None:
+        """An incomplete verification response must not reach token exchange."""
+        self.start_challenge()
+        body = copy.deepcopy(LOGIN_RESPONSES.TWO_FACTOR_SUCCESS)
+        body['result'][field] = value
+        self.respond(body)
+        with pytest.raises(VeSyncAPIResponseError):
+            self.run_in_loop(self.manager.complete_2fa_login, '123456')
+        assert LOGIN_PATH not in self.paths()
+
+    @pytest.mark.parametrize('field', ['authorizeCode', 'accountID'])
+    def test_missing_exchange_field_keeps_backup_code(self, field: str) -> None:
+        """Successful verification consumes the challenge even without exchange data."""
+        self.start_challenge()
+        verified = copy.deepcopy(LOGIN_RESPONSES.TWO_FACTOR_SUCCESS)
+        del verified['result'][field]
+        verified['result']['newBackupCode'] = TestDefaults.new_backup_code
+        self.respond(verified)
+        with pytest.raises(VeSyncAPIResponseError):
+            self.run_in_loop(self.manager.complete_2fa_login, 'ABCD1234', 'backupCode')
+        assert LOGIN_PATH not in self.paths()
+        assert self.manager.auth.pending_2fa is None
+        assert self.manager.auth.new_backup_code == TestDefaults.new_backup_code
+
+    def test_auth_complete_syncs_manager(self) -> None:
+        """Direct auth.complete_2fa_login() clears manager stop state and retries."""
+        self.start_challenge()
+        self.manager._api_attempts = 2
+        self.respond(
+            LOGIN_RESPONSES.TWO_FACTOR_SUCCESS,
+            login_success(),
+            call_json.DeviceList.device_list_response('Core300S'),
+            SUCCESS,
+        )
+        assert (
+            self.run_in_loop(self.manager.auth.complete_2fa_login, '123456', 'otp')
+            is True
+        )
+        assert self.manager.enabled is True
+        assert self.manager._api_attempts == 0
+        assert self.manager._reauth_stop_reason is None
+        self.run_in_loop(self.manager.update)
+        assert self.paths()[-2:] == [DEVICES_PATH, DEVICE_PATH]
+
+    @pytest.mark.parametrize(
+        ('body', 'expected_login'),
+        [
+            ({'code': -11201000, 'msg': 'wrong password'}, VeSyncInvalidCredentialsError),
+            (None, VeSyncAPIResponseError),
+        ],
+        ids=['bad password', 'invalid response'],
+    )
+    def test_failed_fresh_login_updates_stop_reason(
+        self,
+        body: dict | None,
+        expected_login: type[Exception],
+    ) -> None:
+        """A failed explicit login clears the challenge and allows later re-login."""
+        self.start_challenge()
+        self.respond(body)
+        with pytest.raises(expected_login):
+            self.run_in_loop(self.manager.login)
+        assert self.manager.auth.pending_2fa is None
+        assert self.manager.enabled is False
+        self.run_in_loop(self.manager.update)
+        assert self.paths() == [AUTH_PATH, AUTH_PATH]
+
+        self.respond(
+            TOKEN_ERROR,
+            LOGIN_RESPONSES.GET_TOKEN_RESPONSE_SUCCESS,
+            login_success(),
+            call_json.DeviceList.device_list_response('Core300S'),
+        )
+        assert self.run_in_loop(self.manager.get_devices)
+        assert self.paths()[-4:] == [DEVICES_PATH, AUTH_PATH, LOGIN_PATH, DEVICES_PATH]
+
+    def test_set_and_load_credentials_clear_challenge(self, tmp_path: Path) -> None:
+        """Replacing credentials clears any pending challenge and resumes update()."""
+        self.start_challenge()
+        self.manager.auth._new_backup_code = TestDefaults.new_backup_code
+        self.manager.set_credentials('tk_new', 'acct_new', 'US', 'US')
+        assert self.manager.auth.pending_2fa is None
+        assert self.manager.auth.new_backup_code is None
+        assert self.manager.enabled is True
+        self.respond(call_json.DeviceList.device_list_response('Core300S'), SUCCESS)
+        self.run_in_loop(self.manager.update)
+        assert self.paths()[-2:] == [DEVICES_PATH, DEVICE_PATH]
+
+        token_file = tmp_path / '.vesync_auth'
+        self.run_in_loop(self.manager.save_credentials, token_file)
+        self.start_challenge()
+        self.manager.auth._new_backup_code = TestDefaults.new_backup_code
+        assert self.run_in_loop(self.manager.load_credentials_from_file, token_file)
+        assert self.manager.auth.pending_2fa is None
+        assert self.manager.auth.new_backup_code is None
+        assert self.manager.enabled is True
+        self.respond(call_json.DeviceList.device_list_response('Core300S'), SUCCESS)
+        self.run_in_loop(self.manager.update)
+        assert self.paths()[-2:] == [DEVICES_PATH, DEVICE_PATH]
+
+    @pytest.mark.parametrize('automatic', [True, False])
+    @pytest.mark.parametrize('rejected_path', [AUTH_PATH, LOGIN_PATH])
+    def test_stale_bad_password(self, automatic: bool, rejected_path: str) -> None:
+        """A password rejection for an old login cannot disable a replacement token."""
+
+        def serve(*_args, **kwargs):
+            if kwargs['url'].endswith(DEVICES_PATH):
+                return response(TOKEN_ERROR)
+            if not kwargs['url'].endswith(rejected_path):
+                return response(LOGIN_RESPONSES.GET_TOKEN_RESPONSE_SUCCESS)
+            self.manager.set_credentials(NEW_TOKEN, 'replacement', 'US', 'US')
+            return response(call_json.response_body(-11201000, 'wrong password'))
+
+        self.session.request.side_effect = serve
+        if automatic:
+            with pytest.raises(VeSyncTokenError) as exc:
+                self.run_in_loop(self.manager.get_devices)
+            assert isinstance(exc.value.__cause__, VeSyncLoginError)
+        else:
+            with pytest.raises(VeSyncLoginError, match='credentials changed'):
+                self.run_in_loop(self.manager.login)
+        assert self.manager.token == NEW_TOKEN
+        assert self.manager.enabled
+        assert self.manager._reauth_stop_reason is None
+
+    def test_clear_credentials_while_complete_in_flight(self) -> None:
+        """Clearing credentials during exchange prevents installing the returned token."""
+        self.start_challenge()
+        verified = copy.deepcopy(LOGIN_RESPONSES.TWO_FACTOR_SUCCESS)
+        verified['result']['newBackupCode'] = TestDefaults.new_backup_code
+        responses = iter([verified, login_success()])
+
+        def serve(*_args: object, **kwargs: object):
+            body = next(responses)
+            if kwargs.get('url', '').endswith(LOGIN_PATH):
+                self.manager.auth.clear_credentials()
+            return response(body)
+
+        self.session.request.side_effect = serve
+        with pytest.raises(VeSyncLoginError, match='credentials changed'):
+            self.run_in_loop(self.manager.complete_2fa_login, 'ABCD1234', 'backupCode')
+        assert self.paths() == [AUTH_PATH, VERIFY_PATH, LOGIN_PATH]
+        assert self.manager.enabled is False
+        assert self.manager.auth.is_authenticated is False
+        assert self.manager.auth.pending_2fa is None
+        assert self.manager.auth.new_backup_code is None
+
+    @pytest.mark.parametrize(
+        ('body', 'error'),
+        [
+            (exchange_error(-11102000), VeSyncServerError),
+            (
+                {**call_json.response_body(0, 'request success'), 'result': None},
+                VeSyncAPIResponseError,
+            ),
+            (
+                exchange_error(LOGIN_RESPONSES.LOGIN_RESPONSE_CROSS_REGION['code']),
+                VeSyncAPIResponseError,
+            ),
+        ],
+        ids=['server error', 'null result', 'missing region'],
+    )
+    def test_exchange_failure_retires_challenge_and_keeps_backup_code(
+        self, body: dict, error: type[Exception]
+    ) -> None:
+        """Failed exchange leaves the replacement backup code available."""
+        self.start_challenge()
+        verified = copy.deepcopy(LOGIN_RESPONSES.TWO_FACTOR_SUCCESS)
+        verified['result']['newBackupCode'] = TestDefaults.new_backup_code
+        self.respond(verified, body)
+        with pytest.raises(error):
+            self.run_in_loop(self.manager.complete_2fa_login, 'ABCD1234', 'backupCode')
+        assert self.paths() == [AUTH_PATH, VERIFY_PATH, LOGIN_PATH]
+        assert self.manager.auth.pending_2fa is None
+        assert self.manager.auth.new_backup_code == TestDefaults.new_backup_code
+        assert self.manager.enabled is False
+        with pytest.raises(VeSyncLoginError) as exc:
+            self.run_in_loop(self.manager.update)
+        assert not isinstance(exc.value, VeSyncTwoFactorRequiredError)
+
+        self.respond(LOGIN_RESPONSES.GET_TOKEN_RESPONSE_SUCCESS, login_success())
+        assert self.run_in_loop(self.manager.login)
+
+    @pytest.mark.parametrize('result', [None, {}])
+    def test_send_email_accepts_empty_or_null_result(self, result: dict | None) -> None:
+        """send_2fa_email_code() treats omitted verifiedEmail or null result as None."""
+        self.start_challenge()
+        self.respond({'traceId': TestDefaults.trace_id, 'code': 0, 'msg': 'ok', 'result': result})
+        assert self.run_in_loop(self.manager.send_2fa_email_code) is None
+
+    def test_two_factor_error_msg_and_guards(self) -> None:
+        """Verification errors carry msg, while password-login lock stays VeSyncLoginError."""
+        self.respond(call_json.response_body(-11247000, 'locked'))
+        with pytest.raises(VeSyncLoginError) as lock_exc:
+            self.run_in_loop(self.manager.login)
+        assert not isinstance(lock_exc.value, VeSyncTwoFactorError)
+
+        error = self.start_challenge()
+        self.respond(
+            call_json.response_body(-11231000, 'wrong code'),
+            LOGIN_RESPONSES.TWO_FACTOR_REQUIRED,
+            TOKEN_ERROR,
+        )
+        with pytest.raises(VeSyncTwoFactorError, match='wrong code'):
+            self.run_in_loop(self.manager.complete_2fa_login, '000000', 'otp')
+        assert self.manager.auth.pending_2fa is error.challenge
+        with pytest.raises(VeSyncLoginError) as unexpected_exc:
+            self.run_in_loop(self.manager.complete_2fa_login, '000000', 'otp')
+        assert not isinstance(unexpected_exc.value, VeSyncTwoFactorRequiredError)
+        assert self.manager.auth.pending_2fa is error.challenge
+        with pytest.raises(VeSyncTokenError):
+            self.run_in_loop(self.manager.send_2fa_email_code)
+        assert self.paths().count(AUTH_PATH) == 2
+
+
 class TestReauthenticate(AuthTestCase):
     """VeSyncAuth.reauthenticate()."""
 
@@ -493,6 +992,46 @@ class TestReauthenticate(AuthTestCase):
             self.run_in_loop(self.manager.auth.reauthenticate)
         assert self.manager.auth.token == OLD_TOKEN
 
+    @pytest.mark.parametrize(
+        ('body', 'error', 'reason'),
+        [
+            (
+                LOGIN_RESPONSES.TWO_FACTOR_REQUIRED,
+                VeSyncTwoFactorRequiredError,
+                ErrorTypes.TWO_FACTOR_REQUIRED,
+            ),
+            (
+                call_json.response_body(-11201000, 'wrong password'),
+                VeSyncInvalidCredentialsError,
+                ErrorTypes.AUTHENTICATION,
+            ),
+        ],
+        ids=['challenge', 'bad password'],
+    )
+    def test_direct_reauthenticate_stops_update(
+        self, body: dict, error: type[VeSyncLoginError], reason: ErrorTypes
+    ) -> None:
+        """Direct reauthentication tells polling why the user must intervene."""
+        self.respond(body)
+        with pytest.raises(error):
+            self.run_in_loop(self.manager.auth.reauthenticate)
+        assert not self.manager.enabled
+        assert self.manager._reauth_stop_reason == reason
+        with pytest.raises(error):
+            self.run_in_loop(self.manager.update)
+
+    def test_direct_reauthenticate_retires_previous_challenge(self) -> None:
+        """A failed retry clears the previous challenge and its stop reason."""
+        self.respond(LOGIN_RESPONSES.TWO_FACTOR_REQUIRED, None)
+        with pytest.raises(VeSyncTwoFactorRequiredError):
+            self.run_in_loop(self.manager.login)
+        with pytest.raises(VeSyncAPIResponseError):
+            self.run_in_loop(self.manager.auth.reauthenticate)
+        assert self.manager.auth.pending_2fa is None
+        assert self.manager._reauth_stop_reason is None
+        assert not self.manager.enabled
+        self.run_in_loop(self.manager.update)
+
 
 # ---------------------------------------------------------------------------
 # Re-login after a rejected token (async_call_api)
@@ -501,6 +1040,87 @@ class TestReauthenticate(AuthTestCase):
 
 class TestRejectedToken(AuthTestCase):
     """async_call_api() logs in again once and resends with the new token."""
+
+    def test_two_factor_stops_relogin_until_verified(self, tmp_path: Path) -> None:
+        """Surface one challenge and resume polling with the renewed credentials."""
+        self.manager.set_credentials(OLD_TOKEN, 'previous_id', 'US', 'US')
+        token_file = tmp_path / '.vesync_auth'
+        self.run_in_loop(self.manager.save_credentials, token_file)
+        self.run_in_loop(self.manager.load_credentials_from_file, token_file)
+        self.respond(
+            TOKEN_ERROR,
+            LOGIN_RESPONSES.TWO_FACTOR_REQUIRED,
+            TOKEN_ERROR,
+            LOGIN_RESPONSES.TWO_FACTOR_SUCCESS,
+            login_success(),
+            call_json.DeviceList.device_list_response('Core300S'),
+            SUCCESS,
+        )
+        for call in (
+            self.manager.get_devices,
+            self.manager.update,
+            self.manager.get_devices,
+        ):
+            with pytest.raises(VeSyncTwoFactorRequiredError) as exc:
+                self.run_in_loop(call)
+            assert exc.value.challenge is self.manager.auth.pending_2fa
+        assert self.paths() == [DEVICES_PATH, AUTH_PATH, DEVICES_PATH]
+        assert len(self.problems()) == 1
+        assert self.manager.enabled is False
+        assert (self.manager.token, self.manager.account_id) == (OLD_TOKEN, 'previous_id')
+        assert orjson.loads(token_file.read_bytes())['token'] == OLD_TOKEN
+
+        assert self.run_in_loop(self.manager.complete_2fa_login, '123456', 'otp')
+        assert self.manager.enabled is True
+        assert (
+            orjson.loads(token_file.read_bytes())
+            == self.manager.output_credentials_dict()
+        )
+        self.run_in_loop(self.manager.update)
+        assert self.paths()[-2:] == [DEVICES_PATH, DEVICE_PATH]
+        assert self.requests[-1]['json']['token'] == NEW_TOKEN
+
+    def test_expired_relogin_challenge_requires_fresh_login(self) -> None:
+        """A rejected challenge token must not prompt for a new password."""
+        self.respond(
+            TOKEN_ERROR,
+            LOGIN_RESPONSES.TWO_FACTOR_REQUIRED,
+            call_json.response_body(-11008129),
+        )
+        with pytest.raises(VeSyncTwoFactorRequiredError):
+            self.run_in_loop(self.manager.get_devices)
+        with pytest.raises(VeSyncTwoFactorError):
+            self.run_in_loop(self.manager.complete_2fa_login, '012345')
+        with pytest.raises(VeSyncLoginError) as exc:
+            self.run_in_loop(self.manager.update)
+        assert not isinstance(
+            exc.value, (VeSyncInvalidCredentialsError, VeSyncTwoFactorRequiredError)
+        )
+        assert self.paths() == [DEVICES_PATH, AUTH_PATH, VERIFY_PATH]
+
+    def test_two_factor_during_device_updates(self) -> None:
+        """Concurrent device updates share one challenge and notify the caller."""
+        for model in ('Core300S', 'Core400S'):
+            item = call_json.DeviceList.device_list_item(
+                call_json.ALL_DEVICE_MAP_DICT[model]
+            )
+            self.manager.devices.add_device_from_model(
+                ResponseDeviceDetailsModel.from_dict(item), self.manager
+            )
+        self.session.request.side_effect = [
+            DelayedResponse(
+                url=API_BASE_URL_US,
+                method='post',
+                status=200,
+                response=orjson.dumps(body),
+            )
+            for body in (TOKEN_ERROR, TOKEN_ERROR, LOGIN_RESPONSES.TWO_FACTOR_REQUIRED)
+        ]
+        with pytest.raises(VeSyncTwoFactorRequiredError) as exc:
+            self.run_in_loop(self.manager.update_all_devices)
+        assert exc.value.challenge is self.manager.auth.pending_2fa
+        assert self.paths() == [DEVICE_PATH, DEVICE_PATH, AUTH_PATH]
+        assert len(self.problems()) == 1
 
     def test_retry_sends_the_new_token(self):
         """A rejected device-list request is resent with the new token."""

@@ -39,8 +39,10 @@ from pyvesync.utils.errors import (
     VeSyncAPIStatusCodeError,
     VeSyncError,
     VeSyncInvalidCredentialsError,
+    VeSyncLoginError,
     VeSyncServerError,
     VeSyncTokenError,
+    VeSyncTwoFactorRequiredError,
     raise_api_errors,
 )
 from pyvesync.utils.helpers import Helpers
@@ -48,6 +50,7 @@ from pyvesync.utils.logs import LibraryLogger
 
 if TYPE_CHECKING:
     from pyvesync.base_devices import VeSyncBaseDevice
+    from pyvesync.const import TwoFactorAuthMethod
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +68,7 @@ class VeSync:  # pylint: disable=function-redefined
         '_reauth_limit_logged',
         '_reauth_lock',
         '_reauth_runs',
-        '_reauth_stopped',
+        '_reauth_stop_reason',
         '_reauth_succeeded',
         '_reauth_window_start',
         '_redact',
@@ -152,7 +155,7 @@ class VeSync:  # pylint: disable=function-redefined
         self._reauth_limit_logged = False
         self._retry_rejection_logged: tuple[int, str] | None = None
         self._reauth_runs = 0
-        self._reauth_stopped = False
+        self._reauth_stop_reason: ErrorTypes | None = None
         self._reauth_succeeded = False
         self._reauth_lock = asyncio.Lock()
         self._close_session = False
@@ -408,6 +411,8 @@ class VeSync:  # pylint: disable=function-redefined
             True if login successful. A failed login raises instead.
 
         Raises:
+            VeSyncTwoFactorRequiredError: If VeSync needs a verification code.
+                Continue with `complete_2fa_login()` on this manager.
             VeSyncLoginError: If login fails. Its subclass
                 `VeSyncInvalidCredentialsError` is raised when the username or
                 password is rejected.
@@ -416,11 +421,91 @@ class VeSync:  # pylint: disable=function-redefined
         """
         async with self._reauth_lock:
             self.enabled = False
-            success = await self._auth.login()
+            success = await self._run_login_unlocked(reauthenticate=False)
             if success:
-                self.enabled = True
-                self._reauth_stopped = False
+                self._sync_authenticated()
             return success
+
+    async def _run_login_unlocked(self, *, reauthenticate: bool) -> bool:
+        """Keep polling in sync with password login while holding the re-login lock."""
+        if self._reauth_stop_reason == ErrorTypes.TWO_FACTOR_REQUIRED:
+            self._reauth_stop_reason = None
+        try:
+            # pylint: disable=protected-access
+            if reauthenticate:
+                return await self._auth._reauthenticate_unlocked()  # noqa: SLF001
+            return await self._auth._login_unlocked()  # noqa: SLF001
+        except VeSyncTwoFactorRequiredError:
+            self.enabled = False
+            self._reauth_stop_reason = ErrorTypes.TWO_FACTOR_REQUIRED
+            raise
+        except VeSyncInvalidCredentialsError:
+            self.enabled = False
+            if reauthenticate:
+                self._reauth_stop_reason = ErrorTypes.AUTHENTICATION
+            raise
+
+    async def send_2fa_email_code(self) -> str | None:
+        """Request an email code and return the verified address if provided.
+
+        Returns:
+            str | None: Verified email address if VeSync includes it in the response.
+
+        Raises:
+            VeSyncLoginError: If no challenge is pending or email is unavailable.
+            VeSyncTwoFactorError: If VeSync reports a known 2FA or challenge token error.
+            VeSyncAPIResponseError: If the API response is invalid.
+            VeSyncAPIStatusCodeError: If the HTTP status is not 200.
+            VeSyncRateLimitError: If the API rate limit is reached.
+            VeSyncTokenError: If the API reports an access token error.
+            VeSyncServerError: If the server returns an error.
+        """
+        async with self._reauth_lock:
+            # pylint: disable=protected-access
+            return await self._auth._send_2fa_email_code_unlocked()  # noqa: SLF001
+
+    async def complete_2fa_login(
+        self, code: str, method: TwoFactorAuthMethod | str | None = None
+    ) -> bool:
+        """Finish a pending login and resume automatic re-login.
+
+        Args:
+            code: Verification code as a string, including any leading zeros.
+            method: One of the challenge methods. Defaults to the first one.
+
+        Returns:
+            True if login succeeds.
+
+        Raises:
+            VeSyncTwoFactorError: If VeSync reports a known 2FA or challenge token error.
+            VeSyncLoginError: If no challenge is pending or the input is invalid.
+            VeSyncAPIResponseError: If the API response is invalid.
+            VeSyncAPIStatusCodeError: If the HTTP status is not 200.
+            VeSyncRateLimitError: If the API rate limit is reached.
+            VeSyncTokenError: If the API reports an access token error.
+            VeSyncServerError: If the server returns an error.
+        """
+        async with self._reauth_lock:
+            # pylint: disable=protected-access
+            success = await self._auth._complete_2fa_login_unlocked(  # noqa: SLF001
+                code, method
+            )
+            if success:
+                self._sync_authenticated()
+            return success
+
+    def _sync_authenticated(self) -> None:
+        """Mark the manager logged in and resume automatic re-login."""
+        self.enabled = True
+        if self._reauth_stop_reason == ErrorTypes.TWO_FACTOR_REQUIRED:
+            self._api_attempts = 0
+            self._reauth_limit_logged = False
+        self._reauth_stop_reason = None
+
+    def _clear_authenticated(self) -> None:
+        """Clear login state when stored credentials are removed."""
+        self.enabled = False
+        self._reauth_stop_reason = None
 
     async def update(self) -> None:
         """Fetch updated information about devices and new device list.
@@ -430,9 +515,11 @@ class VeSync:  # pylint: disable=function-redefined
         `manager.devices`, a `DeviceContainer`.
 
         Raises:
+            VeSyncTwoFactorRequiredError: If login needs a verification code.
             VeSyncInvalidCredentialsError: If automatic re-login stopped because
                 the username or password was rejected. Call `login()` with valid
                 credentials to continue.
+            VeSyncLoginError: If a two-factor challenge ended or was cleared.
             VeSyncAPIResponseError: If the device list response is invalid.
             VeSyncServerError: If the device list request returns a server error
                 or can't reach the API.
@@ -453,10 +540,12 @@ class VeSync:  # pylint: disable=function-redefined
         they are only logged at debug level here.
 
         Raises:
+            VeSyncTwoFactorRequiredError: If a re-login needs a verification code.
             VeSyncInvalidCredentialsError: If a re-login was rejected because
                 of the username or password, after all devices have been
                 updated. Automatic re-login has stopped, so the caller should
                 ask for new credentials.
+            VeSyncLoginError: If a two-factor challenge ended or was cleared.
         """
         logger.debug('Start updating the device details one by one')
         if len(self._device_container) == 0:
@@ -466,15 +555,15 @@ class VeSync:  # pylint: disable=function-redefined
             asyncio.create_task(device.update()) for device in self._device_container
         ]
         done, _ = await asyncio.wait(update_tasks, return_when=asyncio.ALL_COMPLETED)
-        credentials_error: VeSyncInvalidCredentialsError | None = None
+        login_error: VeSyncLoginError | None = None
         for task in done:
             exc = task.exception()
             if exc is None:
                 continue
             # Raised only if a re-login was rejected, not for a device response.
-            if isinstance(exc, VeSyncInvalidCredentialsError) and self._reauth_stopped:
-                if credentials_error is None:
-                    credentials_error = exc
+            if isinstance(exc, VeSyncLoginError) and self._reauth_stopped:
+                if login_error is None:
+                    login_error = exc
                 logger.debug('Error updating device: %s', exc)
             elif isinstance(exc, VeSyncTokenError):
                 logger.debug('Error updating device: %s', exc)
@@ -482,8 +571,8 @@ class VeSync:  # pylint: disable=function-redefined
                 logger.error('Error updating device: %s', exc)
             else:
                 logger.error('Unexpected error updating device: %s', exc, exc_info=exc)
-        if credentials_error is not None:
-            raise credentials_error
+        if login_error is not None:
+            raise login_error
 
     async def __aenter__(self) -> Self:
         """Asynchronous context manager enter."""
@@ -505,7 +594,7 @@ class VeSync:  # pylint: disable=function-redefined
         it fails they raise without logging in again. At most
         `MAX_API_REAUTH_RETRIES` re-logins run within `REAUTH_WINDOW_SECONDS`;
         the count starts over once the window passes. If the API rejects the
-        username or password, re-login stops until `login()` succeeds.
+        credentials or requests a second factor, the caller must finish login.
 
         Each outcome is logged once: reaching the limit (once per window), the
         stop, and each failed login. Requests that share an outcome raise
@@ -520,6 +609,7 @@ class VeSync:  # pylint: disable=function-redefined
                 this request ran the login, the login error is the cause.
             VeSyncInvalidCredentialsError: If the username or password was
                 rejected, now or by an earlier re-login.
+            VeSyncTwoFactorRequiredError: If the caller must verify a second factor.
         """
         runs_before_wait = self._reauth_runs
         async with self._reauth_lock:
@@ -554,15 +644,13 @@ class VeSync:  # pylint: disable=function-redefined
             self._api_attempts += 1
             self._reauth_succeeded = False
             try:
-                await self.auth.reauthenticate()
-            except VeSyncInvalidCredentialsError:
-                # Re-raised to the caller, so no traceback in the log.
-                logger.error(  # noqa: TRY400
-                    'Username or password rejected; automatic re-login stopped '
-                    'until login() succeeds'
-                )
-                self._reauth_stopped = True
-                self.enabled = False
+                await self._run_login_unlocked(reauthenticate=True)
+            except (VeSyncInvalidCredentialsError, VeSyncTwoFactorRequiredError) as exc:
+                if isinstance(exc, VeSyncTwoFactorRequiredError):
+                    reason = 'Two-factor authentication required'
+                else:
+                    reason = 'Username or password rejected'
+                logger.error('%s. Automatic re-login stopped', reason)  # noqa: TRY400
                 raise
             except VeSyncError as exc:
                 logger.info('Re-login failed: %s', exc)
@@ -573,13 +661,24 @@ class VeSync:  # pylint: disable=function-redefined
             self._reauth_succeeded = True
             self.enabled = True
 
+    @property
+    def _reauth_stopped(self) -> bool:
+        """Return whether automatic login requires intervention."""
+        return self._reauth_stop_reason is not None
+
     def _raise_if_reauth_stopped(self) -> None:
-        """Raise if automatic re-login stopped over rejected credentials.
+        """Tell the caller how to resume automatic re-login.
 
         Raises:
-            VeSyncInvalidCredentialsError: If re-login is stopped.
+            VeSyncTwoFactorRequiredError: If a challenge is still pending.
+            VeSyncLoginError: If the challenge expired or was cleared.
+            VeSyncInvalidCredentialsError: If the password or username was rejected.
         """
-        if self._reauth_stopped:
+        if self.auth.pending_2fa is not None:
+            raise VeSyncTwoFactorRequiredError(self.auth.pending_2fa)
+        if self._reauth_stop_reason == ErrorTypes.TWO_FACTOR_REQUIRED:
+            raise VeSyncLoginError('Two-factor challenge ended. Call login() again.')
+        if self._reauth_stop_reason == ErrorTypes.AUTHENTICATION:
             msg = (
                 'Automatic re-login stopped because the username or password '
                 'was rejected; call login() with valid credentials'
@@ -641,6 +740,7 @@ class VeSync:  # pylint: disable=function-redefined
                 doesn't fix it (see the note below).
             VeSyncInvalidCredentialsError: If API rejects the username or
                 password, including during an automatic re-login.
+            VeSyncTwoFactorRequiredError: If automatic re-login needs a second factor.
             ClientResponseError: If aiohttp raises a client response error.
 
         Note:

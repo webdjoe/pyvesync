@@ -178,6 +178,8 @@ class TestDefaults:
     password = 'PASSWORD'
     authorization_code = "AUTHORIZATION_CODE"
     biz_token = "BIZ_TOKEN"
+    challenge_token = 'CHALLENGE_TOKEN'
+    new_backup_code = 'NEWCODE1'
     region = 'US'
     country_code = 'US'
     active_time = 1

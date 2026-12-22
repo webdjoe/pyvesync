@@ -16,6 +16,11 @@ import hashlib
 from dataclasses import dataclass, field
 from typing import Any
 
+from pyvesync.const import (
+    AUTH_METHOD_2FA,
+    AUTH_METHOD_EMAIL_CODE,
+    VERIFY_CODE_SOURCE_2FA,
+)
 from pyvesync.models.base_models import (
     DefaultValues,
     RequestBaseModel,
@@ -24,18 +29,12 @@ from pyvesync.models.base_models import (
 )
 
 
-@dataclass
-class RequestGetTokenModel(RequestBaseModel):
-    """Request model for requesting auth token (used for login)."""
+@dataclass(kw_only=True)
+class RequestAccountAuthModel(RequestBaseModel):
+    """Cloud context shared by password and two-factor authentication."""
 
-    # Arguments to set
-    email: str
-    method: str
-    password: str
-    # default values
     acceptLanguage: str = DefaultValues.acceptLanguage
     accountID: str = ''
-    authProtocolType: str = 'generic'
     clientInfo: str = DefaultValues.phoneBrand
     clientType: str = DefaultValues.clientType
     clientVersion: str = f'VeSync {DefaultValues.appVersion}'
@@ -49,6 +48,16 @@ class RequestGetTokenModel(RequestBaseModel):
     sourceAppID: str = DefaultValues.appId
     traceId: str = field(default_factory=DefaultValues.newTraceId)
 
+
+@dataclass
+class RequestGetTokenModel(RequestAccountAuthModel):
+    """Request an authorization code with the account password."""
+
+    email: str
+    method: str
+    password: str
+    authProtocolType: str = 'generic'
+
     def __post_init__(self) -> None:
         """Hash the password field."""
         self.password = self.hash_password(self.password)
@@ -60,14 +69,67 @@ class RequestGetTokenModel(RequestBaseModel):
 
 
 @dataclass
+class RequestSendVerifyEmailCodeModel(RequestAccountAuthModel):
+    """Request an email code for the pending challenge."""
+
+    email: str
+    bizToken: str
+    method: str = AUTH_METHOD_EMAIL_CODE
+    bizType: str = VERIFY_CODE_SOURCE_2FA
+
+
+@dataclass
+class RespSendVerifyEmailCodeResultModel(ResponseBaseModel):
+    """Result of requesting an email code."""
+
+    verifiedEmail: str | None = None
+    accountLockTimeInSec: int | None = None
+
+
+@dataclass
+class ResponseSendVerifyEmailCodeModel(ResponseCodeModel):
+    """Response to a request for an email code."""
+
+    result: RespSendVerifyEmailCodeResultModel | None = None
+
+
+@dataclass
+class RequestAuthBy2faModel(RequestAccountAuthModel):
+    """Verify a code for the selected two-factor method."""
+
+    bizToken: str
+    mfaMethod: str
+    method: str = AUTH_METHOD_2FA
+    emailCode: str | None = None
+    otpCode: str | None = None
+    backupCode: str | None = None
+
+    def __post_serialize__(self, d: dict[str, Any]) -> dict[str, Any]:
+        """Omit the codes for unselected methods."""
+        return {key: value for key, value in d.items() if value is not None}
+
+
+@dataclass
 class RespGetTokenResultModel(ResponseBaseModel):
-    """Model for the 'result' field in auth response with authorizeCode and account ID.
+    """An authorization code or a challenge requiring a second factor."""
 
-    This class is referenced by the `ResponseLoginModel` class.
-    """
+    accountID: str | None = None
+    authorizeCode: str | None = None
+    bizToken: str | None = None
+    mfaMethodList: list[str] | None = None
+    newBackupCode: str | None = None
 
-    accountID: str
-    authorizeCode: str
+    @classmethod
+    def __pre_deserialize__(cls, d: dict[str, Any]) -> dict[str, Any]:
+        """Reject malformed secrets before mashumaro can turn them into strings."""
+        for key in ('bizToken', 'authorizeCode', 'newBackupCode'):
+            value = d.get(key)
+            if value is not None and not isinstance(value, str):
+                raise TypeError('Expected a string in the authorization response')
+        methods = d.get('mfaMethodList')
+        if methods is not None and not isinstance(methods, list):
+            raise TypeError('Expected a list of verification methods')
+        return d
 
 
 @dataclass

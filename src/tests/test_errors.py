@@ -1,6 +1,14 @@
 """Unit tests for ErrorCodes.get_error_info() and Helpers.parse_error_code()."""
 
-from pyvesync.utils.errors import ErrorCodes, ErrorTypes
+import pytest
+
+from pyvesync.utils.errors import (
+    ErrorCodes,
+    ErrorTypes,
+    TwoFactorErrorReason,
+    VeSyncTwoFactorError,
+    raise_api_errors,
+)
 from pyvesync.utils.helpers import Helpers
 
 # CAF-DC111S-AEU endCook on an idle chamber (DC111 HAR, PR #536). The code has
@@ -84,6 +92,75 @@ def test_known_code_matches_on_thousand():
     assert info.name == 'BYPASS_LEFT_ZONE_COOKING'
     assert info.code == 11910123
     assert info.message.endswith(' - busy')
+
+
+@pytest.mark.parametrize(
+    ('code', 'error_type', 'name'),
+    [
+        (-11257129, ErrorTypes.TWO_FACTOR_REQUIRED, 'REQUIRES_2FA_AUTHENTICATION'),
+        (-11231000, ErrorTypes.TWO_FACTOR_ERROR, 'TFA_VERIFICATION_CODE_NOT_MATCH'),
+        (-11256000, ErrorTypes.TWO_FACTOR_ERROR, 'TFA_AUTHENTICATION_TOO_FREQUENT'),
+        (-11212000, ErrorTypes.TWO_FACTOR_ERROR, 'ACCOUNT_INCORRECT_VERIFICATION_CODE'),
+        (-11213000, ErrorTypes.TWO_FACTOR_ERROR, 'ACCOUNT_TOO_MANY_ATTEMPTS'),
+        (-11214000, ErrorTypes.TWO_FACTOR_ERROR, 'ACCOUNT_SEND_TEN_VERIFICATION_CODE'),
+        (-11217000, ErrorTypes.TWO_FACTOR_ERROR, 'ACCOUNT_VERIFICATION_CODE_EXPIRED'),
+        (-11247000, ErrorTypes.TWO_FACTOR_ERROR, 'ACCOUNT_LOCK'),
+        (-11248000, ErrorTypes.TWO_FACTOR_ERROR, 'ACCOUNT_FROZEN'),
+        (-11264000, ErrorTypes.TWO_FACTOR_ERROR, 'VERIFICATION_CODE_SEND_RESTRICTED'),
+        (-11252000, ErrorTypes.BIZ_TOKEN_ERROR, 'BIZ_TOKEN_EXPIRED'),
+        (-11253000, ErrorTypes.BIZ_TOKEN_ERROR, 'BIZ_TOKEN_INVALID'),
+        (-11008129, ErrorTypes.BIZ_TOKEN_ERROR, 'INVALID_BIZ_TOKEN'),
+    ],
+)
+def test_two_factor_codes_reach_auth(
+    code: int, error_type: ErrorTypes, name: str
+) -> None:
+    """The login flow handles these codes without retrying or rejecting a password."""
+    info = ErrorCodes.get_error_info(code)
+    assert (info.code, info.error_type, info.name) == (code, error_type, name)
+    raise_api_errors(info)
+
+
+@pytest.mark.parametrize(
+    ('code', 'reason'),
+    [
+        (-11231000, TwoFactorErrorReason.INVALID_CODE),
+        (-11212000, TwoFactorErrorReason.INVALID_CODE),
+        (-11217000, TwoFactorErrorReason.CODE_EXPIRED),
+        (-11214000, TwoFactorErrorReason.SEND_LIMIT),
+        (-11264000, TwoFactorErrorReason.SEND_LIMIT),
+        (-11256000, TwoFactorErrorReason.TOO_MANY_ATTEMPTS),
+        (-11213000, TwoFactorErrorReason.TOO_MANY_ATTEMPTS),
+        (-11247000, TwoFactorErrorReason.ACCOUNT_LOCKED),
+        (-11248000, TwoFactorErrorReason.ACCOUNT_LOCKED),
+        (-11252000, TwoFactorErrorReason.CHALLENGE_EXPIRED),
+        (-11253000, TwoFactorErrorReason.CHALLENGE_EXPIRED),
+        (-11008000, TwoFactorErrorReason.CHALLENGE_EXPIRED),
+        (-11008129, TwoFactorErrorReason.CHALLENGE_EXPIRED),
+        (-1, TwoFactorErrorReason.UNKNOWN),
+    ],
+)
+def test_two_factor_error_reason(code: int, reason: TwoFactorErrorReason) -> None:
+    """Classify verification failures while preserving the exact response code."""
+    info = ErrorCodes.get_error_info(code)
+    error = VeSyncTwoFactorError(info)
+    assert error.reason is reason
+    assert error.code == code
+    assert str(error) == info.message
+
+
+@pytest.mark.parametrize(
+    'code',
+    [
+        code
+        for code, info in ErrorCodes.errors.items()
+        if info.error_type in (ErrorTypes.TWO_FACTOR_ERROR, ErrorTypes.BIZ_TOKEN_ERROR)
+    ],
+)
+def test_all_two_factor_errors_have_a_reason(code: str) -> None:
+    """Every known verification or challenge token error has a specific reason."""
+    error = VeSyncTwoFactorError(ErrorCodes.get_error_info(code))
+    assert error.reason is not TwoFactorErrorReason.UNKNOWN
 
 
 def test_unknown_lookup_does_not_change_the_shared_entry():
