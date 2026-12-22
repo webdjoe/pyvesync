@@ -41,7 +41,7 @@ dev = [
     "pytest",
     "pytest-cov",
     "pyyaml",
-    "pylint",
+    "pylint>=3.3.9",
     "mypy",
     "ruff==0.17.6",
     "pre-commit",
