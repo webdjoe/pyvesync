@@ -16,6 +16,7 @@ from pyvesync.const import (
     ConnectionStatus,
     DeviceStatus,
     DryingModes,
+    HumidifierNighlightBrightnessSelector,
 )
 from pyvesync.models import humidifier_models as models
 from pyvesync.models.bypass_models import (
@@ -1593,37 +1594,7 @@ class VeSyncLV600S(BypassV2Mixin, VeSyncHumidifier):
 
 
 class NeoClassic650s(BypassV2Mixin, VeSyncHumidifier):
-    """NeoClassic 650s Humidifier.
-
-    Args:
-        details (ResponseDeviceDetailsModel): The device details.
-        manager (VeSync): The manager object for API calls.
-        feature_map (HumidifierMap): The feature map for the device.
-
-    Attributes:
-        state (HumidifierState): The state of the humidifier.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
-        mist_levels (list): List of mist levels.
-        mist_modes (list): List of mist modes.
-        target_minmax (tuple): Tuple of target min and max values.
-        warm_mist_levels (list): List of warm mist levels.
-    """
+    """NeoClassic 650s Humidifier."""
 
     __slots__ = ()
 
@@ -1685,6 +1656,8 @@ class NeoClassic650s(BypassV2Mixin, VeSyncHumidifier):
                 resp_model.nightLight.nightLightSwitch
             )
             self.state.nightlight_color_temp = resp_model.nightLight.colorTemperature
+            self.state.nightlight_brightness_secondary = resp_model.nightLight.brightnessLevel2
+            self.state.nightlight_brightness_level = HumidifierNighlightBrightnessSelector(resp_model.nightLight.nightLightLevel)
         # ** temperature
         self.state.temperature = (
             resp_model.temperature / 10
@@ -1814,7 +1787,7 @@ class NeoClassic650s(BypassV2Mixin, VeSyncHumidifier):
             toggle = self.state.nightlight_status != DeviceStatus.ON
 
         payload_data = {'nightLightSwitch': int(toggle)}
-        r_dict = await self.call_bypassv2_api('setNightLightStatus', payload_data)
+        r_dict = await self.call_bypassv2_api('setLightStatus', payload_data)
         r = Helpers.process_dev_response(logger, 'toggle_nightlight', self, r_dict)
         if r is None:
             return False
@@ -1823,7 +1796,45 @@ class NeoClassic650s(BypassV2Mixin, VeSyncHumidifier):
         self.state.connection_status = ConnectionStatus.ONLINE
         return True
 
+    async def select_nightlight(self, light: HumidifierNighlightBrightnessSelector) -> bool:
+        if not self.supports_nightlight_brightness_secondary and light != HumidifierNighlightBrightnessSelector.PRIMARY:
+            logger.warning(
+                '%s is a %s does not have an alternate nightlight or it is not supported.',
+                self.device_name,
+                self.device_type,
+            )
+            return False
+
+        payload_data = {
+            'nightLightLevel': light
+        }
+        r_dict = await self.call_bypassv2_api('setLightStatus', payload_data)
+        r = Helpers.process_dev_response(
+            logger, 'set_nightlight_brightness_level', self, r_dict
+        )
+        if r is None:
+            return False
+
+        self.state.nightlight_brightness_level = light
+
+        self.state.connection_status = ConnectionStatus.ONLINE
+        return True
+
     async def set_nightlight_brightness(self, brightness: int) -> bool:
+        return await self.set_nightlight_brightness_level(brightness, HumidifierNighlightBrightnessSelector.PRIMARY)
+
+    async def set_nightlight_brightness_secondary(self, brightness: int) -> bool:
+        if not self.supports_nightlight_brightness_secondary:
+            logger.warning(
+                '%s is a %s does not have a secondary nightlight brightness or it is not supported.',
+                self.device_name,
+                self.device_type,
+            )
+            return False
+        return await self.set_nightlight_brightness_level(brightness, HumidifierNighlightBrightnessSelector.SECONDARY)
+
+    async def set_nightlight_brightness_level(self, brightness: int,
+                                              brightness_level: int = HumidifierNighlightBrightnessSelector.PRIMARY) -> bool:
         if not self.supports_nightlight:
             logger.warning(
                 '%s is a %s does not have a nightlight or it is not supported.',
@@ -1836,20 +1847,21 @@ class NeoClassic650s(BypassV2Mixin, VeSyncHumidifier):
             logger.warning('Brightness value must be set between 0 and 100')
             return False
 
+        brightness_payload_key = 'brightness'
+        if brightness_level == HumidifierNighlightBrightnessSelector.SECONDARY:
+            brightness_payload_key += 'Level2'
+
         payload_data = {
-            'brightness': brightness,
-            'nightLightSwitch': 1 if brightness > 0 else 0,
+            brightness_payload_key: brightness
         }
         r_dict = await self.call_bypassv2_api('setLightStatus', payload_data)
         r = Helpers.process_dev_response(
-            logger, 'set_night_light_brightness', self, r_dict
+            logger, 'set_nightlight_brightness_level', self, r_dict
         )
         if r is None:
             return False
 
         self.state.nightlight_brightness = brightness
-        self.state.nightlight_status = (
-            DeviceStatus.ON if brightness > 0 else DeviceStatus.OFF
-        )
+
         self.state.connection_status = ConnectionStatus.ONLINE
         return True

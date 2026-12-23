@@ -515,6 +515,7 @@ class HumidifierFeatures(Features):
     DRYING_MODE = 'drying_mode'
     RGB_NIGHTLIGHT = 'rgb_nightlight'
     NIGHTLIGHT_COLOR_TEMP = 'night_light_color_temperature'
+    NIGHTLIGHT_BRIGHTNESS_SECONDARY = 'nightlight_brightness_secondary'
 
 
 class PurifierFeatures(Features):
@@ -942,6 +943,22 @@ class HumidifierAutoPreference(IntEnum):
     TURBO = 5
     MODERATE = 6
     GENTLE = 7
+
+    def __str__(self) -> str:
+        """Return string representation of the enum."""
+        return self.name.capitalize()
+
+
+class HumidifierNighlightBrightnessSelector(IntEnum):
+    """Brightness Level Selection.
+
+    Attributes:
+        PRIMARY: The first one
+        SECONDARY: The secons one
+    """
+
+    PRIMARY = 1
+    SECONDARY = 2
 
     def __str__(self) -> str:
         """Return string representation of the enum."""

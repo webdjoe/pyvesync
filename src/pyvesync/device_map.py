@@ -820,6 +820,7 @@ humidifier_modules = [
             HumidifierFeatures.NIGHTLIGHT,
             HumidifierFeatures.NIGHTLIGHT_BRIGHTNESS,
             HumidifierFeatures.NIGHTLIGHT_COLOR_TEMP,
+            HumidifierFeatures.NIGHTLIGHT_BRIGHTNESS_SECONDARY,
         ],
         mist_modes={
             HumidifierModes.AUTO: 'autoPro',

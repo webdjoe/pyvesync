@@ -8,7 +8,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from pyvesync.base_devices.vesyncbasedevice import DeviceState, VeSyncBaseToggleDevice
-from pyvesync.const import DeviceStatus, DryingModes, HumidifierFeatures, HumidifierModes
+from pyvesync.const import (
+    DeviceStatus,
+    DryingModes,
+    HumidifierFeatures,
+    HumidifierModes,
+    HumidifierNighlightBrightnessSelector,
+)
 from pyvesync.models.bypass_models import ResponseBaseModel
 
 if TYPE_CHECKING:
@@ -74,6 +80,8 @@ class HumidifierState(DeviceState):
         'mist_virtual_level',
         'mode',
         'nightlight_brightness',
+        'nightlight_brightness_level',
+        'nightlight_brightness_secondary',
         'nightlight_color_temp',
         'nightlight_status',
         'rgb_nightlight_blue',
@@ -143,6 +151,9 @@ class HumidifierState(DeviceState):
         self.water_lacks_drying_switch: str | None = None
         self.hepa_filter_life: int | None = None
         self.breathing_lamp: BreathingLampState | None = None
+        # NeoClassic 650
+        self.nightlight_brightness_secondary: int | None = None
+        self.nightlight_brightness_level: HumidifierNighlightBrightnessSelector | None = None
 
     @property
     def automatic_stop(self) -> bool:
@@ -302,6 +313,15 @@ class VeSyncHumidifier(VeSyncBaseToggleDevice):
     def supports_nightlight_brightness(self) -> bool:
         """Return True if the humidifier supports nightlight brightness."""
         return HumidifierFeatures.NIGHTLIGHT_BRIGHTNESS in self.features
+
+    @property
+    def supports_nightlight_brightness_secondary(self) -> bool:
+        """Return True if the humidifier supports the secondary nightlight brightness.
+
+        Returns:
+            bool: True if secondary nightlight brightness is supported, False otherwise.
+        """
+        return HumidifierFeatures.NIGHTLIGHT_BRIGHTNESS_SECONDARY in self.features
 
     @property
     def supports_nightlight_color_temp(self) -> bool:
@@ -468,6 +488,22 @@ class VeSyncHumidifier(VeSyncBaseToggleDevice):
         """
         del brightness
         if not self.supports_nightlight_brightness:
+            logger.error('Nightlight brightness is not supported for this device.')
+            return False
+        logger.error('Nightlight brightness has not been configured.')
+        return False
+
+    async def set_nightlight_brightness_secondary(self, brightness: int) -> bool:
+        """Set Humidifier night light secondary brightness.
+
+        Args:
+            brightness (int): Target night light brightness.
+
+        Returns:
+            bool: Success of request.
+        """
+        del brightness
+        if not self.supports_nightlight_brightness_secondary:
             logger.error('Nightlight brightness is not supported for this device.')
             return False
         logger.error('Nightlight brightness has not been configured.')
