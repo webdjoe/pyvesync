@@ -1679,3 +1679,8 @@ DRYING_MODES: dict[str, int] = {
     DryingModes.RUNNING: 1,
     DryingModes.PAUSE: 2,
 }
+
+# VeSync response indicating a second authentication factor is required.
+MFA_REQUIRED_CODE = -11257129
+MFA_CODE_MISMATCH = -11231129
+AUTHORIZATION_CODE_EXPIRED = -11265129

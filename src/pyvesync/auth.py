@@ -10,7 +10,8 @@ from typing import TYPE_CHECKING
 import orjson
 from mashumaro.exceptions import MissingField, UnserializableDataError
 
-from pyvesync.const import DEFAULT_REGION, NON_EU_COUNTRY_CODES
+from pyvesync.const import DEFAULT_REGION, MFA_REQUIRED_CODE, NON_EU_COUNTRY_CODES
+from pyvesync.mfa import async_login_with_otp
 from pyvesync.models.vesync_models import (
     RequestGetTokenModel,
     RequestLoginTokenModel,
@@ -23,6 +24,7 @@ from pyvesync.utils.errors import (
     ErrorTypes,
     VeSyncAPIResponseError,
     VeSyncLoginError,
+    VeSyncMFARequiredError,
     VeSyncServerError,
 )
 from pyvesync.utils.logs import LibraryLogger
@@ -313,6 +315,25 @@ class VeSyncAuth:
             'Provide either username/password or valid token/account_id.'
         )
 
+    async def login_with_otp(self, otp_code: str) -> None:
+        """Complete authentication with an authenticator code."""
+        if self.manager.session is None:
+            raise VeSyncLoginError('No HTTP session available')
+        credentials = await async_login_with_otp(
+            self.manager.session,
+            username=self._username,
+            password=self._password,
+            otp_code=otp_code,
+            country_code=self._country_code,
+            time_zone=self.manager.time_zone,
+        )
+        self.set_credentials(
+            credentials.token,
+            credentials.account_id,
+            credentials.country_code,
+            credentials.current_region,
+        )
+
     async def _login_with_credentials(self) -> bool:
         """Login using username and password.
 
@@ -370,6 +391,9 @@ class VeSyncAuth:
 
         if resp_dict is None:
             raise VeSyncAPIResponseError('Error receiving response to auth request')
+
+        if resp_dict.get('code') == MFA_REQUIRED_CODE:
+            raise VeSyncMFARequiredError('Authenticator code required')
 
         if resp_dict.get('code') != 0:
             error_info = ErrorCodes.get_error_info(resp_dict.get('code'))
