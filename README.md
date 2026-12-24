@@ -308,6 +308,7 @@ See [Logging](https://webdjoe.github.io/pyvesync/latest/development/utils/loggin
 6. OasisMist 1000S
 7. Superior 6000S
 8. Sprout Humidifier
+9. NeoClassic 450S
 
 ### Levoit Fans
 
