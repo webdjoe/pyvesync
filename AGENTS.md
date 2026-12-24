@@ -10,7 +10,7 @@ Claude Code. Edit the AGENTS.md files and keep the CLAUDE.md files as wrappers.
 
 ## Project overview
 
-pyvesync is an async Python library (Python 3.11+) for controlling VeSync smart
+pyvesync is an async Python library (Python 3.12+) for controlling VeSync smart
 home devices: outlets, wall switches, bulbs, fans, air purifiers, humidifiers,
 air fryers and thermostats. It uses `aiohttp` for HTTP and `mashumaro` + `orjson`
 for (de)serialization. The public entry point is the `VeSync` manager
@@ -78,9 +78,9 @@ pre-commit run --all-files             # stage changes first
 
 # tox environments (see tox.ini)
 tox                  # everything
-tox -e 3.11          # pytest (also 3.12, 3.13, 3.14)
+tox -e 3.12          # pytest (also 3.13, 3.14)
 tox -e lint          # pylint
-tox -e flake8        # flake8 + flake8-docstrings
+tox -e flake8        # flake8
 tox -e mypy          # mypy
 tox -e ruff          # ruff check
 ```
@@ -318,7 +318,7 @@ every YAML and TOML file); `src/tests` is excluded.
 - Do not bump `version` in `pyproject.toml` in feature or fix PRs; that happens
   in the release PR to `master`.
 - CI (`.github/workflows/RunTest.yaml`) runs ruff check, pylint, mypy and
-  pytest on Python 3.11–3.14; mkdocs build runs only on PRs to `master`. The
+  pytest on Python 3.12–3.14; mkdocs build runs only on PRs to `master`. The
   pre-commit mypy hook runs without the package's dependencies installed, so CI
   is the full type check.
 

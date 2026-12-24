@@ -8,15 +8,13 @@ FunctionResponses : defaultdict
 Defaults: class
     Default values and methods for generating default values
 """
-from typing import TypeVar, Any
+from typing import Any
 from collections import defaultdict
 from requests.structures import CaseInsensitiveDict
 import pyvesync.const as const
 from pyvesync.utils.helpers import Converters
 from pyvesync.device_map import DeviceMapTemplate
 from pyvesync.utils.colors import Color, RGB
-
-T = TypeVar("T", bound=DeviceMapTemplate)
 
 FunctionResponses: defaultdict = defaultdict(lambda: {"code": 0, "msg": None})
 
@@ -123,7 +121,9 @@ def build_bypass_v2_response(
     return resp_dict
 
 
-def get_device_map_from_setup_entry(module_list: list[T], setup_entry: str) -> T | None:
+def get_device_map_from_setup_entry[T: DeviceMapTemplate](
+    module_list: list[T], setup_entry: str
+) -> T | None:
     """Get the device map from the setup entry.
 
     Args:

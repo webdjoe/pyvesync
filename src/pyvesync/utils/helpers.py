@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from dataclasses import InitVar, dataclass, field
 from enum import StrEnum
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any
 
 from mashumaro.exceptions import InvalidFieldValue, MissingField, UnserializableField
 from mashumaro.mixins.orjson import DataClassORJSONMixin
@@ -36,11 +36,6 @@ if TYPE_CHECKING:
     from pyvesync.base_devices.vesyncbasedevice import VeSyncBaseDevice
     from pyvesync.vesync import VeSync
 
-
-T = TypeVar('T')
-T_MODEL = TypeVar('T_MODEL', bound=DataClassORJSONMixin)
-
-ST = TypeVar('ST', str, int)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -138,7 +133,7 @@ class Helpers:
     """VeSync Helper Functions."""
 
     @staticmethod
-    def model_maker(
+    def model_maker[T_MODEL: DataClassORJSONMixin](
         logger: logging.Logger,
         model: type[T_MODEL],
         method_name: str,
@@ -176,7 +171,7 @@ class Helpers:
         return model_instance
 
     @staticmethod
-    def bump_level(level: T | None, levels: list[T]) -> T:
+    def bump_level[T](level: T | None, levels: list[T]) -> T:
         """Increment level by one returning to first level if at last.
 
         Args:
@@ -623,7 +618,7 @@ class Helpers:
         return ErrorCodes.get_error_info(int(return_code), return_msg)
 
     @staticmethod
-    def get_key(
+    def get_key[ST: (str, int)](
         data: dict[StrEnum | str, ST], value: ST, default: str | None = None
     ) -> str | StrEnum | None:
         """Get the first key in a dictionary whose value equals `value`.
