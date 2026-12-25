@@ -65,7 +65,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from itertools import chain
 from types import MappingProxyType, ModuleType
-from typing import Union
 
 from pyvesync.const import (
     CUSTOM_COOK_MODE,
@@ -115,16 +114,16 @@ from pyvesync.devices import (
     vesyncthermostat,
 )
 
-T_MAPS = Union[  # noqa: UP007, RUF100
-    list['OutletMap'],
-    list['SwitchMap'],
-    list['BulbMap'],
-    list['FanMap'],
-    list['HumidifierMap'],
-    list['PurifierMap'],
-    list['AirFryerMap'],
-    list['ThermostatMap'],
-]
+type T_MAPS = (
+    list[OutletMap]
+    | list[SwitchMap]
+    | list[BulbMap]
+    | list[FanMap]
+    | list[HumidifierMap]
+    | list[PurifierMap]
+    | list[AirFryerMap]
+    | list[ThermostatMap]
+)
 
 
 @dataclass(kw_only=True)

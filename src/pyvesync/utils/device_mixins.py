@@ -10,7 +10,7 @@ devices that use the `/cloud/v2/deviceManaged/bypassV2` endpoint, while the
 from __future__ import annotations
 
 from logging import Logger
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING
 
 from mashumaro.mixins.orjson import DataClassORJSONMixin
 
@@ -25,13 +25,11 @@ if TYPE_CHECKING:
     from pyvesync import VeSync
     from pyvesync.base_devices import VeSyncBaseDevice
 
-T_MODEL = TypeVar('T_MODEL', bound=DataClassORJSONMixin)
-
 BYPASS_V1_PATH = '/cloud/v1/deviceManaged/'
 BYPASS_V2_BASE = '/cloud/v2/deviceManaged/'
 
 
-def process_bypassv1_result(
+def process_bypassv1_result[T_MODEL: DataClassORJSONMixin](
     device: VeSyncBaseDevice,
     logger: Logger,
     method: str,
@@ -87,7 +85,7 @@ def _get_inner_result(
     return inner_result
 
 
-def process_bypassv2_result(
+def process_bypassv2_result[T_MODEL: DataClassORJSONMixin](
     device: VeSyncBaseDevice,
     logger: Logger,
     method: str,

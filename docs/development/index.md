@@ -469,7 +469,7 @@ async def call_bypassv1_api(
 The `process_bypassv1_result` function is used to parse the response, check for errors and build the response model from the value of the `result` key. It returns `None` if the response contains an error. The function accepts the following parameters:
 
 ```python
-def process_bypassv1_result(
+def process_bypassv1_result[T_MODEL: DataClassORJSONMixin](
     device: VeSyncBaseDevice,
     logger: Logger,
     method: str,
@@ -605,7 +605,7 @@ async def call_bypassv2_api(
 The `process_bypassv2_result` function is used to parse the response, check for errors and build the response model from the inner `result` value. It returns `None` if the response contains an error. The function accepts the following parameters:
 
 ```python
-def process_bypassv2_result(
+def process_bypassv2_result[T_MODEL: DataClassORJSONMixin](
     device: VeSyncBaseDevice,
     logger: Logger,
     method: str,

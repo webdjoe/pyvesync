@@ -29,7 +29,7 @@ The library connects to the VeSync cloud API, which reads the state of the devic
 
 ## Installation
 
-pyvesync requires Python 3.11 or later. Install the latest release from PyPI:
+pyvesync requires Python 3.12 or later. Install the latest release from PyPI:
 
 ```bash
 pip install pyvesync
@@ -172,12 +172,12 @@ Credentials can also be passed directly with `manager.set_credentials(token, acc
 
 Most exceptions are raised to the user and must be handled by the user. The custom exceptions inherit from `pyvesync.utils.errors.VeSyncError`:
 
-- `VeSyncLoginError` - The login failed. Other errors during login, such as a rate limit or a non-200 status code, are also raised as `VeSyncLoginError`.
+- `VeSyncLoginError` - The login failed. Unexpected errors during login are also raised as `VeSyncLoginError`.
 - `VeSyncInvalidCredentialsError` - A `VeSyncLoginError` raised when the username or password is incorrect.
 - `VeSyncTwoFactorRequiredError` - A `VeSyncLoginError` raised when login or automatic re-login requires a second factor. Automatic re-login pauses. Complete the challenge on the same manager or call `login()` to start over.
 - `VeSyncTwoFactorError` - A `VeSyncLoginError` raised when VeSync rejects a two-factor verification request or challenge token. The `.reason` attribute holds a `TwoFactorErrorReason`, and `.code` preserves the original API error code.
 - `VeSyncTokenError` - The API rejected the token. The library first logs in again with the username and password and repeats the call once. The error is raised only if that login fails, the re-login limit has been reached, or the API rejects the new token too.
-- `VeSyncServerError` - The API returned a code indicating there is a server-side error, or the request could not reach the API or timed out.
+- `VeSyncServerError` - The API returned a code indicating there is a server-side error, or the request could not reach the API or timed out. During login, a rate limit or a non-200 status code is also raised as `VeSyncServerError`.
 - `VeSyncRateLimitError` - The API's rate limit has been exceeded.
 - `VeSyncAPIStatusCodeError` - The API returned a non-200 status code.
 - `VeSyncAPIResponseError` - Raised when `login()`, `send_2fa_email_code()`, `complete_2fa_login()`, `set_device_trust()`, `get_devices()`, or `check_firmware()` receives an invalid API response. `set_device_trust()` also raises it if VeSync rejects the trust request.
@@ -364,7 +364,7 @@ In order to test a new feature with a script, install the branch into a new virt
 ```bash
 mkdir python_test && cd python_test
 
-# Check Python version is 3.11 or higher
+# Check Python version is 3.12 or higher
 python3 --version # or python --version
 # Create a new venv
 python3 -m venv pyvesync-venv

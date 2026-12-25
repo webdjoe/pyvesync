@@ -37,8 +37,10 @@ from pyvesync.utils.errors import (
     ErrorTypes,
     TwoFactorChallenge,
     VeSyncAPIResponseError,
+    VeSyncAPIStatusCodeError,
     VeSyncInvalidCredentialsError,
     VeSyncLoginError,
+    VeSyncRateLimitError,
     VeSyncServerError,
     VeSyncTwoFactorError,
     VeSyncTwoFactorRequiredError,
@@ -414,6 +416,8 @@ class VeSyncAuth:
         Raises:
             VeSyncLoginError: If login fails
             VeSyncAPIResponseError: If API response is invalid
+            VeSyncServerError: If the API returns a server error, an HTTP status
+                other than 200 or a rate limit error, or can't be reached
         """
         if not isinstance(self._username, str) or len(self._username) == 0:
             raise VeSyncLoginError('Username must be a non-empty string')
@@ -435,6 +439,9 @@ class VeSyncAuth:
             )
         except (VeSyncLoginError, VeSyncAPIResponseError, VeSyncServerError):
             raise
+        except (VeSyncAPIStatusCodeError, VeSyncRateLimitError) as exc:
+            # The API refused the request, not the credentials.
+            raise VeSyncServerError(str(exc)) from exc
         except Exception as exc:
             msg = f'Unexpected error during login: {exc}'
             raise VeSyncLoginError(msg) from exc

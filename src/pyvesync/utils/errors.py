@@ -818,7 +818,7 @@ class ErrorCodes:
             '11005000': ResponseInfo(
                 'BYPASS_DEVICE_IS_OFF',
                 ErrorTypes.DEVICE_ERROR,
-                'Device is offDevice is off',
+                'Device is off',
                 critical_error=True,
                 device_online=True,
             ),
@@ -1036,7 +1036,9 @@ class VeSyncServerError(VeSyncError):
 
     Raised when the API returns a server error code, or when the request could
     not reach the API or timed out. In that case the aiohttp error or
-    `TimeoutError` is chained as the cause.
+    `TimeoutError` is chained as the cause. A login also raises it when the API
+    answers with an HTTP status other than 200 or a rate limit error, with
+    `VeSyncAPIStatusCodeError` or `VeSyncRateLimitError` as the cause.
     """
 
     def __init__(self, msg: str) -> None:

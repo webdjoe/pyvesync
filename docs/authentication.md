@@ -12,7 +12,7 @@ Each re-authentication problem is logged once, not once per request. Each failed
 
 ### Basic Username/Password Authentication
 
-`login()` returns `True` or raises an exception. A rejected username or password raises `VeSyncInvalidCredentialsError`, a subclass of `VeSyncLoginError`. A server error, or a request that cannot reach the API, raises `VeSyncServerError`.
+`login()` returns `True` or raises an exception. A rejected username or password raises `VeSyncInvalidCredentialsError`, a subclass of `VeSyncLoginError`. A server error, a non-200 status code, a rate limit, or a request that cannot reach the API raises `VeSyncServerError`.
 
 ```python
 import asyncio

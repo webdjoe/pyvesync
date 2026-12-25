@@ -163,6 +163,12 @@ def test_all_two_factor_errors_have_a_reason(code: str) -> None:
     assert error.reason is not TwoFactorErrorReason.UNKNOWN
 
 
+def test_device_is_off_message():
+    info = ErrorCodes.get_error_info(11005000)
+    assert info.name == 'BYPASS_DEVICE_IS_OFF'
+    assert info.message == 'Device is off'
+
+
 def test_unknown_lookup_does_not_change_the_shared_entry():
     ErrorCodes.get_error_info(11923000, 'first')
     info = ErrorCodes.get_error_info(11923000, 'second')

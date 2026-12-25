@@ -44,8 +44,10 @@ from pyvesync.utils.errors import (
     ErrorTypes,
     TwoFactorErrorReason,
     VeSyncAPIResponseError,
+    VeSyncAPIStatusCodeError,
     VeSyncInvalidCredentialsError,
     VeSyncLoginError,
+    VeSyncRateLimitError,
     VeSyncServerError,
     VeSyncTokenError,
     VeSyncTwoFactorError,
@@ -75,6 +77,7 @@ NEW_TOKEN = 'new_tk'
 LOGIN_RESPONSES = call_json.LoginResponses
 SUCCESS = call_json.response_body(0, 'Success')
 TOKEN_ERROR = call_json.response_body(-11001000, 'Token expired')
+RATE_LIMIT = call_json.response_body(-11003000, 'Rate limit exceeded')
 # Not raised by raise_api_errors(), so it reaches the checks in auth.py.
 UNKNOWN_ERROR_CODE = -1
 
@@ -87,12 +90,12 @@ VARIABLE_FIELDS = {
 }
 
 
-def response(body: dict | None) -> AiohttpMockSession:
-    """HTTP 200 response with `body` as JSON, or an empty body for None."""
+def response(body: dict | None, status: int = 200) -> AiohttpMockSession:
+    """HTTP `status` response with `body` as JSON, or an empty body for None."""
     return AiohttpMockSession(
         url=API_BASE_URL_US,
         method='post',
-        status=200,
+        status=status,
         response=b'' if body is None else orjson.dumps(body),
     )
 
@@ -447,6 +450,54 @@ class TestLogin(AuthTestCase):
         self.session.request.side_effect = ClientConnectionError('Cannot connect')
         with pytest.raises(VeSyncServerError, match='Cannot connect'):
             self.run_in_loop(self.manager.login)
+
+    @pytest.mark.parametrize(
+        ('responses', 'cause', 'match'),
+        [
+            (
+                [response(None, status=503)],
+                VeSyncAPIStatusCodeError,
+                'status code 503',
+            ),
+            ([response(RATE_LIMIT)], VeSyncRateLimitError, 'rate limit'),
+            (
+                [
+                    response(LOGIN_RESPONSES.GET_TOKEN_RESPONSE_SUCCESS),
+                    response(None, status=503),
+                ],
+                VeSyncAPIStatusCodeError,
+                'status code 503',
+            ),
+            (
+                [
+                    response(LOGIN_RESPONSES.GET_TOKEN_RESPONSE_SUCCESS),
+                    response(RATE_LIMIT),
+                ],
+                VeSyncRateLimitError,
+                'rate limit',
+            ),
+        ],
+        ids=[
+            'auth status 503',
+            'auth rate limit',
+            'exchange status 503',
+            'exchange rate limit',
+        ],
+    )
+    def test_login_refused_by_the_api_raises_server_error(
+        self, responses, cause, match
+    ):
+        """An HTTP error status or a rate limit at login raises `VeSyncServerError`.
+
+        The API refused the request, not the credentials, so it is not a
+        `VeSyncLoginError`. The original error is the cause, and no request is
+        retried.
+        """
+        self.session.request.side_effect = responses
+        with pytest.raises(VeSyncServerError, match=match) as exc_info:
+            self.run_in_loop(self.manager.login)
+        assert isinstance(exc_info.value.__cause__, cause)
+        assert len(self.requests) == len(responses)
 
     def test_login_in_wrong_region_moves_to_the_account_region(self):
         """An EU account logging in as US repeats the exchange on the EU host."""
