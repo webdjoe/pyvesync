@@ -172,10 +172,10 @@ Credentials can also be passed directly with `manager.set_credentials(token, acc
 
 Most exceptions are raised to the user and must be handled by the user. The custom exceptions inherit from `pyvesync.utils.errors.VeSyncError`:
 
-- `VeSyncLoginError` - The login failed. Other errors during login, such as a rate limit or a non-200 status code, are also raised as `VeSyncLoginError`.
+- `VeSyncLoginError` - The login failed. Unexpected errors during login are also raised as `VeSyncLoginError`.
 - `VeSyncInvalidCredentialsError` - A `VeSyncLoginError` raised when the username or password is incorrect.
 - `VeSyncTokenError` - The API rejected the token. The library first logs in again with the username and password and repeats the call once. The error is raised only if that login fails, the re-login limit has been reached, or the API rejects the new token too.
-- `VeSyncServerError` - The API returned a code indicating there is a server-side error, or the request could not reach the API or timed out.
+- `VeSyncServerError` - The API returned a code indicating there is a server-side error, or the request could not reach the API or timed out. During login, a rate limit or a non-200 status code is also raised as `VeSyncServerError`.
 - `VeSyncRateLimitError` - The API's rate limit has been exceeded.
 - `VeSyncAPIStatusCodeError` - The API returned a non-200 status code.
 - `VeSyncAPIResponseError` - The response from the API was not in an expected format. This is raised only by `login()`, `get_devices()` and `check_firmware()`.
