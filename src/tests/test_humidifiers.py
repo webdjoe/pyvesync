@@ -123,6 +123,7 @@ class TestHumidifiers(TestBase):
         "LUH-A602S-WUS": [["set_warm_level", {"warm_level": 3}]],
         "LUH-A603S-WUS": [["set_warm_level", {"warm_level": 3}]],
         "LEH-S601S": [["turn_off_drying_mode"]],
+        "LEH-S451S": [["turn_off_drying_mode"]],
         "LEH-B381S": [
             ["turn_on_nightlight"],
             ["turn_off_nightlight"],
@@ -416,3 +417,11 @@ class TestHumidifiers(TestBase):
             self.run_in_loop(obj.update)
         assert obj.state.mode is None
         assert "Unknown mist mode received: bogus" in self.caplog.text
+
+    def test_superior_studio_automatic_stop_sends_nothing(self):
+        """The 450S firmware has no auto stop setter, so no request is sent."""
+        obj = self.get_device("humidifiers", "LEH-S451S")
+        assert const.HumidifierFeatures.AUTO_STOP not in obj.features
+        assert self.run_in_loop(obj.toggle_automatic_stop, True) is False
+        assert self.run_in_loop(obj.turn_off_automatic_stop) is False
+        self.mock_api.assert_not_called()
