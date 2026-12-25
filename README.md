@@ -313,6 +313,7 @@ See [Logging](https://webdjoe.github.io/pyvesync/latest/development/utils/loggin
 
 1. 42 in. Tower Fan (LTF-F422S Series)
 2. Pedestal Fan (LPF-R432S Series)
+3. CoreBreeze 382S Pedestal Fan (LPF-R382S Series)
 
 ### Cosori Air Fryers
 
