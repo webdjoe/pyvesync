@@ -10,29 +10,56 @@ from typing import TYPE_CHECKING
 import orjson
 from mashumaro.exceptions import MissingField, UnserializableDataError
 
-from pyvesync.const import DEFAULT_REGION, NON_EU_COUNTRY_CODES
+from pyvesync.const import (
+    ACCOUNT_AUTH_PATH,
+    ACCOUNT_DATA_MANAGE_PATH,
+    AUTH_METHOD_CREDENTIALS,
+    DEFAULT_REGION,
+    NON_EU_COUNTRY_CODES,
+    TERMINAL_ID,
+    DeviceTrustStatus,
+    TwoFactorAuthMethod,
+)
+from pyvesync.models.base_models import ResponseCodeModel
 from pyvesync.models.vesync_models import (
+    RequestAuthBy2faModel,
     RequestGetTokenModel,
     RequestLoginTokenModel,
+    RequestSendVerifyEmailCodeModel,
+    RequestTrustDeviceModel,
     RespGetTokenResultModel,
     RespLoginTokenResultModel,
     ResponseLoginModel,
+    ResponseSendVerifyEmailCodeModel,
 )
 from pyvesync.utils.errors import (
     ErrorCodes,
     ErrorTypes,
+    TwoFactorChallenge,
     VeSyncAPIResponseError,
     VeSyncAPIStatusCodeError,
+    VeSyncInvalidCredentialsError,
     VeSyncLoginError,
     VeSyncRateLimitError,
     VeSyncServerError,
+    VeSyncTwoFactorError,
+    VeSyncTwoFactorRequiredError,
 )
+from pyvesync.utils.helpers import Helpers
 from pyvesync.utils.logs import LibraryLogger
 
 if TYPE_CHECKING:
     from pyvesync.vesync import VeSync
 
 logger = logging.getLogger(__name__)
+
+
+def _require_login_field(value: str | None, name: str) -> str:
+    """Require a nonempty credential at the login step that needs it."""
+    if not value or not value.strip():
+        msg = f'Missing {name} in login response'
+        raise VeSyncAPIResponseError(msg)
+    return value
 
 
 class VeSyncAuth:
@@ -60,9 +87,12 @@ class VeSyncAuth:
 
     __slots__ = (
         '_account_id',
+        '_auth_generation',
         '_country_code',
         '_current_region',
+        '_new_backup_code',
         '_password',
+        '_pending_2fa',
         '_token',
         '_token_file_path',
         '_username',
@@ -82,6 +112,9 @@ class VeSyncAuth:
         self._password = password
         self._token: str | None = None
         self._account_id: str | None = None
+        self._auth_generation = 0
+        self._pending_2fa: TwoFactorChallenge | None = None
+        self._new_backup_code: str | None = None
         self._country_code = country_code.upper()
         self._current_region = self._country_code_to_region()
         self._token_file_path: Path | None = None
@@ -91,6 +124,16 @@ class VeSyncAuth:
         if self._country_code in NON_EU_COUNTRY_CODES:
             return 'US'
         return 'EU'
+
+    @property
+    def pending_2fa(self) -> TwoFactorChallenge | None:
+        """Return the current challenge, if login needs a second factor."""
+        return self._pending_2fa
+
+    @property
+    def new_backup_code(self) -> str | None:
+        """Return the replacement backup code issued during this login, if any."""
+        return self._new_backup_code
 
     @property
     def credentials_saved(self) -> bool:
@@ -135,6 +178,27 @@ class VeSyncAuth:
         """Check if user is authenticated."""
         return self._token is not None and self._account_id is not None
 
+    def _reset_login_state(self, *, clear_backup_code: bool = True) -> None:
+        """Invalidate earlier login attempts and discard their challenge."""
+        self._auth_generation += 1
+        self._pending_2fa = None
+        if clear_backup_code:
+            self._new_backup_code = None
+
+    def _ensure_auth_generation(self, generation: int) -> None:
+        """Abort an in-flight login if credentials were replaced or cleared."""
+        if self._auth_generation != generation:
+            msg = 'Authentication credentials changed while login was in progress'
+            raise VeSyncLoginError(msg)
+
+    def _sync_manager(self, *, authenticated: bool) -> None:
+        """Synchronize the manager's login state after credential changes."""
+        # pylint: disable=protected-access
+        if authenticated:
+            self.manager._sync_authenticated()  # noqa: SLF001
+        else:
+            self.manager._clear_authenticated()  # noqa: SLF001
+
     def set_credentials(
         self,
         token: str,
@@ -156,7 +220,8 @@ class VeSyncAuth:
         self._account_id = account_id
         self._country_code = country_code.upper()
         self._current_region = region
-        self.manager.enabled = True
+        self._reset_login_state()
+        self._sync_manager(authenticated=True)
 
     async def reauthenticate(self) -> bool:
         """Re-authenticate using stored username and password.
@@ -170,18 +235,32 @@ class VeSyncAuth:
 
         Raises:
             VeSyncInvalidCredentialsError: If the username or password is rejected
+            VeSyncTwoFactorRequiredError: If login needs a verification code
             VeSyncLoginError: If login fails for another reason
             VeSyncAPIResponseError: If API response is invalid
             VeSyncServerError: If server returns an error
         """
+        # pylint: disable=protected-access
+        async with self.manager._reauth_lock:  # noqa: SLF001
+            success = await self.manager._run_login_unlocked(  # noqa: SLF001
+                reauthenticate=True
+            )
+            if success:
+                self._sync_manager(authenticated=True)
+            return success
+
+    async def _reauthenticate_unlocked(self) -> bool:
+        """Run re-authentication while the caller holds `manager._reauth_lock`."""
         had_saved_credentials = self.credentials_saved
-        success = await self.login()
+        success = await self._login_unlocked(clear_backup_code=False)
+        if had_saved_credentials:
+            generation = self._auth_generation
+            await self.save_credentials_to_file(self._token_file_path)
+            self._ensure_auth_generation(generation)
         logger.debug(
             'Re-authentication successful for user: %s',
             LibraryLogger.redact_value(self._username),
         )
-        if had_saved_credentials:
-            await self.save_credentials_to_file(self._token_file_path)
         return success
 
     async def load_credentials_from_file(
@@ -220,7 +299,8 @@ class VeSyncAuth:
             logger.debug('Incomplete credentials in token file')
             self.manager.enabled = False
             return False
-        self.manager.enabled = True
+        self._reset_login_state()
+        self._sync_manager(authenticated=True)
         return True
 
     def output_credentials_dict(self) -> dict[str, str] | None:
@@ -284,6 +364,8 @@ class VeSyncAuth:
         """Clear all stored credentials."""
         self._token = None
         self._account_id = None
+        self._reset_login_state()
+        self._sync_manager(authenticated=False)
 
         # Remove token file if it exists
         if self._token_file_path and self._token_file_path.exists():
@@ -301,14 +383,24 @@ class VeSyncAuth:
 
         Raises:
             VeSyncInvalidCredentialsError: If the username or password is rejected
+            VeSyncTwoFactorRequiredError: If login needs a verification code
             VeSyncLoginError: If login fails for another reason, or no username
                 or password is set
             VeSyncAPIResponseError: If API response is invalid
             VeSyncServerError: If server returns an error
         """
-        # Attempt username/password login
+        return await self.manager.login()
+
+    async def _login_unlocked(self, *, clear_backup_code: bool = True) -> bool:
+        """Run password login while the caller holds `manager._reauth_lock`."""
+        self._reset_login_state(clear_backup_code=clear_backup_code)
         if self._username and self._password:
-            return await self._login_with_credentials()
+            generation = self._auth_generation
+            try:
+                return await self._login_with_credentials()
+            except VeSyncInvalidCredentialsError:
+                self._ensure_auth_generation(generation)
+                raise
 
         raise VeSyncLoginError(
             'No valid authentication method available. '
@@ -334,10 +426,12 @@ class VeSyncAuth:
             raise VeSyncLoginError('Password must be a non-empty string')
 
         try:
-            # Step 1: Get authorization code
-            auth_code = await self._get_authorization_code()
-
-            # Step 2: Exchange authorization code for token
+            request = RequestGetTokenModel(
+                email=self._username,
+                method=AUTH_METHOD_CREDENTIALS,
+                password=self._password,
+            )
+            auth_code = await self._get_authorization_code(request)
             await self._exchange_authorization_code(auth_code)
             logger.debug(
                 'Login successful for user: %s',
@@ -353,55 +447,236 @@ class VeSyncAuth:
             raise VeSyncLoginError(msg) from exc
         return True
 
-    async def _get_authorization_code(self) -> str:
-        """Get authorization code using username and password.
+    def _require_challenge(self) -> TwoFactorChallenge:
+        """Return the challenge for this login or reject an out-of-order call."""
+        if self._pending_2fa is None:
+            raise VeSyncLoginError('No pending two-factor challenge. Call login() first.')
+        return self._pending_2fa
+
+    async def send_2fa_email_code(self) -> str | None:
+        """Ask VeSync to send a code to the account email.
 
         Returns:
-            Authorization code
+            The verified email address if VeSync includes it in the response.
 
         Raises:
-            VeSyncAPIResponseError: If API response is invalid
-            VeSyncLoginError: If authentication fails
+            VeSyncLoginError: If no challenge is pending or email is unavailable.
+            VeSyncTwoFactorError: If VeSync reports a known 2FA or challenge token error.
+            VeSyncAPIResponseError: If the response is malformed.
+            VeSyncAPIStatusCodeError: If the HTTP status is not 200.
+            VeSyncRateLimitError: If the API rate limit is reached.
+            VeSyncTokenError: If the API reports an access token error.
+            VeSyncServerError: If the server returns an error.
         """
-        request_auth = RequestGetTokenModel(
-            email=self._username,  # type: ignore[arg-type]
-            method='authByPWDOrOTM',
-            password=self._password,  # type: ignore[arg-type]
+        return await self.manager.send_2fa_email_code()
+
+    async def _send_2fa_email_code_unlocked(self) -> str | None:
+        """Send an email code while the caller holds `manager._reauth_lock`."""
+        challenge = self._require_challenge()
+        if TwoFactorAuthMethod.EMAIL not in challenge.methods:
+            raise VeSyncLoginError('Email verification is unavailable for this login')
+        request = RequestSendVerifyEmailCodeModel(
+            email=challenge.email,
+            bizToken=challenge.biz_token,
+            userCountryCode=self._country_code,
         )
-
-        resp_dict, _ = await self.manager.async_call_api(
-            '/globalPlatform/api/accountAuth/v1/authByPWDOrOTM',
-            'post',
-            json_object=request_auth,
+        data = await self._call_account_auth(request)
+        response = Helpers.model_maker(
+            logger, ResponseSendVerifyEmailCodeModel, request.method, data
         )
+        if response is None:
+            raise VeSyncAPIResponseError('Invalid email verification response')
+        return response.result.verifiedEmail if response.result else None
 
-        if resp_dict is None:
-            raise VeSyncAPIResponseError('Error receiving response to auth request')
+    async def complete_2fa_login(
+        self, code: str, method: TwoFactorAuthMethod | str | None = None
+    ) -> bool:
+        """Verify a second factor and exchange the authorization code for a token.
 
-        if resp_dict.get('code') != 0:
-            error_info = ErrorCodes.get_error_info(resp_dict.get('code'))
-            resp_message = resp_dict.get('msg')
+        Args:
+            code: Verification code, including any leading zeros.
+            method: An offered method. Defaults to the first one VeSync returned.
 
-            if resp_message is not None:
-                error_info.message = f'{error_info.message} ({resp_message})'
+        Returns:
+            True if login succeeds.
 
-            msg = f'Authentication failed - {error_info.message}'
-            raise VeSyncLoginError(msg)
+        Raises:
+            VeSyncLoginError: If no challenge is pending or the input is invalid.
+            VeSyncTwoFactorError: If VeSync reports a known 2FA or challenge token error.
+            VeSyncAPIResponseError: If the response is malformed.
+            VeSyncAPIStatusCodeError: If the HTTP status is not 200.
+            VeSyncRateLimitError: If the API rate limit is reached.
+            VeSyncTokenError: If the API reports an access token error.
+            VeSyncServerError: If the server returns an error.
+        """
+        return await self.manager.complete_2fa_login(code, method)
 
+    async def _complete_2fa_login_unlocked(
+        self, code: str, method: TwoFactorAuthMethod | str | None = None
+    ) -> bool:
+        """Complete 2FA login while the caller holds `manager._reauth_lock`."""
+        had_saved_credentials = self.credentials_saved
+        challenge = self._require_challenge()
+        if not isinstance(code, str) or not (code := code.strip()):
+            raise VeSyncLoginError('Verification code must be a non-empty string')
+        if method is None:
+            method = challenge.methods[0]
+        if method not in challenge.methods:
+            raise VeSyncLoginError('Verification method unavailable for this login')
+        generation = self._auth_generation
+        self._new_backup_code = None
+        selected = TwoFactorAuthMethod(method)
+        request = RequestAuthBy2faModel(
+            bizToken=challenge.biz_token,
+            mfaMethod=selected,
+            userCountryCode=self._country_code,
+            emailCode=code if selected == TwoFactorAuthMethod.EMAIL else None,
+            otpCode=code if selected == TwoFactorAuthMethod.OTP else None,
+            backupCode=code if selected == TwoFactorAuthMethod.BACKUP_CODE else None,
+        )
+        auth_code = await self._get_authorization_code(request)
+        country, region = self._country_code, self._current_region
         try:
-            response_model = ResponseLoginModel.from_dict(resp_dict)
-        except UnserializableDataError as exc:
-            logger.debug('Error parsing auth response: %s', exc)
-            raise VeSyncAPIResponseError('Error parsing authentication response') from exc
-        except MissingField as exc:
-            logger.debug('Error parsing auth response: %s', exc)
-            raise VeSyncAPIResponseError('Error parsing authentication response') from exc
+            await self._exchange_authorization_code(auth_code)
+        except (ValueError, KeyError) as exc:
+            self._ensure_auth_generation(generation)
+            self._country_code, self._current_region = country, region
+            raise VeSyncAPIResponseError('Invalid login response format') from exc
+        if had_saved_credentials:
+            await self.save_credentials_to_file(self._token_file_path)
+            self._ensure_auth_generation(generation)
+        logger.debug(
+            'Two-factor login successful for user: %s',
+            LibraryLogger.redact_value(self._username),
+        )
+        return True
 
-        result = response_model.result
-        if not isinstance(result, RespGetTokenResultModel):
+    async def set_device_trust(
+        self, trusted: bool = True, *, device_id: str | None = None
+    ) -> bool:
+        """Trust a login device or revoke its trust for this account.
+
+        Args:
+            trusted: True to trust the device, False to revoke trust.
+            device_id: Login device ID. Defaults to this client's `TERMINAL_ID`.
+
+        Returns:
+            True if VeSync accepts the request.
+
+        Raises:
+            VeSyncLoginError: If the arguments are invalid or login is required.
+            VeSyncInvalidCredentialsError: If re-login rejects the username or password.
+            VeSyncTwoFactorRequiredError: If automatic re-login needs a second factor.
+            VeSyncTokenError: If re-login fails or VeSync rejects the new token.
+            VeSyncAPIResponseError: If VeSync rejects the request or the response
+                is malformed.
+            VeSyncServerError: If the server returns an error.
+        """
+        if not isinstance(trusted, bool):
+            raise VeSyncLoginError('Trusted flag must be a boolean')
+        if device_id is None:
+            device_id = TERMINAL_ID
+        if not isinstance(device_id, str) or not (device_id := device_id.strip()):
+            raise VeSyncLoginError('Device ID must be a non-empty string')
+        if not self.is_authenticated or not self._token or not self._account_id:
+            raise VeSyncLoginError('Not logged in to VeSync')
+
+        status = DeviceTrustStatus.TRUSTED if trusted else DeviceTrustStatus.UNTRUSTED
+        request = RequestTrustDeviceModel(
+            token=self._token,
+            accountID=self._account_id,
+            userCountryCode=self._country_code,
+            deviceId=device_id,
+            trustStatus=status,
+        )
+        data, _ = await self.manager.async_call_api(
+            ACCOUNT_DATA_MANAGE_PATH + request.method, 'post', json_object=request
+        )
+        if data is None:
+            raise VeSyncAPIResponseError(
+                'Error receiving response to trust device request'
+            )
+        code = data.get('code')
+        if isinstance(code, bool) or not isinstance(code, int) or code != 0:
+            error_info = ErrorCodes.get_error_info(code, data.get('msg') or None)
+            msg = f'Trust device request failed: {error_info.message}'
+            raise VeSyncAPIResponseError(msg)
+        if Helpers.model_maker(logger, ResponseCodeModel, request.method, data) is None:
+            raise VeSyncAPIResponseError('Invalid trust device response')
+        return True
+
+    async def _call_account_auth(
+        self,
+        request: RequestGetTokenModel
+        | RequestAuthBy2faModel
+        | RequestSendVerifyEmailCodeModel,
+    ) -> dict:
+        """Send an account request and handle errors that need the current challenge."""
+        generation = self._auth_generation
+        data, _ = await self.manager.async_call_api(
+            ACCOUNT_AUTH_PATH + request.method, 'post', json_object=request
+        )
+        self._ensure_auth_generation(generation)
+        if data is None:
+            raise VeSyncAPIResponseError('Error receiving response to auth request')
+        if data.get('code') == 0:
+            return data
+        api_msg = data.get('msg') or None
+        password_login = isinstance(request, RequestGetTokenModel)
+        error = ErrorCodes.get_error_info(
+            data.get('code'), None if password_login else api_msg
+        )
+        if password_login:
+            if error.error_type == ErrorTypes.TWO_FACTOR_REQUIRED:
+                return data
+        elif error.error_type in (
+            ErrorTypes.BIZ_TOKEN_ERROR,
+            ErrorTypes.TWO_FACTOR_ERROR,
+        ):
+            if error.error_type == ErrorTypes.BIZ_TOKEN_ERROR:
+                self._pending_2fa = None
+            raise VeSyncTwoFactorError(error)
+        msg = f'Authentication failed - {error.message}'
+        if password_login and api_msg:
+            msg += f' ({api_msg})'
+        raise VeSyncLoginError(msg)
+
+    async def _get_authorization_code(
+        self,
+        request: RequestGetTokenModel | RequestAuthBy2faModel,
+    ) -> str:
+        """Obtain an authorization code or pause login for a second factor."""
+        data = await self._call_account_auth(request)
+        response = Helpers.model_maker(logger, ResponseLoginModel, request.method, data)
+        if response is None or not isinstance(response.result, RespGetTokenResultModel):
             raise VeSyncAPIResponseError('Invalid authentication response format')
-        self._account_id = result.accountID
-        return result.authorizeCode
+
+        result = response.result
+        if response.code != 0:
+            supported = {method.value: method for method in TwoFactorAuthMethod}
+            methods = tuple(
+                dict.fromkeys(
+                    supported[name]
+                    for name in result.mfaMethodList or ()
+                    if name in supported
+                )
+            )
+            if not methods:
+                raise VeSyncAPIResponseError('No supported two-factor methods')
+            challenge = TwoFactorChallenge(
+                biz_token=_require_login_field(result.bizToken, 'challenge token'),
+                methods=methods,
+                email=self._username,
+                account_id=result.accountID,
+            )
+            self._pending_2fa = challenge
+            raise VeSyncTwoFactorRequiredError(challenge)
+        if isinstance(request, RequestAuthBy2faModel):
+            self._pending_2fa = None
+            if result.newBackupCode and result.newBackupCode.strip():
+                self._new_backup_code = result.newBackupCode
+        _require_login_field(result.accountID, 'account ID')
+        return _require_login_field(result.authorizeCode, 'authorization code')
 
     async def _exchange_authorization_code(
         self,
@@ -426,11 +701,13 @@ class VeSyncAuth:
             regionChange='lastRegion' if region_change_token else None,
         )
 
+        generation = self._auth_generation
         resp_dict, _ = await self.manager.async_call_api(
             '/user/api/accountManage/v1/loginByAuthorizeCode4Vesync',
             'post',
             json_object=request_login,
         )
+        self._ensure_auth_generation(generation)
 
         if resp_dict is None:
             raise VeSyncAPIResponseError('Error receiving response to login request')

@@ -111,9 +111,15 @@ class LibraryLogger:
         their values with '##_REDACTED_##'. The keys that are redacted include:
 
         - token
+        - bizToken
         - authorizeCode
+        - otpCode
+        - emailCode
+        - backupCode
+        - newBackupCode
         - password
         - email
+        - verifiedEmail
         - tk
         - accountId
         - authKey
@@ -137,13 +143,19 @@ class LibraryLogger:
                 (
                     r'(?i)'
                     r'((?<=token":\s")|'
+                    r'(?<=bizToken":\s")|'
                     r'(?<=password":\s")|'
                     r'(?<=email":\s")|'
+                    r'(?<=verifiedEmail":\s")|'
                     r'(?<=tk":\s")|'
                     r'(?<=accountId":\s")|'
                     r'(?<=accountID":\s")|'
                     r'(?<=authKey":\s")|'
                     r'(?<=authorizeCode":\s")|'
+                    r'(?<=otpCode":\s")|'
+                    r'(?<=emailCode":\s")|'
+                    r'(?<=backupCode":\s")|'
+                    r'(?<=newBackupCode":\s")|'
                     r'(?<=uuid":\s")|'
                     r'(?<=cid":\s")|'
                     r'(?<=deviceId":\s")|'

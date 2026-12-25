@@ -7,6 +7,8 @@ The `pyvesync` library parses the code provided in the API response to determine
 <!-- markdownlint-disable MD052 -->
 
 - [ResponseInfo][pyvesync.utils.errors.ResponseInfo]
+- [TwoFactorChallenge][pyvesync.utils.errors.TwoFactorChallenge]
+- [TwoFactorErrorReason][pyvesync.utils.errors.TwoFactorErrorReason]
 - [ErrorTypes][pyvesync.utils.errors.ErrorTypes]
 - [ErrorCodes][pyvesync.utils.errors.ErrorCodes]
 - [raise_api_errors][pyvesync.utils.errors.raise_api_errors]
@@ -14,6 +16,8 @@ The `pyvesync` library parses the code provided in the API response to determine
     - [VeSyncError][pyvesync.utils.errors.VeSyncError]
     - [VeSyncLoginError][pyvesync.utils.errors.VeSyncLoginError]
     - [VeSyncInvalidCredentialsError][pyvesync.utils.errors.VeSyncInvalidCredentialsError]
+    - [VeSyncTwoFactorRequiredError][pyvesync.utils.errors.VeSyncTwoFactorRequiredError]
+    - [VeSyncTwoFactorError][pyvesync.utils.errors.VeSyncTwoFactorError]
     - [VeSyncTokenError][pyvesync.utils.errors.VeSyncTokenError]
     - [VeSyncServerError][pyvesync.utils.errors.VeSyncServerError]
     - [VeSyncRateLimitError][pyvesync.utils.errors.VeSyncRateLimitError]
@@ -37,6 +41,30 @@ The `pyvesync` library parses the code provided in the API response to determine
     options:
       parameter_headings: true
       toc_label: "ResponseInfo Class"
+      show_root_heading: true
+      heading_level: 2
+      show_source: true
+      filters:
+        - "!.*pid"
+        - "!^__*"
+
+::: pyvesync.utils.errors.TwoFactorChallenge
+    handler: python
+    options:
+      parameter_headings: true
+      toc_label: "TwoFactorChallenge Class"
+      show_root_heading: true
+      heading_level: 2
+      show_source: true
+      filters:
+        - "!.*pid"
+        - "!^__*"
+
+::: pyvesync.utils.errors.TwoFactorErrorReason
+    handler: python
+    options:
+      parameter_headings: true
+      toc_label: "TwoFactorErrorReason StrEnum"
       show_root_heading: true
       heading_level: 2
       show_source: true
@@ -105,6 +133,28 @@ The `pyvesync` library parses the code provided in the API response to determine
         - "!^__*"
 
 ::: pyvesync.utils.errors.VeSyncInvalidCredentialsError
+    handler: python
+    options:
+      parameter_headings: true
+      show_root_heading: true
+      heading_level: 3
+      show_source: true
+      filters:
+        - "!.*pid"
+        - "!^__*"
+
+::: pyvesync.utils.errors.VeSyncTwoFactorRequiredError
+    handler: python
+    options:
+      parameter_headings: true
+      show_root_heading: true
+      heading_level: 3
+      show_source: true
+      filters:
+        - "!.*pid"
+        - "!^__*"
+
+::: pyvesync.utils.errors.VeSyncTwoFactorError
     handler: python
     options:
       parameter_headings: true

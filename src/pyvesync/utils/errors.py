@@ -42,13 +42,17 @@ Example:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from types import MappingProxyType
+from typing import TYPE_CHECKING
 
 from mashumaro.mixins.orjson import DataClassORJSONMixin
 
 from pyvesync.const import UNKNOWN_ERROR_CODE
+
+if TYPE_CHECKING:
+    from pyvesync.const import TwoFactorAuthMethod
 
 
 @dataclass
@@ -84,6 +88,9 @@ class ErrorTypes(StrEnum):
     Attributes:
         SUCCESS: Successful request
         AUTHENTICATION: Authentication error
+        TWO_FACTOR_REQUIRED: Login needs a second factor
+        TWO_FACTOR_ERROR: Verification failed or the account is restricted
+        BIZ_TOKEN_ERROR: The challenge token is invalid or expired
         RATE_LIMIT: Rate limiting error
         SERVER_ERROR: Server and connection error
         REQUEST_ERROR: Error in Request parameters or method
@@ -100,6 +107,9 @@ class ErrorTypes(StrEnum):
 
     SUCCESS = 'success'
     AUTHENTICATION = 'auth_error'
+    TWO_FACTOR_REQUIRED = 'two_factor_required'
+    TWO_FACTOR_ERROR = 'two_factor_error'
+    BIZ_TOKEN_ERROR = 'biz_token_error'
     RATE_LIMIT = 'rate_limit_error'
     SERVER_ERROR = 'server_error'
     REQUEST_ERROR = 'request_error'
@@ -151,6 +161,61 @@ class ErrorCodes:
                 'CROSS_REGION_ERROR',
                 ErrorTypes.CROSS_REGION,
                 'Cross region error',
+            ),
+            '-11257000': ResponseInfo(
+                'REQUIRES_2FA_AUTHENTICATION',
+                ErrorTypes.TWO_FACTOR_REQUIRED,
+                'Two-factor authentication required',
+            ),
+            '-11231000': ResponseInfo(
+                'TFA_VERIFICATION_CODE_NOT_MATCH',
+                ErrorTypes.TWO_FACTOR_ERROR,
+                'Two-factor verification code does not match',
+            ),
+            '-11256000': ResponseInfo(
+                'TFA_AUTHENTICATION_TOO_FREQUENT',
+                ErrorTypes.TWO_FACTOR_ERROR,
+                'Too many two-factor authentication attempts',
+            ),
+            '-11212000': ResponseInfo(
+                'ACCOUNT_INCORRECT_VERIFICATION_CODE',
+                ErrorTypes.TWO_FACTOR_ERROR,
+                'Incorrect verification code',
+            ),
+            '-11213000': ResponseInfo(
+                'ACCOUNT_TOO_MANY_ATTEMPTS',
+                ErrorTypes.TWO_FACTOR_ERROR,
+                'Too many attempts',
+            ),
+            '-11214000': ResponseInfo(
+                'ACCOUNT_SEND_TEN_VERIFICATION_CODE',
+                ErrorTypes.TWO_FACTOR_ERROR,
+                'Verification code sending limit reached',
+            ),
+            '-11217000': ResponseInfo(
+                'ACCOUNT_VERIFICATION_CODE_EXPIRED',
+                ErrorTypes.TWO_FACTOR_ERROR,
+                'Verification code expired',
+            ),
+            '-11247000': ResponseInfo(
+                'ACCOUNT_LOCK', ErrorTypes.TWO_FACTOR_ERROR, 'Account locked'
+            ),
+            '-11248000': ResponseInfo(
+                'ACCOUNT_FROZEN', ErrorTypes.TWO_FACTOR_ERROR, 'Account frozen'
+            ),
+            '-11264000': ResponseInfo(
+                'VERIFICATION_CODE_SEND_RESTRICTED',
+                ErrorTypes.TWO_FACTOR_ERROR,
+                'Sending verification codes is restricted',
+            ),
+            '-11252000': ResponseInfo(
+                'BIZ_TOKEN_EXPIRED', ErrorTypes.BIZ_TOKEN_ERROR, 'Challenge token expired'
+            ),
+            '-11253000': ResponseInfo(
+                'BIZ_TOKEN_INVALID', ErrorTypes.BIZ_TOKEN_ERROR, 'Invalid challenge token'
+            ),
+            '-11008000': ResponseInfo(
+                'INVALID_BIZ_TOKEN', ErrorTypes.BIZ_TOKEN_ERROR, 'Invalid challenge token'
             ),
             '11': ResponseInfo(
                 'DEVICE_OFFLINE',
@@ -841,6 +906,104 @@ class VeSyncLoginError(VeSyncError):
     def __init__(self, msg: str) -> None:
         """Initialize the exception with a message."""
         super().__init__(msg)
+
+
+@dataclass(frozen=True, slots=True)
+class TwoFactorChallenge:
+    """A pending two-factor login.
+
+    Attributes:
+        biz_token: Token that identifies this challenge.
+        methods: Verification methods in the order VeSync offered them.
+        email: Email address used to log in.
+        account_id: Account ID, if VeSync provided one.
+    """
+
+    biz_token: str = field(repr=False)
+    methods: tuple[TwoFactorAuthMethod, ...]
+    email: str = field(repr=False)
+    account_id: str | None = field(default=None, repr=False)
+
+
+class VeSyncTwoFactorRequiredError(VeSyncLoginError):
+    """Login needs a verification code from one of the offered methods."""
+
+    def __init__(self, challenge: TwoFactorChallenge) -> None:
+        """Keep the challenge available to the caller without logging it."""
+        super().__init__('Two-factor authentication required')
+        self.challenge = challenge
+
+    @property
+    def methods(self) -> tuple[TwoFactorAuthMethod, ...]:
+        """Return the available verification methods."""
+        return self.challenge.methods
+
+    @property
+    def biz_token(self) -> str:
+        """Return the token for this challenge."""
+        return self.challenge.biz_token
+
+    @property
+    def email(self) -> str:
+        """Return the email address used to log in."""
+        return self.challenge.email
+
+
+class TwoFactorErrorReason(StrEnum):
+    """Reason VeSync rejected a two-factor authentication request.
+
+    Attributes:
+        INVALID_CODE: The verification code is incorrect.
+        CODE_EXPIRED: The verification code expired.
+        SEND_LIMIT: VeSync restricted sending verification codes.
+        TOO_MANY_ATTEMPTS: VeSync rejected further verification attempts.
+        ACCOUNT_LOCKED: The account is locked or frozen.
+        CHALLENGE_EXPIRED: The challenge token is invalid or expired.
+        UNKNOWN: The error has no known reason.
+    """
+
+    INVALID_CODE = 'invalid_code'
+    CODE_EXPIRED = 'code_expired'
+    SEND_LIMIT = 'send_limit'
+    TOO_MANY_ATTEMPTS = 'too_many_attempts'
+    ACCOUNT_LOCKED = 'account_locked'
+    CHALLENGE_EXPIRED = 'challenge_expired'
+    UNKNOWN = 'unknown'
+
+
+_TWO_FACTOR_ERROR_REASONS: MappingProxyType[str, TwoFactorErrorReason] = MappingProxyType(
+    {
+        'TFA_VERIFICATION_CODE_NOT_MATCH': TwoFactorErrorReason.INVALID_CODE,
+        'ACCOUNT_INCORRECT_VERIFICATION_CODE': TwoFactorErrorReason.INVALID_CODE,
+        'ACCOUNT_VERIFICATION_CODE_EXPIRED': TwoFactorErrorReason.CODE_EXPIRED,
+        'ACCOUNT_SEND_TEN_VERIFICATION_CODE': TwoFactorErrorReason.SEND_LIMIT,
+        'VERIFICATION_CODE_SEND_RESTRICTED': TwoFactorErrorReason.SEND_LIMIT,
+        'TFA_AUTHENTICATION_TOO_FREQUENT': TwoFactorErrorReason.TOO_MANY_ATTEMPTS,
+        'ACCOUNT_TOO_MANY_ATTEMPTS': TwoFactorErrorReason.TOO_MANY_ATTEMPTS,
+        'ACCOUNT_LOCK': TwoFactorErrorReason.ACCOUNT_LOCKED,
+        'ACCOUNT_FROZEN': TwoFactorErrorReason.ACCOUNT_LOCKED,
+        'BIZ_TOKEN_EXPIRED': TwoFactorErrorReason.CHALLENGE_EXPIRED,
+        'BIZ_TOKEN_INVALID': TwoFactorErrorReason.CHALLENGE_EXPIRED,
+        'INVALID_BIZ_TOKEN': TwoFactorErrorReason.CHALLENGE_EXPIRED,
+    }
+)
+
+
+class VeSyncTwoFactorError(VeSyncLoginError):
+    """VeSync rejected a verification request or its challenge token.
+
+    Attributes:
+        code: Original API error code, or None if the code is not numeric.
+        reason: The verification failure as a `TwoFactorErrorReason`.
+    """
+
+    def __init__(self, error: ResponseInfo) -> None:
+        """Classify the failure and preserve the API code and message."""
+        super().__init__(error.message)
+        self.code = error.code
+        self.reason: TwoFactorErrorReason = _TWO_FACTOR_ERROR_REASONS.get(
+            error.name, TwoFactorErrorReason.UNKNOWN
+        )
 
 
 class VeSyncInvalidCredentialsError(VeSyncLoginError):
