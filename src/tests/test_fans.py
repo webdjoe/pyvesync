@@ -100,6 +100,13 @@ class TestFans(TestBase):
             ["turn_off_oscillation",],
             ["turn_off_mute",],
         ],
+        "LTF-F362S": [
+            ["turn_off_oscillation",],
+            ["turn_off_mute",],
+            ["set_mode", {"mode": "turbo"}],
+            ["turn_off_display",],
+            ["toggle_displaying_type", {"toggle": False}],
+        ],
         "LPF-R423S": [
             ["turn_off_vertical_oscillation",],
             ["turn_off_horizontal_oscillation",],

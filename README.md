@@ -312,7 +312,8 @@ See [Logging](https://webdjoe.github.io/pyvesync/latest/development/utils/loggin
 ### Levoit Fans
 
 1. 42 in. Tower Fan (LTF-F422S Series)
-2. Pedestal Fan (LPF-R432S Series)
+2. 36 in. Tower Fan (LTF-F362S Series)
+3. Pedestal Fan (LPF-R432S Series)
 
 ### Cosori Air Fryers
 

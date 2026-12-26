@@ -1312,6 +1312,27 @@ fan_modules: list[FanMap] = [
         setup_entry='LTF-F422S',
     ),
     FanMap(
+        class_name='VeSyncTowerFan',
+        dev_types=['LTF-F362S-WUSR'],
+        modes={
+            FanModes.NORMAL: 'normal',
+            FanModes.TURBO: 'turbo',
+            FanModes.AUTO: 'auto',
+            FanModes.SLEEP: 'advancedSleep',
+        },
+        set_mode_method='setTowerFanMode',
+        features=[
+            FanFeatures.OSCILLATION,
+            FanFeatures.DISPLAYING_TYPE,
+            FanFeatures.SOUND,
+        ],
+        fan_levels=list(range(1, 13)),
+        device_alias='Tower Fan',
+        model_display='LTF-F362S Series',
+        model_name='Classic 36-Inch Tower Fan',
+        setup_entry='LTF-F362S',
+    ),
+    FanMap(
         class_name='VeSyncPedestalFan',
         dev_types=['LPF-R432S-AEU', 'LPF-R432S-AUS'],
         modes={

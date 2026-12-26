@@ -49,6 +49,7 @@ The VeSync API supports a variety of devices. The following is a list of devices
       - [Sprout Humidifier][pyvesync.devices.vesynchumidifier.VeSyncSproutHumid]
 6. Fans
       - [42" Tower Fan][pyvesync.devices.vesyncfan.VeSyncTowerFan]
+      - [36" Tower Fan][pyvesync.devices.vesyncfan.VeSyncTowerFan]
       - [Pedestal Fan][pyvesync.devices.vesyncfan.VeSyncPedestalFan]
 7. Air Fryers
       - [CS137-AF][pyvesync.devices.vesynckitchen.VeSyncAirFryer158] - 3.7qt Air Fryer
@@ -184,6 +185,7 @@ been verified.
 | Device Name | Oscillation | Horizontal / Vertical Oscillation | Oscillation Range | Mute |
 | ------ | ----- | ----- | ----- | ----- |
 | 42" Tower Fan | ✔ | | | ✔ |
+| 36" Tower Fan | ✔ | | | ✔ |
 | Pedestal Fan | | ✔ | ✔ | |
 
 The Pedestal Fan oscillates on two axes, each turned on and off separately
