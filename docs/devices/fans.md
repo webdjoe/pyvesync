@@ -7,7 +7,7 @@
 Tower and pedestal fans. Air purifiers and humidifiers have their own pages.
 
 - [FanState Class][pyvesync.base_devices.fan_base.FanState]
-- [VeSync Tower Fan][pyvesync.devices.vesyncfan.VeSyncTowerFan] - Classic 42-Inch Tower Fan (LTF-F422S)
+- [VeSync Tower Fan][pyvesync.devices.vesyncfan.VeSyncTowerFan] - Classic 42-Inch Tower Fan (LTF-F422S), Classic 36-Inch Tower Fan (LTF-F362S)
 - [VeSync Pedestal Fan][pyvesync.devices.vesyncfan.VeSyncPedestalFan] - Pedestal Fan (LPF-R432S)
 - [VeSyncFanBase Abstract Base Class][pyvesync.base_devices.fan_base.VeSyncFanBase]
 
