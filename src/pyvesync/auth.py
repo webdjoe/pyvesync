@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import orjson
-from mashumaro.exceptions import MissingField, UnserializableDataError
+from mashumaro.exceptions import InvalidFieldValue, MissingField, UnserializableDataError
 
 from pyvesync.const import (
     ACCOUNT_AUTH_PATH,
@@ -16,6 +16,7 @@ from pyvesync.const import (
     AUTH_METHOD_CREDENTIALS,
     DEFAULT_REGION,
     NON_EU_COUNTRY_CODES,
+    REGION_API_MAP,
     TERMINAL_ID,
     DeviceTrustStatus,
     TwoFactorAuthMethod,
@@ -55,11 +56,24 @@ logger = logging.getLogger(__name__)
 
 
 def _require_login_field(value: str | None, name: str) -> str:
-    """Require a nonempty credential at the login step that needs it."""
+    """Require a nonempty field at the login step that needs it."""
     if not value or not value.strip():
         msg = f'Missing {name} in login response'
         raise VeSyncAPIResponseError(msg)
     return value
+
+
+def _parse_login_result(data: dict) -> RespLoginTokenResultModel:
+    """Parse the token exchange result for a successful login or a redirect."""
+    try:
+        response = ResponseLoginModel.from_dict(data)
+    except (MissingField, UnserializableDataError, InvalidFieldValue) as exc:
+        logger.debug('Error parsing login response: %s', type(exc).__name__)
+        raise VeSyncAPIResponseError('Error parsing login response') from exc
+
+    if not isinstance(response.result, RespLoginTokenResultModel):
+        raise VeSyncAPIResponseError('Invalid login response format')
+    return response.result
 
 
 class VeSyncAuth:
@@ -552,12 +566,10 @@ class VeSyncAuth:
             backupCode=code if selected == TwoFactorAuthMethod.BACKUP_CODE else None,
         )
         auth_code = await self._get_authorization_code(request)
-        country, region = self._country_code, self._current_region
         try:
             await self._exchange_authorization_code(auth_code)
         except (ValueError, KeyError) as exc:
             self._ensure_auth_generation(generation)
-            self._country_code, self._current_region = country, region
             raise VeSyncAPIResponseError('Invalid login response format') from exc
         # Before saving, so a login cancelled during the save stays usable.
         self._sync_manager(authenticated=True)
@@ -657,7 +669,7 @@ class VeSyncAuth:
         msg = f'Authentication failed - {error.message}'
         if password_login and api_msg:
             msg += f' ({api_msg})'
-        raise VeSyncLoginError(msg)
+        raise VeSyncLoginError(msg, code=error.code)
 
     async def _get_authorization_code(
         self,
@@ -727,53 +739,46 @@ class VeSyncAuth:
         )
         self._ensure_auth_generation(generation)
 
-        if resp_dict is None:
+        if resp_dict is None or resp_dict.get('code') is None:
             raise VeSyncAPIResponseError('Error receiving response to login request')
 
-        # An error response can have no result, so check it before parsing. Only a
-        # cross-region error needs the result.
-        code = resp_dict.get('code')
-        if code is not None and code != 0:
-            error_info = ErrorCodes.get_error_info(code)
-            if error_info.error_type != ErrorTypes.CROSS_REGION:
-                resp_message = resp_dict.get('msg')
-                if resp_message is not None:
-                    error_info.message = f'{error_info.message} ({resp_message})'
+        # Rejected exchanges can omit the result entirely.
+        code = resp_dict['code']
+        error = ErrorCodes.get_error_info(code)
+        if code != 0 and error.error_type != ErrorTypes.CROSS_REGION:
+            msg = f'Login failed - {error.message}'
+            if resp_dict.get('msg') is not None:
+                msg += f' ({resp_dict["msg"]})'
+            if error.error_type == ErrorTypes.SERVER_ERROR:
+                raise VeSyncServerError(msg)
+            raise VeSyncLoginError(msg, code=error.code)
 
-                msg = f'Login failed - {error_info.message}'
-
-                # Raise appropriate exception based on error type
-                if error_info.error_type == ErrorTypes.SERVER_ERROR:
-                    raise VeSyncServerError(msg)
-                raise VeSyncLoginError(msg)
-
-        try:
-            response_model = ResponseLoginModel.from_dict(resp_dict)
-
-            if not isinstance(response_model.result, RespLoginTokenResultModel):
-                raise VeSyncAPIResponseError('Invalid login response format')
-
-            # Handle cross region error by retrying with new region
-            if response_model.code != 0:
-                result = response_model.result
-                self._country_code = result.countryCode
-                self._current_region = result.currentRegion
-                logger.debug(
-                    'Cross-region error, retrying with country: %s',
-                    self._country_code,
+        result = _parse_login_result(resp_dict)
+        if error.error_type == ErrorTypes.CROSS_REGION:
+            change_token = _require_login_field(result.bizToken, 'region change token')
+            redirect_region = _require_login_field(result.currentRegion, 'region')
+            if redirect_region not in REGION_API_MAP:
+                raise VeSyncAPIResponseError('Unknown region in login response')
+            logger.debug(
+                'Cross-region error, retrying with country: %s', result.countryCode
+            )
+            country, region = self._country_code, self._current_region
+            self._country_code, self._current_region = result.countryCode, redirect_region
+            try:
+                await self._exchange_authorization_code(
+                    auth_code, region_change_token=change_token
                 )
-                return await self._exchange_authorization_code(
-                    auth_code, region_change_token=result.bizToken
-                )
+            except BaseException:
+                if self._auth_generation == generation:
+                    self._country_code, self._current_region = country, region
+                raise
+            return
 
-            result = response_model.result
-            self._token = result.token
-            self._account_id = result.accountID
-            self._country_code = result.countryCode
-
-        except (MissingField, UnserializableDataError) as exc:
-            logger.debug('Error parsing login response: %s', exc)
-            raise VeSyncAPIResponseError('Error parsing login response') from exc
+        token = _require_login_field(result.token, 'token')
+        account_id = _require_login_field(result.accountID, 'account ID')
+        self._token = token
+        self._account_id = account_id
+        self._country_code = result.countryCode
 
     def __repr__(self) -> str:
         """Return string representation of VeSyncAuth."""

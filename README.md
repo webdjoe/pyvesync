@@ -172,7 +172,7 @@ Credentials can also be passed directly with `manager.set_credentials(token, acc
 
 Most exceptions are raised to the user and must be handled by the user. The custom exceptions inherit from `pyvesync.utils.errors.VeSyncError`:
 
-- `VeSyncLoginError` - The login failed. Unexpected errors during login are also raised as `VeSyncLoginError`.
+- `VeSyncLoginError` - The login failed. Unexpected errors during login are also raised as `VeSyncLoginError`. `VeSyncLoginError.code` holds the original numeric API error code, or `None` if unavailable.
 - `VeSyncInvalidCredentialsError` - A `VeSyncLoginError` raised when the username or password is incorrect.
 - `VeSyncTwoFactorRequiredError` - A `VeSyncLoginError` raised when login or automatic re-login requires a second factor. Automatic re-login pauses. Complete the challenge on the same manager or call `login()` to start over.
 - `VeSyncTwoFactorError` - A `VeSyncLoginError` raised when VeSync rejects a two-factor verification request or challenge token. The `.reason` attribute holds a `TwoFactorErrorReason`, and `.code` preserves the original API error code.
