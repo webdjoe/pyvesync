@@ -333,18 +333,22 @@ The custom exceptions inherit from [`VeSyncError`][pyvesync.utils.errors.VeSyncE
 - [`VeSyncRateLimitError`][pyvesync.utils.errors.VeSyncRateLimitError] - The API's rate limit has been exceeded.
 - [`VeSyncAPIStatusCodeError`][pyvesync.utils.errors.VeSyncAPIStatusCodeError] - The API returned a non-200 HTTP status code.
 - [`VeSyncInvalidCredentialsError`][pyvesync.utils.errors.VeSyncInvalidCredentialsError] - The API rejected the username or password.
+- [`VeSyncTwoFactorRequiredError`][pyvesync.utils.errors.VeSyncTwoFactorRequiredError] - Automatic re-login requires a second factor.
+- [`VeSyncLoginError`][pyvesync.utils.errors.VeSyncLoginError] - The two-factor challenge ended or was cleared while automatic re-login was paused.
 - [`VeSyncTokenError`][pyvesync.utils.errors.VeSyncTokenError] - The API rejected the token. The manager first logs in again and resends the request once with the new token, so this reaches the caller only when the re-login fails, the re-login limit is reached, or the new token is rejected too. If the re-login is rejected because of the username or password, `VeSyncInvalidCredentialsError` is raised instead, and automatic re-login stops until `login()` succeeds.
 
 An `aiohttp.ClientResponseError` is re-raised unchanged. A response with any other error code is returned, not raised: device methods log it, store it in `device.last_response` and return `False`.
 
-[`VeSyncAPIResponseError`][pyvesync.utils.errors.VeSyncAPIResponseError] (the response was not in the expected format) is raised by `login()`, `get_devices()` and `check_firmware()`.
+[`VeSyncAPIResponseError`][pyvesync.utils.errors.VeSyncAPIResponseError] is raised when `login()`, `send_2fa_email_code()`, `complete_2fa_login()`, `set_device_trust()`, `get_devices()`, or `check_firmware()` receives an invalid API response. `set_device_trust()` also raises it if VeSync rejects the trust request.
 
 Login exceptions:
 
 - [`VeSyncLoginError`][pyvesync.utils.errors.VeSyncLoginError] - The login failed. `login()` returns `True` or raises; it does not return `False`.
 - [`VeSyncInvalidCredentialsError`][pyvesync.utils.errors.VeSyncInvalidCredentialsError] - A subclass of `VeSyncLoginError`, raised when the username or password is incorrect.
+- [`VeSyncTwoFactorRequiredError`][pyvesync.utils.errors.VeSyncTwoFactorRequiredError] - A `VeSyncLoginError` raised when login or automatic re-login requires a second factor. Automatic re-login pauses. Complete the challenge on the same manager or call `login()` to start over.
+- [`VeSyncTwoFactorError`][pyvesync.utils.errors.VeSyncTwoFactorError] - A `VeSyncLoginError` raised when VeSync rejects a two-factor verification request or challenge token. The `.reason` attribute holds a [`TwoFactorErrorReason`][pyvesync.utils.errors.TwoFactorErrorReason], and `.code` preserves the original API error code.
 
-`update()` updates the devices through `update_all_devices()`, which catches and logs the error raised by each device so that one device doesn't stop the others. After all devices are updated, it raises `VeSyncInvalidCredentialsError` if a re-login was rejected because of the username or password.
+`update_all_devices()`, which `update()` calls, logs errors for individual devices and continues with the others. If automatic re-login stops, it waits for all device updates to finish before raising the login error. It raises `VeSyncInvalidCredentialsError` for rejected credentials, `VeSyncTwoFactorRequiredError` for a pending challenge, or `VeSyncLoginError` if the challenge ended or was cleared.
 
 See [errors.py](./utils/errors.md) for a complete list of error codes and exceptions.
 
