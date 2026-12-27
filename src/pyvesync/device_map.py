@@ -5,18 +5,21 @@ of the existing dev_types list.**
 
 This module contains mappings for VeSync devices to their respective classes.
 The mappings are used to create instances of the appropriate device class
-based on the device type and define features and modes. The device type is taken
-from the `deviceType` field in the device list API.
+based on the device type and define features and modes. Entries are matched by the
+`configModule` field of the device list API when an entry lists it in
+`config_modules`, and otherwise by the `deviceType` field.
 
 The AirFryerMap, OutletMap, SwitchMap, BulbMap, FanMap, HumidifierMap, PurifierMap
 and ThermostatMap dataclasses are used to define the mappings for each product type
 with the associated module, class, features and other device specific configuration. The
 [`get_device_config`][pyvesync.device_map.get_device_config] function is used
 to get the device map object from the device type to instantiate the appropriate class.
-The individual `get_<product-type>` functions are used to get the device details
-for the specific to the device type. Both functions return the same model,
-the individual product type functions are used to satisfy type checking in
-the individual devices.
+The individual `get_<product-type>` functions get the device map for one product
+type and return the specific `*Map` type, which satisfies type checking in the
+individual devices. They match `deviceType` only and ignore `config_modules`, so for a
+module listed in `config_modules` they can return a different entry than
+`get_device_config()`. All of them fall back to a prefix match when no `dev_types`
+entry matches exactly (see `get_device_config()`).
 
 Attributes:
     outlet_modules: list[OutletMap]: List of Outlet device mappings.
@@ -46,7 +49,7 @@ Functions:
     get_switch: Get switch device config, returning SwitchMap object.
     get_bulb: Get the bulb device config, returning BulbMap object.
     get_fan: Get the fan device config, returning the FanMap object.
-    get_humidifier: Get the humidfier config, returning the HumidifierMap object.
+    get_humidifier: Get the humidifier config, returning the HumidifierMap object.
     get_purifier: Get the purifier config, returning the PurifierMap object.
     get_air_fryer: Get the Air Fryer config, returning the AirFryerMap object.
     get_thermostat: Get the thermostat config, returning the ThermostatMap object.
@@ -62,7 +65,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from itertools import chain
 from types import MappingProxyType, ModuleType
-from typing import Union
 
 from pyvesync.const import (
     CUSTOM_COOK_MODE,
@@ -88,6 +90,7 @@ from pyvesync.const import (
     OutletFeatures,
     ProductLines,
     ProductTypes,
+    PurifierAutoModeTypes,
     PurifierAutoPreference,
     PurifierFeatures,
     PurifierModes,
@@ -111,16 +114,16 @@ from pyvesync.devices import (
     vesyncthermostat,
 )
 
-T_MAPS = Union[  # noqa: UP007, RUF100
-    list['OutletMap'],
-    list['SwitchMap'],
-    list['BulbMap'],
-    list['FanMap'],
-    list['HumidifierMap'],
-    list['PurifierMap'],
-    list['AirFryerMap'],
-    list['ThermostatMap'],
-]
+type T_MAPS = (
+    list[OutletMap]
+    | list[SwitchMap]
+    | list[BulbMap]
+    | list[FanMap]
+    | list[HumidifierMap]
+    | list[PurifierMap]
+    | list[AirFryerMap]
+    | list[ThermostatMap]
+)
 
 
 @dataclass(kw_only=True)
@@ -131,13 +134,17 @@ class DeviceMapTemplate:
         dev_types (list[str]): List of device types to match from API.
         class_name (str): Class name of the device.
         product_type (str): Product type of the device.
+        product_line (str): Product line of the device (`ProductLines`).
         module (ModuleType): Module for the device.
         setup_entry (str): Setup entry for the device, if unknown use the device_type
             base without region
         model_display (str): Display name of the model.
         model_name (str): Name of the model.
-        device_alias (str | None): Alias for the device, if any.
+        device_alias (str): Alias for the device.
         features (list[str]): List of features for the device.
+        config_modules (list[str]): Exact `configModule` values from the device list
+            that select this entry before `dev_types` is checked. List a module only
+            when it needs a different entry than its `deviceType` gets.
     """
 
     dev_types: list[str]
@@ -150,6 +157,7 @@ class DeviceMapTemplate:
     model_name: str
     features: list[str]
     device_alias: str
+    config_modules: list[str] = field(default_factory=list)
 
 
 @dataclass(kw_only=True)
@@ -160,15 +168,16 @@ class OutletMap(DeviceMapTemplate):
         dev_types (list[str]): List of device types to match from API.
         class_name (str): Class name of the device.
         product_type (str): Product type of the device - ProductTypes.OUTLET
+        product_line (str): Product line of the device - ProductLines.WIFI_LIGHT
         module (ModuleType): Module for the device.
         setup_entry (str): Setup entry for the device, if unknown use the device_type
             base without region
         model_display (str): Display name of the model.
         model_name (str): Name of the model.
-        device_alias (str | None): Alias for the device, if any.
+        device_alias (str): Alias for the device.
         features (list[str]): List of features for the device.
-        product_type (str): Product type of the device.
-        module (ModuleType): Module for the device.
+        energy_intervals (tuple[str, ...]): `EnergyIntervals` values the device
+            accepts for energy history, defaults to year, month and week.
         nightlight_modes (list[str]): List of nightlight modes for the device.
     """
 
@@ -191,15 +200,14 @@ class SwitchMap(DeviceMapTemplate):
         dev_types (list[str]): List of device types to match from API.
         class_name (str): Class name of the device.
         product_type (str): Product type of the device - ProductTypes.SWITCH
+        product_line (str): Product line of the device - ProductLines.SWITCHES
         module (ModuleType): Module for the device.
         setup_entry (str): Setup entry for the device, if unknown use the device_type
             base without region
         model_display (str): Display name of the model.
         model_name (str): Name of the model.
-        device_alias (str | None): Alias for the device, if any.
+        device_alias (str): Alias for the device.
         features (list[str]): List of features for the device.
-        product_type (str): Product type of the device.
-        module (ModuleType): Module for the device.
     """
 
     product_line: str = ProductLines.SWITCHES
@@ -215,12 +223,13 @@ class BulbMap(DeviceMapTemplate):
         dev_types (list[str]): List of device types to match from API.
         class_name (str): Class name of the device.
         product_type (str): Product type of the device - ProductTypes.BULB
+        product_line (str): Product line of the device - ProductLines.WIFI_LIGHT
         module (ModuleType): Module for the device.
         setup_entry (str): Setup entry for the device, if unknown use the device_type
             base without region
         model_display (str): Display name of the model.
         model_name (str): Name of the model.
-        device_alias (str | None): Alias for the device, if any.
+        device_alias (str): Alias for the device.
         features (list[str]): List of features for the device.
         color_model (str | None): Color model for the device.
         color_modes (list[str]): List of color modes for the device.
@@ -241,15 +250,17 @@ class FanMap(DeviceMapTemplate):
         dev_types (list[str]): List of device types to match from API.
         class_name (str): Class name of the device.
         product_type (str): Product type of the device - ProductTypes.FAN
+        product_line (str): Product line of the device - ProductLines.WIFI_AIR
         module (ModuleType): Module for the device.
         setup_entry (str): Setup entry for the device, if unknown use the device_type
             base without region
         model_display (str): Display name of the model.
         model_name (str): Name of the model.
-        device_alias (str | None): Alias for the device, if any.
+        device_alias (str): Alias for the device.
         features (list[str]): List of features for the device.
         fan_levels (list[int]): List of fan levels for the device.
-        modes (list[str]): List of modes for the device.
+        modes (dict[str, str]): Modes for the device, mapping each `FanModes` value
+            to the mode string the API uses.
         sleep_preferences (list[str]): List of sleep preferences for the device.
         set_mode_method (str): Method to set the mode for the device.
     """
@@ -271,17 +282,19 @@ class HumidifierMap(DeviceMapTemplate):
         dev_types (list[str]): List of device types to match from API.
         class_name (str): Class name of the device.
         product_type (str): Product type of the device - ProductTypes.HUMIDIFIER
+        product_line (str): Product line of the device - ProductLines.WIFI_AIR
         module (ModuleType): Module for the device.
         setup_entry (str): Setup entry for the device, if unknown use the device_type
             base without region
         model_display (str): Display name of the model.
         model_name (str): Name of the model.
-        device_alias (str | None): Alias for the device, if any.
+        device_alias (str): Alias for the device.
         features (list[str]): List of features for the device.
-        mist_modes (dict[str, str]): Dictionary of mist modes for the device.
-        mist_levels (list[int | str]): List of mist levels for the device.
+        mist_modes (dict[str, str]): Mist modes for the device, mapping each
+            `HumidifierModes` value to the mode string the API uses.
+        mist_levels (list[int]): List of mist levels for the device.
         target_minmax (tuple[int, int]): Minimum and maximum target humidity levels.
-        warm_mist_levels (list[int | str]): List of warm mist levels for the device.
+        warm_mist_levels (list[int]): List of warm mist levels for the device.
     """
 
     mist_modes: dict[str, str]
@@ -301,18 +314,20 @@ class PurifierMap(DeviceMapTemplate):
         dev_types (list[str]): List of device types to match from API.
         class_name (str): Class name of the device.
         product_type (str): Product type of the device - ProductTypes.PURIFIER
-
+        product_line (str): Product line of the device - ProductLines.WIFI_AIR
         module (ModuleType): Module for the device.
         setup_entry (str): Setup entry for the device, if unknown use the device_type
             base without region
         model_display (str): Display name of the model.
         model_name (str): Name of the model.
-        device_alias (str | None): Alias for the device, if any.
+        device_alias (str): Alias for the device.
         features (list[str]): List of features for the device.
         fan_levels (list[int]): List of fan levels for the device.
         modes (list[str]): List of modes for the device.
         nightlight_modes (list[str]): List of nightlight modes for the device.
         auto_preferences (list[str]): List of auto preferences for the device.
+        auto_mode_types (list[str]): Work modes reported as `auto`, for devices
+            whose Auto mode is several work modes (`PurifierAutoModeTypes`).
     """
 
     fan_levels: list[int]
@@ -322,6 +337,7 @@ class PurifierMap(DeviceMapTemplate):
     module: ModuleType = vesyncpurifier
     nightlight_modes: list[str] = field(default_factory=list)
     auto_preferences: list[str] = field(default_factory=list)
+    auto_mode_types: list[str] = field(default_factory=list)
 
 
 @dataclass(kw_only=True)
@@ -338,7 +354,7 @@ class AirFryerMap(DeviceMapTemplate):
             base without region
         model_display (str): Display name of the model.
         model_name (str): Name of the model.
-        device_alias (str | None): Alias for the device, if any.
+        device_alias (str): Alias for the device.
         features (list[str]): ``AirFryerFeatures`` values for the device.
         time_units (TimeUnits): The time unit of the device's API. Defaults to
             minutes (CS137/CS158); the bypassV2 fryers set seconds.
@@ -384,13 +400,14 @@ class ThermostatMap(DeviceMapTemplate):
     Attributes:
         dev_types (list[str]): List of device types to match from API.
         class_name (str): Class name of the device.
-        product_type (str): Product type of the device.
+        product_type (str): Product type of the device - ProductTypes.THERMOSTAT
+        product_line (str): Product line of the device - ProductLines.THERMOSTAT
         module (ModuleType): Module for the device.
         setup_entry (str): Setup entry for the device, if unknown use the device_type
             base without region
         model_display (str): Display name of the model.
         model_name (str): Name of the model.
-        device_alias (str | None): Alias for the device, if any.
+        device_alias (str): Alias for the device.
         features (list[str]): List of features for the device.
         modes (list[int]): List of modes for the device.
         fan_modes (list[int]): List of fan modes for the device.
@@ -506,9 +523,24 @@ outlet_modules = [
         setup_entry='ESO15-TB',
     ),
     OutletMap(
+        # WYZYOGMINIPLUG on config module ZY_WFBO_OTL_WYZYOGMINIPLUG_UN rejects the
+        # BSDOG getProperty request and answers getOutletStatus and setSwitch
+        # (issue #633, tested on the plug). No WYZYOGMINIPLUG on the
+        # ZY_WFBO_OTL_S_WYZYOGMINIPLUG_UN module has been reported.
+        # WYZYOG-HWPLUG16A (Greensun PE-01E) on config module
+        # ZY_WFBO_OTL_WYZYOG-HWPLUG16A_UN rejects the BSDOG getProperty request and
+        # answers getOutletStatus and setSwitch (issue #553, tested on the plug by
+        # two users). It is the only config module for this device type.
         dev_types=[
             'WHOGPLUG',
+            'F3s202-USVC',
+            'WYZYOGMINIPLUG',
+            'WYZYOG-HWPLUG16A',
         ],
+        # BSDOG02 plugs on the registry module BS_WFBO_OTL_BSDOG02_UN send the WHOG
+        # requests in the VeSync app (APK 6.0.10 config cr1.a, u9()=true). #627
+        # reports getProperty inner code -1 on two of them. Not tested on a device.
+        config_modules=['BS_WFBO_OTL_BSDOG02_UN'],
         class_name='VeSyncOutletWHOGPlug',
         features=[
             OutletFeatures.ONOFF,
@@ -521,13 +553,32 @@ outlet_modules = [
         device_alias='Greensun Smart Plug',
     ),
     OutletMap(
+        # Greensun WHOGPLUG on the thing-model config module
+        # WH_WFBO_OTL_S_WHOGPLUG_UN rejects getOutletStatus (inner code -1) and
+        # answers the BSDOG getProperty and setProperty requests (issue #599,
+        # tested on four plugs). Matched by config module only: WHOGPLUG plugs on
+        # other config modules use the WHOG entry above. Energy history uses
+        # getELECConsumeByPeriod (VeSyncBSDOGPlug), as in the VeSync app.
+        dev_types=[],
+        config_modules=['WH_WFBO_OTL_S_WHOGPLUG_UN'],
+        class_name='VeSyncBSDOGPlug',
+        features=[
+            OutletFeatures.ONOFF,
+            OutletFeatures.ENERGY_MONITOR,
+            OutletFeatures.ENERGY_HISTORY,
+        ],
+        model_name='Smart Plug',
+        model_display='Smart Plug Series',
+        setup_entry='WHOGPLUG_S',
+        device_alias='Greensun Smart Plug',
+    ),
+    OutletMap(
         dev_types=[
             'BSDOG01',
             'BSDOG02',
             'WYSMTOD16A',
             'WM-PLUG',
             'JXUK13APLUG',
-            'WYZYOGMINIPLUG',
             'HWPLUG16A',
             'FY-PLUG',
             'HWPLUG16',
@@ -544,16 +595,23 @@ outlet_modules = [
         device_alias='Smart Plug Series',
     ),
     OutletMap(
-        dev_types=['WYLDR16A1081'],
+        # WYLDR16A1080 (ZY_WFBO_OTL_WYLDR16A1080_UN) switches and reports power with
+        # the BSDOG requests (issue #549, two plugs). Like WYLDR16A1081, its module
+        # opens the thing-model screen in the VeSync app.
+        dev_types=['WYLDR16A1081', 'WYLDR16A1080'],
         class_name='VeSyncBSDOGPlug',
-        features=[OutletFeatures.ONOFF, OutletFeatures.ENERGY_MONITOR],
+        features=[
+            OutletFeatures.ONOFF,
+            OutletFeatures.ENERGY_MONITOR,
+            OutletFeatures.ENERGY_HISTORY,
+        ],
         model_name='Smart Plug',
         model_display='WYLDR Smart Plug',
         setup_entry='WYLDR16A1081',
         device_alias='WYLDR Smart Plug',
     ),
 ]
-"""List of ['OutletMap'][pyvesync.device_map.OutletMap] configuration
+"""List of [OutletMap][pyvesync.device_map.OutletMap] configuration
 objects for outlet devices."""
 
 switch_modules = [
@@ -589,7 +647,7 @@ switch_modules = [
         setup_entry='ESWL03',
     ),
 ]
-"""List of ['SwitchMap'][pyvesync.device_map.SwitchMap] configuration
+"""List of [SwitchMap][pyvesync.device_map.SwitchMap] configuration
 objects for switch devices."""
 
 
@@ -646,7 +704,7 @@ bulb_modules = [
         setup_entry='ESL100MC',
     ),
 ]
-"""List of ['BulbMap'][pyvesync.device_map.BulbMap] configuration
+"""List of [BulbMap][pyvesync.device_map.BulbMap] configuration
 objects for bulb devices."""
 
 
@@ -720,7 +778,7 @@ humidifier_modules = [
         ],
         features=[HumidifierFeatures.WARM_MIST, HumidifierFeatures.AUTO_STOP],
         mist_modes={
-            HumidifierModes.AUTO: 'auto',
+            HumidifierModes.AUTO: 'humidity',
             HumidifierModes.SLEEP: 'sleep',
             HumidifierModes.MANUAL: 'manual',
         },
@@ -730,6 +788,7 @@ humidifier_modules = [
         model_display='LUH-A602S Series',
         model_name='LV600S',
         setup_entry='LUH-A602S-WUS',
+        target_minmax=(40, 80),
     ),
     HumidifierMap(
         class_name='VeSyncLV600S',
@@ -748,6 +807,7 @@ humidifier_modules = [
         model_display='LUH-A603S Series',
         model_name='LV600S',
         setup_entry='LUH-A603S-WUS',
+        target_minmax=(40, 80),
     ),
     HumidifierMap(
         class_name='VeSyncHumid200300S',
@@ -759,7 +819,6 @@ humidifier_modules = [
         ],
         mist_modes={
             HumidifierModes.AUTO: 'auto',
-            HumidifierModes.SLEEP: 'sleep',
             HumidifierModes.MANUAL: 'manual',
         },
         mist_levels=list(range(1, 10)),
@@ -768,16 +827,18 @@ humidifier_modules = [
         model_name='OasisMist 4.5L',
         model_display='LUH-O451S Series',
         setup_entry='LUH-O451S-WEU',
+        target_minmax=(40, 80),
     ),
     HumidifierMap(
+        # App configs oy/o (WUS) and oy/l (O601S-KUS): 40-80, Manual/Auto/Sleep.
+        # The WUS firmware rejects 30 and `humidity` (#295, #296).
         class_name='VeSyncHumid200300S',
-        dev_types=['LUH-O451S-WUS', 'LUH-O451S-WUSR', 'LUH-O601S-WUS', 'LUH-O601S-KUS'],
+        dev_types=['LUH-O451S-WUS', 'LUH-O601S-WUS', 'LUH-O601S-KUS'],
         features=[HumidifierFeatures.WARM_MIST, HumidifierFeatures.AUTO_STOP],
         mist_modes={
             HumidifierModes.AUTO: 'auto',
             HumidifierModes.SLEEP: 'sleep',
             HumidifierModes.MANUAL: 'manual',
-            HumidifierModes.HUMIDITY: 'humidity',
         },
         mist_levels=list(range(1, 10)),
         warm_mist_levels=list(range(4)),
@@ -785,6 +846,24 @@ humidifier_modules = [
         model_display='OasisMist 4.5L Series',
         model_name='OasisMist 4.5L',
         setup_entry='LUH-O451S-WUS',
+        target_minmax=(40, 80),
+    ),
+    HumidifierMap(
+        # App config oy/r (WUSR): 40-80, Manual/Auto only; reports `auto` (#500).
+        class_name='VeSyncHumid200300S',
+        dev_types=['LUH-O451S-WUSR'],
+        features=[HumidifierFeatures.WARM_MIST, HumidifierFeatures.AUTO_STOP],
+        mist_modes={
+            HumidifierModes.AUTO: 'auto',
+            HumidifierModes.MANUAL: 'manual',
+        },
+        mist_levels=list(range(1, 10)),
+        warm_mist_levels=list(range(4)),
+        device_alias='OasisMist 450S',
+        model_display='OasisMist 4.5L Series',
+        model_name='OasisMist 4.5L',
+        setup_entry='LUH-O451S-WUSR',
+        target_minmax=(40, 80),
     ),
     HumidifierMap(
         class_name='VeSyncHumid1000S',
@@ -800,6 +879,7 @@ humidifier_modules = [
         model_display='Oasismist Series',
         model_name='Oasismist 1000S',
         setup_entry='LUH-M101S-WUS',
+        target_minmax=(40, 80),
     ),
     HumidifierMap(
         class_name='VeSyncHumid1000S',
@@ -819,6 +899,7 @@ humidifier_modules = [
         model_display='Oasismist Series EU',
         model_name='Oasismist 1000S EU',
         setup_entry='LUH-M101S-WEUR',
+        target_minmax=(40, 80),
     ),
     HumidifierMap(
         class_name='VeSyncSuperior6000S',
@@ -857,8 +938,26 @@ humidifier_modules = [
         setup_entry='LEH-B381S',
     ),
 ]
-"""List of ['HumidifierMap'][pyvesync.device_map.HumidifierMap] configuration
+"""List of [HumidifierMap][pyvesync.device_map.HumidifierMap] configuration
 objects for humidifier devices."""
+
+
+# Shared by the Eleva entries; the app uses the same code for the 300X and 500X
+# (APK 6.0.10).
+_ELEVA_MODES: list[str] = [
+    PurifierModes.AUTO,
+    PurifierModes.MANUAL,
+    PurifierModes.SLEEP,
+]
+# APK 6.0.10: manual levels 1-4; the app labels level 4 "Turbo", which is a fan
+# level, not a work mode.
+_ELEVA_FAN_LEVELS: list[int] = list(range(1, 5))
+_ELEVA_FEATURES: list[str] = [
+    PurifierFeatures.AIR_QUALITY,
+    PurifierFeatures.LIGHT_DETECT,
+    PurifierFeatures.AQI_LIGHT,
+    PurifierFeatures.HEALTH_PROTECT,
+]
 
 
 purifier_modules: list[PurifierMap] = [
@@ -905,7 +1004,7 @@ purifier_modules: list[PurifierMap] = [
         class_name='VeSyncAirBypass',
         dev_types=['Core400S', 'LAP-C401S-WJP', 'LAP-C401S-WUSR', 'LAP-C401S-WAAA'],
         modes=[PurifierModes.SLEEP, PurifierModes.MANUAL, PurifierModes.AUTO],
-        features=[PurifierFeatures.AIR_QUALITY],
+        features=[PurifierFeatures.AIR_QUALITY, PurifierFeatures.RESET_FILTER],
         fan_levels=list(range(1, 5)),
         device_alias='Core 400S',
         auto_preferences=[
@@ -1073,8 +1172,113 @@ purifier_modules: list[PurifierMap] = [
         model_name='Sprout Air',
         setup_entry='LAP-B851S-WUS',
     ),
+    PurifierMap(
+        class_name='VeSyncAirVitalPetPro',
+        # LAP-P501S-WUSR is the reported US device type; the others come
+        # from the app's regional config modules (US, EU, JP, TA).
+        dev_types=[
+            'LAP-P501S-WUSR',
+            'LAP-P501S-AUSR',
+            'LAP-P501S-AUKR',
+            'LAP-P501S-AJPR',
+            'LAP-P501S-AASR',
+        ],
+        # 'auto' is not a device work mode. Auto is three work modes, the
+        # auto_mode_types: the state reports them as mode 'auto' with the type
+        # in state.auto_mode_type. set_mode('auto') sends the last known type,
+        # or odorShieldBalanced when none is known, as the VeSync app does.
+        modes=[
+            PurifierModes.AUTO,
+            PurifierModes.SLEEP,
+            PurifierModes.MANUAL,
+        ],
+        auto_mode_types=[
+            PurifierAutoModeTypes.ODOR_SHIELD_QUIET,
+            PurifierAutoModeTypes.ODOR_SHIELD_BALANCED,
+            PurifierAutoModeTypes.ODOR_SHIELD_PERFORMANCE,
+        ],
+        features=[
+            PurifierFeatures.AIR_QUALITY,
+            PurifierFeatures.BUZZER,
+            PurifierFeatures.AUTO_CLEAN,
+        ],
+        fan_levels=list(range(1, 4)),
+        device_alias='Vital Pet Pro',
+        model_display='LAP-P501S Series',
+        model_name='Vital Pet Pro',
+        setup_entry='LAP-P501S',
+    ),
+    PurifierMap(
+        class_name='VeSyncAirVitalPet',
+        # US model from the APK registry (PurifierSnoopyP201sWUs) and the manual.
+        # get_device_config() also maps other LAP-P201S-* device types here by
+        # prefix.
+        dev_types=['LAP-P201S-WUS'],
+        # 'auto' is not a device work mode. Auto is three work modes, the
+        # auto_mode_types: the state reports them as mode 'auto' with the type
+        # in state.auto_mode_type. set_mode('auto') sends the last known type,
+        # or odorShieldBalanced when none is known, as the VeSync app does.
+        modes=[
+            PurifierModes.AUTO,
+            PurifierModes.SLEEP,
+            PurifierModes.MANUAL,
+        ],
+        auto_mode_types=[
+            PurifierAutoModeTypes.ODOR_SHIELD_QUIET,
+            PurifierAutoModeTypes.ODOR_SHIELD_BALANCED,
+            PurifierAutoModeTypes.ODOR_SHIELD_PERFORMANCE,
+        ],
+        features=[
+            PurifierFeatures.AIR_QUALITY,
+            PurifierFeatures.BUZZER,
+        ],
+        fan_levels=list(range(1, 4)),
+        device_alias='Vital Pet',
+        model_display='LAP-P201S Series',
+        model_name='Vital Pet',
+        setup_entry='LAP-P201S',
+    ),
+    PurifierMap(
+        class_name='VeSyncAirEleva',
+        # US configModule VS_WFON_APR_LAP-C312S-WUSZ_US (app capture, issue #545),
+        # EU configModule VS_WFON_APR_LAP-C341S-WEU_EU (issue #618).
+        # get_device_config() also maps other LAP-C341S-* device types here by
+        # prefix; the C311S/C312S device types have not been seen.
+        dev_types=['LAP-C341S-WUSZ', 'LAP-C341S-WEU'],
+        modes=_ELEVA_MODES,
+        fan_levels=_ELEVA_FAN_LEVELS,
+        features=_ELEVA_FEATURES,
+        # Auto preference is not supported: the app's setAutoPreference request
+        # (autoPreferenceType) is not captured, and the Vital 200S body tried
+        # in issue #545 got inner code -1.
+        auto_preferences=[],
+        device_alias='Eleva 300X',
+        model_display='LAP-C341S Series',
+        model_name='Core 300S MaxAQ',
+        setup_entry='LAP-C341S',
+    ),
+    PurifierMap(
+        class_name='VeSyncAirEleva500',
+        # US configModule VS_WFON_APR_LAP-C512S-WUS_US (APK, PR #563). The APK
+        # also has the EU configModule VS_WFON_APR_LAP-C511S-WEU_EU, but no EU
+        # device type has been reported; get_device_config() maps other
+        # LAP-C511S-* device types here by prefix. The 500Z (C541S/C542S) is
+        # not mapped: no device type is known.
+        dev_types=['LAP-C511S-WUS'],
+        modes=_ELEVA_MODES,
+        fan_levels=_ELEVA_FAN_LEVELS,
+        # Quiet Period mode and times: the four-key setQuietPeriod body tested
+        # on a LAP-C511S-WUS (PR #563); not tested on the 300X.
+        features=[*_ELEVA_FEATURES, PurifierFeatures.QUIET_PERIOD_MODE],
+        # Not supported, see the LAP-C341S entry.
+        auto_preferences=[],
+        device_alias='Eleva 500X',
+        model_display='LAP-C511S Series',
+        model_name='Eleva 500X',
+        setup_entry='LAP-C511S',
+    ),
 ]
-"""List of ['PurifierMap'][pyvesync.device_map.PurifierMap] configuration
+"""List of [PurifierMap][pyvesync.device_map.PurifierMap] configuration
 objects for purifier devices."""
 
 
@@ -1135,7 +1339,7 @@ fan_modules: list[FanMap] = [
         model_name='Pedestal Fan',
     ),
 ]
-"""List of ['FanMap'][pyvesync.device_map.FanMap] configuration
+"""List of [FanMap][pyvesync.device_map.FanMap] configuration
 objects for fan devices."""
 
 
@@ -1482,6 +1686,140 @@ _P583S_COOK_MODES: dict[str, AirFryerModeConfig] = {
     ),
 }
 
+# APK i61.j (CS358-AF US) presets. Every mode has the same limits. Cook times
+# are the app picker's 1-60 min in 1 min steps. Celsius uses the CS158 limits,
+# 75-205 C in 5 C steps, so a Celsius request is rounded to a multiple of 5.
+# French fries is 193 C: the getPresetRecipe merge (b2.Nc) replaces the
+# profile's 160 C with 380 F converted, as the app shows. The captured
+# startCook requests (Air Fryer CS358.har) cover every mode.
+_CS358_TEMP_C = AirFryerTempLimits(min_temp=75, max_temp=205, step=5)
+_CS358_TEMP_F = AirFryerTempLimits(min_temp=170, max_temp=400, step=10)
+_CS358_TIME = AirFryerTimeLimits(min_seconds=60, max_seconds=3600, step_seconds=60)
+
+_CS358_COOK_MODES: dict[str, AirFryerModeConfig] = {
+    AirFryerCookModes.CUSTOM: AirFryerModeConfig(
+        api_mode='Custom',
+        recipe_id=11,
+        recipe_name='Manual',
+        cook_time=900,
+        temp_c=_CS358_TEMP_C,
+        temp_f=_CS358_TEMP_F,
+        default_temp_c=177,
+        default_temp_f=350,
+        time_limits=_CS358_TIME,
+    ),
+    AirFryerCookModes.STEAK: AirFryerModeConfig(
+        api_mode='Steak',
+        recipe_id=1,
+        recipe_name='Steak',
+        cook_time=360,
+        temp_c=_CS358_TEMP_C,
+        temp_f=_CS358_TEMP_F,
+        default_temp_c=204,
+        default_temp_f=400,
+        time_limits=_CS358_TIME,
+    ),
+    AirFryerCookModes.CHICKEN: AirFryerModeConfig(
+        api_mode='Chicken',
+        recipe_id=2,
+        recipe_name='Chicken',
+        cook_time=1380,
+        temp_c=_CS358_TEMP_C,
+        temp_f=_CS358_TEMP_F,
+        default_temp_c=193,
+        default_temp_f=380,
+        time_limits=_CS358_TIME,
+    ),
+    AirFryerCookModes.SEAFOOD: AirFryerModeConfig(
+        api_mode='Seafood',
+        recipe_id=3,
+        recipe_name='Seafood',
+        cook_time=480,
+        temp_c=_CS358_TEMP_C,
+        temp_f=_CS358_TEMP_F,
+        default_temp_c=177,
+        default_temp_f=350,
+        time_limits=_CS358_TIME,
+    ),
+    AirFryerCookModes.BACON: AirFryerModeConfig(
+        api_mode='Bacon',
+        recipe_id=4,
+        recipe_name='Bacon',
+        cook_time=480,
+        temp_c=_CS358_TEMP_C,
+        temp_f=_CS358_TEMP_F,
+        default_temp_c=160,
+        default_temp_f=320,
+        time_limits=_CS358_TIME,
+    ),
+    AirFryerCookModes.FROZEN: AirFryerModeConfig(
+        api_mode='Frozen',
+        recipe_id=5,
+        recipe_name='Frozen',
+        cook_time=480,
+        temp_c=_CS358_TEMP_C,
+        temp_f=_CS358_TEMP_F,
+        default_temp_c=193,
+        default_temp_f=380,
+        time_limits=_CS358_TIME,
+    ),
+    AirFryerCookModes.FRENCH_FRIES: AirFryerModeConfig(
+        api_mode='French fries',
+        recipe_id=6,
+        recipe_name='French Fries',
+        cook_time=1500,
+        temp_c=_CS358_TEMP_C,
+        temp_f=_CS358_TEMP_F,
+        default_temp_c=193,
+        default_temp_f=380,
+        time_limits=_CS358_TIME,
+    ),
+    AirFryerCookModes.VEGETABLES: AirFryerModeConfig(
+        api_mode='Vegetables',
+        recipe_id=7,
+        recipe_name='Vegetables',
+        cook_time=480,
+        temp_c=_CS358_TEMP_C,
+        temp_f=_CS358_TEMP_F,
+        default_temp_c=160,
+        default_temp_f=320,
+        time_limits=_CS358_TIME,
+    ),
+    AirFryerCookModes.SHRIMP: AirFryerModeConfig(
+        api_mode='Shrimp',
+        recipe_id=8,
+        recipe_name='Shrimp',
+        cook_time=360,
+        temp_c=_CS358_TEMP_C,
+        temp_f=_CS358_TEMP_F,
+        default_temp_c=188,
+        default_temp_f=370,
+        time_limits=_CS358_TIME,
+    ),
+    AirFryerCookModes.BAKE: AirFryerModeConfig(
+        api_mode='Bake',
+        recipe_id=9,
+        recipe_name='Bake',
+        cook_time=2100,
+        temp_c=_CS358_TEMP_C,
+        temp_f=_CS358_TEMP_F,
+        default_temp_c=149,
+        default_temp_f=300,
+        time_limits=_CS358_TIME,
+    ),
+    AirFryerCookModes.TOAST: AirFryerModeConfig(
+        api_mode='Toast',
+        recipe_id=10,
+        recipe_name='Toast',
+        cook_time=480,
+        temp_c=_CS358_TEMP_C,
+        temp_f=_CS358_TEMP_F,
+        default_temp_c=160,
+        default_temp_f=320,
+        time_limits=_CS358_TIME,
+    ),
+}
+
 # APK i61.C67928f0 (TF101S) presets without Dry, shared with the TF102S
 # (i61.C67932h0). One captured startMultiCook verifies the request shape
 # for all of them (maintainer, 2026-11-03). Time limits are the app's picker
@@ -1602,8 +1940,10 @@ _DC111S_COOK_MODES: dict[str, AirFryerModeConfig] = {
         recipe_id=9,
         recipe_name='Bake',
         cook_time=1200,
-        temp_c=AirFryerTempLimits(min_temp=125, max_temp=205, step=5),
-        temp_f=AirFryerTempLimits(min_temp=260, max_temp=400, step=5),
+        # The app stops at 125 °C / 260 °F; the manual and the fryer's panel
+        # allow 80 °C / 175 °F, and 80 °C was verified on the device (#598).
+        temp_c=AirFryerTempLimits(min_temp=80, max_temp=205, step=5),
+        temp_f=AirFryerTempLimits(min_temp=175, max_temp=400, step=5),
         default_temp_c=165,
         default_temp_f=330,
         time_limits=AirFryerTimeLimits(min_seconds=60, max_seconds=3600, step_seconds=60),
@@ -1695,6 +2035,7 @@ air_fryer_modules: list[AirFryerMap] = [
                 'pullOut': AirFryerCookStatus.PULL_OUT,
                 'appointing': AirFryerCookStatus.APPOINTING,
                 'standby': AirFryerCookStatus.STANDBY,
+                'cookEnd': AirFryerCookStatus.COOK_END,
             }
         ),
     ),
@@ -1720,6 +2061,39 @@ air_fryer_modules: list[AirFryerMap] = [
                 'cookStop': AirFryerCookStatus.COOK_STOP,
                 'pullOut': AirFryerCookStatus.PULL_OUT,
                 'cookEnd': AirFryerCookStatus.COOK_END,
+            }
+        ),
+    ),
+    AirFryerMap(
+        # Cosori CS358-AF (US): the TurboBlaze bypassV2 protocol plus the
+        # preheatCook handoff. Standby is handled by get_details() before the
+        # status lookup, as for the DC601S.
+        class_name='VeSyncAirFryer358',
+        module=vesynckitchen,
+        dev_types=['CS358-AF'],
+        setup_entry='CS358-AF',
+        device_alias='Air Fryer',
+        model_display='CS358-AF',
+        model_name='Smart 5.8 Qt. Air Fryer',
+        temp_unit=TemperatureUnits.FAHRENHEIT,
+        features=[AirFryerFeatures.PREHEAT],
+        cook_modes=_CS358_COOK_MODES,
+        default_cook_mode=AirFryerCookModes.CUSTOM,
+        default_preset=AirFryerPresets.cs358_manual,
+        time_units=TimeUnits.SECONDS,
+        # 'keeping' (Keep Warm) is not in the capture. PR #557 saw it on a
+        # CS358-AF (US) and maps it to COOKING, as the CAF-P583S does.
+        status_map=MappingProxyType(
+            {
+                'ready': AirFryerCookStatus.READY,
+                'cooking': AirFryerCookStatus.COOKING,
+                'heating': AirFryerCookStatus.HEATING,
+                'cookStop': AirFryerCookStatus.COOK_STOP,
+                'preheatStop': AirFryerCookStatus.PREHEAT_STOP,
+                'preheatEnd': AirFryerCookStatus.PREHEAT_END,
+                'pullOut': AirFryerCookStatus.PULL_OUT,
+                'cookEnd': AirFryerCookStatus.COOK_END,
+                'keeping': AirFryerCookStatus.COOKING,
             }
         ),
     ),
@@ -1758,9 +2132,9 @@ air_fryer_modules: list[AirFryerMap] = [
     ),
     AirFryerMap(
         # Cosori Dual Blaze EU variant — Celsius. Same bypassV2 protocol as the
-        # US variant above; only the declared temperature unit (and the setup
-        # entry) differ.
-        class_name='VeSyncDualBlazeFryer',
+        # US variant above, but startCook data uses accountId: the KEU rejects
+        # accountID with 11000000 (hardware test, #619).
+        class_name='VeSyncDualBlazeFryerEU',
         module=vesynckitchen,
         dev_types=['CAF-P583S-KEU'],
         setup_entry='CAF-P583S-KEU',
@@ -1851,7 +2225,7 @@ air_fryer_modules: list[AirFryerMap] = [
         status_map=_DUAL_STATUS_MAP,
     ),
 ]
-"""List of ['AirFryerMap'][pyvesync.device_map.AirFryerMap] configuration
+"""List of [AirFryerMap][pyvesync.device_map.AirFryerMap] configuration
 for air fryer devices."""
 
 
@@ -1862,14 +2236,29 @@ full_device_list = [
     *air_fryer_modules,
     *thermostat_modules,
 ]
-"""List of all device configuration objects."""
+"""List of the fan, purifier, humidifier, air fryer and thermostat configuration
+objects. Outlets, switches and bulbs are not included. Not used by the library;
+`get_device_config()` searches every `*_modules` list."""
 
 
-def get_device_config(device_type: str) -> DeviceMapTemplate | None:
+def get_device_config(
+    device_type: str, config_module: str | None = None
+) -> DeviceMapTemplate | None:
     """Get general device details from device type to create instance.
+
+    Every `*_modules` list is searched in this order:
+
+    1. An entry that lists `config_module` in its `config_modules`.
+    2. An entry that lists `device_type` in its `dev_types`.
+    3. If `device_type` has more than one `-`, its last `-` segment is dropped
+        (`AAA-BBB-CCC` becomes `AAA-BBB`) and the first entry with a
+        `dev_types` value containing the result (case-insensitive) is returned.
 
     Args:
         device_type (str): Device type to match from device list API call.
+        config_module (str | None): configModule from the device list. An entry
+            that lists it in config_modules is returned before device_type is
+            checked.
 
     Returns:
         DeviceMapTemplate | None: DeviceMapTemplate object or None if not found.
@@ -1884,6 +2273,10 @@ def get_device_config(device_type: str) -> DeviceMapTemplate | None:
         air_fryer_modules,
         thermostat_modules,
     ]
+    if config_module:
+        for module in chain(*all_modules):
+            if config_module in module.config_modules:
+                return module
     for module in chain(*all_modules):
         if device_type in module.dev_types:
             return module
@@ -1897,6 +2290,9 @@ def get_device_config(device_type: str) -> DeviceMapTemplate | None:
 
 def get_fan(device_type: str) -> FanMap | None:
     """Get fan device details from device type.
+
+    Matches `dev_types` only; `config_modules` is not checked. Falls back to the
+    same prefix match as `get_device_config()`.
 
     Args:
         device_type (str): Device type to match from device list API call.
@@ -1919,6 +2315,9 @@ def get_fan(device_type: str) -> FanMap | None:
 def get_purifier(device_type: str) -> PurifierMap | None:
     """Get purifier device details from device type.
 
+    Matches `dev_types` only; `config_modules` is not checked. Falls back to the
+    same prefix match as `get_device_config()`.
+
     Args:
         device_type (str): Device type to match from device list API call.
 
@@ -1938,6 +2337,9 @@ def get_purifier(device_type: str) -> PurifierMap | None:
 
 def get_humidifier(device_type: str) -> HumidifierMap | None:
     """Get humidifier device details from device type.
+
+    Matches `dev_types` only; `config_modules` is not checked. Falls back to the
+    same prefix match as `get_device_config()`.
 
     Args:
         device_type (str): Device type to match from device list API call.
@@ -1959,6 +2361,9 @@ def get_humidifier(device_type: str) -> HumidifierMap | None:
 def get_outlet(device_type: str) -> OutletMap | None:
     """Get outlet device details from device type.
 
+    Matches `dev_types` only; `config_modules` is not checked. Falls back to the
+    same prefix match as `get_device_config()`.
+
     Args:
         device_type (str): Device type to match from device list API call.
 
@@ -1978,6 +2383,9 @@ def get_outlet(device_type: str) -> OutletMap | None:
 
 def get_switch(device_type: str) -> SwitchMap | None:
     """Get switch device details from device type.
+
+    Matches `dev_types` only; `config_modules` is not checked. Falls back to the
+    same prefix match as `get_device_config()`.
 
     Args:
         device_type (str): Device type to match from device list API call.
@@ -1999,6 +2407,9 @@ def get_switch(device_type: str) -> SwitchMap | None:
 def get_bulb(device_type: str) -> BulbMap | None:
     """Get bulb device details from device type.
 
+    Matches `dev_types` only; `config_modules` is not checked. Falls back to the
+    same prefix match as `get_device_config()`.
+
     Args:
         device_type (str): Device type to match from device list API call.
 
@@ -2019,6 +2430,9 @@ def get_bulb(device_type: str) -> BulbMap | None:
 def get_air_fryer(device_type: str) -> AirFryerMap | None:
     """Get air fryer device details from device type.
 
+    Matches `dev_types` only; `config_modules` is not checked. Falls back to the
+    same prefix match as `get_device_config()`.
+
     Args:
         device_type (str): Device type to match from device list API call.
 
@@ -2038,6 +2452,9 @@ def get_air_fryer(device_type: str) -> AirFryerMap | None:
 
 def get_thermostat(device_type: str) -> ThermostatMap | None:
     """Get the device map for a thermostat.
+
+    Matches `dev_types` only; `config_modules` is not checked. Falls back to the
+    same prefix match as `get_device_config()`.
 
     Args:
         device_type (str): The device type to match.

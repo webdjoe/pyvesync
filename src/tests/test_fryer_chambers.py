@@ -9,10 +9,12 @@ import pytest
 from base_test_cases import TestBase
 from call_json_fryers import AIR_FRYER_COOKING_DETAILS
 from defaults import build_bypass_v2_response
+from test_fryer_captures import _cs358_status
 from utils import parse_args
 
 from pyvesync.const import AirFryerChamber, AirFryerCookStatus, AirFryerFeatures, AirFryerSyncType
 from pyvesync.const import AirFryerChamber as Ch
+from pyvesync.base_devices.fryer_base import VeSyncFryer
 from pyvesync.device_map import air_fryer_modules
 
 
@@ -280,13 +282,25 @@ class TestChamberInterface(TestBase):
         assert fryer.get_chamber_state(chamber) is None
         assert 'chamber' in self.caplog.text.lower()
 
-    @pytest.mark.parametrize('setup_entry', ['CS158-AF', 'CAF-DC601S', 'CAF-P583S'])
+    @pytest.mark.parametrize(
+        'setup_entry', ['CS158-AF', 'CAF-DC601S', 'CAF-P583S', 'CS358-AF']
+    )
     @pytest.mark.parametrize('chamber', [Ch.CHAMBER_2, Ch.WHOLE, Ch.BOTH, 5])
     def test_single_chamber_rejects_other_chambers(self, setup_entry, chamber):
         fryer = self.get_device('air_fryers', setup_entry)
         self.mock_api.reset_mock()
         assert self.run_in_loop(fryer.set_mode, cook_time=600, cook_temp=fryer.min_temp, chamber=chamber) is False
         assert self.run_in_loop(fryer.end, chamber) is False
+        assert self.mock_api.call_count == 0
+
+    @pytest.mark.parametrize('chamber', [Ch.CHAMBER_2, Ch.WHOLE, Ch.BOTH, 5])
+    def test_cs358_handoff_rejects_other_chambers(self, chamber):
+        fryer = self.get_device('air_fryers', 'CS358-AF')
+        status = _cs358_status('preheatEnd', preheat=(240, 0, 350))
+        self.mock_api.return_value = (status, 200)
+        self.run_in_loop(fryer.update)
+        self.mock_api.reset_mock()
+        assert self.run_in_loop(fryer.cook_from_preheat, chamber) is False
         assert self.mock_api.call_count == 0
 
     def _start(self, fryer, chamber):
@@ -452,7 +466,7 @@ class TestChamberInterface(TestBase):
         fryer = self._dc111s()
         first = replace(fryer.get_mode_recipe('AirFry'), target_temp=180, cook_time=180)
         second = replace(fryer.get_mode_recipe('Bake'), target_temp=160, cook_time=300)
-        assert self.run_in_loop(fryer.set_chamber_modes, first, second)
+        assert self.run_in_loop(fryer.set_chamber_modes, first, second, ready_start=False)
         held, cooking = fryer.state_chamber_1, fryer.state_chamber_2
         assert held.cook_status == AirFryerCookStatus.HOLD
         assert held.cook_set_time == 180
@@ -470,7 +484,7 @@ class TestChamberInterface(TestBase):
         fryer = self._dc111s()
         first = replace(fryer.get_mode_recipe('AirFry'), cook_time=300)
         second = replace(fryer.get_mode_recipe('Bake'), cook_time=300)
-        assert self.run_in_loop(fryer.set_chamber_modes, first, second)
+        assert self.run_in_loop(fryer.set_chamber_modes, first, second, ready_start=False)
         for state in (fryer.state_chamber_1, fryer.state_chamber_2):
             assert state.cook_status == AirFryerCookStatus.COOKING
             assert state.total_last_time is None
@@ -487,7 +501,9 @@ class TestChamberInterface(TestBase):
     def test_match_copies_one_recipe_to_both_chambers(self):
         fryer = self._dc111s()
         source = replace(fryer.get_mode_recipe('Bake'), target_temp=180, cook_time=180)
-        assert self.run_in_loop(fryer.set_chamber_modes, source, sync_type=AirFryerSyncType.MATCH)
+        assert self.run_in_loop(
+            fryer.set_chamber_modes, source, sync_type=AirFryerSyncType.MATCH, ready_start=False
+        )
         data = self._start_data()
         assert data['syncType'] == AirFryerSyncType.MATCH
         assert data['workChamber'] == Ch.BOTH
@@ -507,7 +523,9 @@ class TestChamberInterface(TestBase):
         fryer = self._dc111s()
         first = replace(fryer.get_mode_recipe('AirFry'), target_temp=180, cook_time=180)
         second = replace(fryer.get_mode_recipe('Bake'), target_temp=160, cook_time=300)
-        assert self.run_in_loop(fryer.set_chamber_modes, first, second, sync_type=AirFryerSyncType.OFF)
+        assert self.run_in_loop(
+            fryer.set_chamber_modes, first, second, sync_type=AirFryerSyncType.OFF, ready_start=False
+        )
         data = self._start_data()
         assert data['syncType'] == AirFryerSyncType.OFF
         assert data['workChamber'] == Ch.BOTH
@@ -578,3 +596,74 @@ class TestChamberInterface(TestBase):
         assert fryer.state_chamber_1.cook_status == AirFryerCookStatus.COOK_STOP
         assert fryer.state_chamber_1.cook_set_temp == 180
         assert fryer.state_chamber_2.cook_status == AirFryerCookStatus.STANDBY
+
+
+def test_chamber_modes_flag_has_quit_sync():
+    # CHAMBER_MODES covers quit_sync(), so it must be implemented where declared.
+    for entry in air_fryer_modules:
+        if AirFryerFeatures.CHAMBER_MODES not in entry.features:
+            continue
+        cls = getattr(entry.module, entry.class_name)
+        assert cls.quit_sync is not VeSyncFryer.quit_sync, entry.setup_entry
+
+
+class TestQuitSync(TestBase):
+    """quit_sync() (CAF-DC111S-AEU ``quitSyncFinish``)."""
+
+    def _sync_hold(self):
+        # Author's capture: chamber 2 waits in ``hold`` during a Sync cook.
+        self.mock_api.return_value = (
+            build_bypass_v2_response(inner_result=DC111S_SYNC_HOLD), 200
+        )
+        fryer = self.get_device('air_fryers', 'CAF-DC111S-AEU')
+        self.run_in_loop(fryer.update)
+        return fryer
+
+    def test_quit_sync_payload(self):
+        # quitSyncFinish with empty data; hardware test returned code 0.
+        fryer = self._sync_hold()
+        self.mock_api.return_value = (build_bypass_v2_response(), 200)
+        assert self.run_in_loop(fryer.quit_sync)
+        assert parse_args(self.mock_api)['json_object']['payload'] == {
+            'data': {},
+            'method': 'quitSyncFinish',
+            'source': 'APP',
+            'subDeviceNo': 0,
+            'subDeviceType': '',
+        }
+
+    def test_quit_sync_clears_sync_flag(self):
+        fryer = self._sync_hold()
+        assert fryer.state_chamber_1.sync_chambers is True
+        self.mock_api.return_value = (build_bypass_v2_response(), 200)
+        assert self.run_in_loop(fryer.quit_sync)
+        assert fryer.state_chamber_1.sync_chambers is False
+        assert fryer.state_chamber_2.sync_chambers is False
+
+    def test_quit_sync_poll_shows_both_cooking(self):
+        # Capture after quitSyncFinish: syncType 0, chamber 2 cooking with its
+        # full time instead of ``hold``.
+        fryer = self._sync_hold()
+        self.mock_api.return_value = (build_bypass_v2_response(), 200)
+        assert self.run_in_loop(fryer.quit_sync)
+        after = deepcopy(DC111S_SYNC_HOLD)
+        after['syncType'] = 0
+        after['statusList'][1].update(
+            {'cookStatus': 'cooking', 'holdTime': 0, 'currentRemainingTime': 116}
+        )
+        self.mock_api.return_value = (build_bypass_v2_response(inner_result=after), 200)
+        self.run_in_loop(fryer.update)
+        assert fryer.state_chamber_1.sync_chambers is False
+        assert fryer.state_chamber_2.cook_status == AirFryerCookStatus.COOKING
+
+    def test_refused_quit_sync_keeps_state(self):
+        fryer = self._sync_hold()
+        self.mock_api.return_value = (build_bypass_v2_response(inner_code=11000000), 200)
+        assert self.run_in_loop(fryer.quit_sync) is False
+        assert fryer.state_chamber_1.sync_chambers is True
+
+    def test_quit_sync_needs_chamber_modes(self):
+        fryer = self.get_device('air_fryers', 'CAF-TF101S')
+        self.mock_api.reset_mock()
+        assert self.run_in_loop(fryer.quit_sync) is False
+        self.mock_api.assert_not_called()

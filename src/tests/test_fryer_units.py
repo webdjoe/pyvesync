@@ -96,6 +96,22 @@ APK_PRESETS['CAF-P583S-KEU'] = APK_PRESETS['CAF-P583S']
 APK_PRESETS['CAF-TF102S'] = {
     mode: row for mode, row in APK_PRESETS['CAF-TF101S'].items() if mode != 'Dry'
 }
+# APK i61.j (CS358 US). Celsius uses the CS158 limits, 75-205 C in 5 C steps.
+_CS358_C, _CS358_F = (75, 205, 5), (170, 400, 10)
+APK_PRESETS['CS358-AF'] = {
+    'Custom': (11, 'Manual', 900, _CS358_C, _CS358_F, (177, 350)),
+    'Chicken': (2, 'Chicken', 1380, _CS358_C, _CS358_F, (193, 380)),
+    'Frozen': (5, 'Frozen', 480, _CS358_C, _CS358_F, (193, 380)),
+    # App profile 160 C; the getPresetRecipe merge (b2.Nc) and the app show 193 C.
+    'French fries': (6, 'French Fries', 1500, _CS358_C, _CS358_F, (193, 380)),
+    'Steak': (1, 'Steak', 360, _CS358_C, _CS358_F, (204, 400)),
+    'Bacon': (4, 'Bacon', 480, _CS358_C, _CS358_F, (160, 320)),
+    'Seafood': (3, 'Seafood', 480, _CS358_C, _CS358_F, (177, 350)),
+    'Vegetables': (7, 'Vegetables', 480, _CS358_C, _CS358_F, (160, 320)),
+    'Shrimp': (8, 'Shrimp', 360, _CS358_C, _CS358_F, (188, 370)),
+    'Bake': (9, 'Bake', 2100, _CS358_C, _CS358_F, (149, 300)),
+    'Toast': (10, 'Toast', 480, _CS358_C, _CS358_F, (160, 320)),
+}
 
 
 def _as_rows(entry):
@@ -115,9 +131,23 @@ def _as_rows(entry):
     }
 
 
+# Deliberate differences from the app, each verified on the device.
+# setup_entry -> {api_mode: row as in APK_PRESETS}
+DEVICE_TESTED_OVERRIDES = {
+    # The app stops Bake at 125 °C; the manual lists 80-205 °C (175-400 °F)
+    # and a CAF-DC111S-AEU cooked Bake at 80 °C (issue #598).
+    'CAF-DC111S-AEU': {
+        'Bake': (9, 'Bake', 1200, (80, 205, 5), (175, 400, 5), (165, 330)),
+    },
+}
+
+
 def test_presets_match_apk():
     for entry in air_fryer_modules:
-        assert _as_rows(entry) == APK_PRESETS[entry.setup_entry], entry.setup_entry
+        expected = APK_PRESETS[entry.setup_entry] | DEVICE_TESTED_OVERRIDES.get(
+            entry.setup_entry, {}
+        )
+        assert _as_rows(entry) == expected, entry.setup_entry
 
 
 def test_every_preset_is_recipe_type_3_and_keyed_by_enum():
@@ -262,6 +292,16 @@ class TestFryerUnitHandling(TestBase):
         assert eu_fryer.round_temperature(183) == 185
         assert eu_fryer.round_temperature(181) == 180
 
+    def test_cs358_celsius_five_degree_step(self):
+        fryer = self.get_device('air_fryers', 'CS358-AF')
+        fryer.temp_unit = TemperatureUnits.CELSIUS
+        assert fryer.temperature_step == 5
+        assert [fryer.round_temperature(t) for t in (178, 182, 204)] == [180, 180, 205]
+        assert fryer.prepare_temperature(73) == 75
+        assert fryer.prepare_temperature(207) == 205
+        assert fryer.prepare_temperature(72) is None
+        assert fryer.prepare_temperature(208) is None
+
     def test_min_max_temp_follow_unit(self):
         eu_fryer = self.get_device('air_fryers', 'CAF-P583S-KEU')
         assert (eu_fryer.min_temp, eu_fryer.max_temp) == (80, 205)
@@ -300,6 +340,14 @@ class TestFryerUnitHandling(TestBase):
     def test_unknown_mode_uses_default_mode_limits(self):
         fryer = self.get_device('air_fryers', 'CAF-TF101S')
         assert fryer.temp_limits('Frozen') == fryer.temp_limits()
+
+    def test_dc111s_bake_from_80c(self):
+        fryer = self.get_device('air_fryers', 'CAF-DC111S-AEU')
+        assert fryer.validate_temperature(80, cook_mode='Bake') is True
+        assert fryer.validate_temperature(75, cook_mode='Bake') is False
+        fryer.temp_unit = TemperatureUnits.FAHRENHEIT
+        assert fryer.validate_temperature(175, cook_mode='Bake') is True
+        assert fryer.validate_temperature(170, cook_mode='Bake') is False
 
     def test_validate_uses_request_mode(self):
         fryer = self.get_device('air_fryers', 'CAF-TF101S')

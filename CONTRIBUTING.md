@@ -20,10 +20,11 @@ checklist, so please self-attest honestly.
    them.
 2. **Verify on real hardware before merge.** New device support and any change
    to device behavior must be tested on the physical device, and the pull
-   request must state the model and firmware version tested. Testing only
-   through Home Assistant does not count.
-3. **One change per pull request.** Each PR must be a single feature, fix, or
-   edit. Large or mixed PRs will be asked to be split before review.
+   request must state the model tested. Testing through Home Assistant on the
+   physical device counts.
+3. **Keep each pull request focused.** A PR covers one feature, fix or topic.
+   Related changes can go together; PRs that mix unrelated changes will be
+   asked to be split before review.
 
 > [!IMPORTANT]
 > **Using an AI coding assistant?** Point it at [AGENTS.md](AGENTS.md) (and
@@ -36,10 +37,10 @@ checklist, so please self-attest honestly.
 Use the issue templates. They ask for exactly the information maintainers need.
 
 - **[Bug report](.github/ISSUE_TEMPLATE/bug-report.yml):** pyvesync and Python
-  versions, device model and firmware, a minimal reproduction script, a redacted
+  versions, device model, a minimal reproduction script, a redacted
   `DEBUG` log, and `device.last_response` for the failing call.
 - **[Device request](.github/ISSUE_TEMPLATE/device-request.yml):** model number,
-  `product_type`, firmware, region, a product page link, and how you will help
+  `product_type`, region, a product page link, and how you will help
   verify the device. A packet capture or a temporarily shared device is
   required. See [Capturing](docs/development/capturing.md).
 
@@ -60,7 +61,7 @@ publicly; the capturing guide explains how to share them privately.
 
 ## Development setup
 
-Requires Python 3.11 or newer.
+Requires Python 3.12 or newer.
 
 ```bash
 # Fork on GitHub, then clone your fork
@@ -159,9 +160,9 @@ Or use tox (environments from `tox.ini`):
 
 ```bash
 tox                 # all environments
-tox -e 3.11         # pytest on Python 3.11 (also 3.12, 3.13, 3.14)
+tox -e 3.12         # pytest on Python 3.12 (also 3.13, 3.14)
 tox -e lint         # pylint
-tox -e flake8       # flake8 + flake8-docstrings
+tox -e flake8       # flake8
 tox -e mypy         # mypy
 tox -e ruff         # ruff check
 tox -e 3.12 -- src/tests/test_outlets.py --write_api   # pass pytest args after --
@@ -176,10 +177,10 @@ has the details.
 
 On every pull request to `dev` or `master`:
 
-- **Run Linting and Unit Tests:** `ruff check`, `pylint`, and `pytest` on
-  Python 3.11, 3.12, 3.13 and 3.14. The MkDocs build also runs on PRs to `master`.
-- **pre-commit.ci:** the pre-commit hooks, including **mypy** (mypy is not part
-  of the test workflow, so run it locally).
+- **Run Linting and Unit Tests:** `ruff check`, `pylint`, `mypy` and `pytest`
+  on Python 3.12, 3.13 and 3.14. The MkDocs build also runs on PRs to
+  `master`.
+- **pre-commit.ci:** the pre-commit hooks, including **mypy**.
 - **Semantic Title:** the Conventional Commits PR title check.
 
 ## Getting help

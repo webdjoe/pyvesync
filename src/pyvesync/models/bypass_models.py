@@ -1,7 +1,8 @@
-"""Request Models for Bypass V2 Endpoints.
+"""Request and response models for the Bypass V1 and Bypass V2 endpoints.
 
-API calls to bypassV2 endpoints have similar request structures. These models are used
-to serialize and deserialize the JSON requests for the bypassV2 endpoints.
+API calls to the bypassV1 and bypassV2 endpoints have similar request structures.
+These models are used to serialize the requests and deserialize the responses for
+both endpoints, including the shared timer models.
 """
 
 from __future__ import annotations
@@ -175,6 +176,17 @@ class ResultV2SetTimer(BypassV2InnerResult):
     """Result for Bypass V2 SetTimer method."""
 
     id: int
+
+
+@dataclass
+class ResultV2AddTimerV2(BypassV2InnerResult):
+    """Inner result for the Bypass V2 addTimerV2 method.
+
+    `id` is the id of the added timer. It is optional: the VeSync app falls
+    back to id 1 when the response has none.
+    """
+
+    id: int | None = None
 
 
 # Bypass V1 Timer Models

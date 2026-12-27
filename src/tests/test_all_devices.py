@@ -14,6 +14,18 @@ that already exist. If the API changes, set the overwrite argument to True
 in order to overwrite the existing YAML file with the new request.
 """
 import logging
+from itertools import chain
+from pyvesync.device_map import (
+    get_device_config,
+    outlet_modules,
+    switch_modules,
+    bulb_modules,
+    fan_modules,
+    purifier_modules,
+    humidifier_modules,
+    air_fryer_modules,
+    thermostat_modules,
+)
 from base_test_cases import TestBase
 import call_json
 import call_json_outlets
@@ -26,6 +38,19 @@ from utils import assert_test, parse_args
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.DEBUG)
+
+ALL_MAPS = list(
+    chain(
+        outlet_modules,
+        switch_modules,
+        bulb_modules,
+        fan_modules,
+        purifier_modules,
+        humidifier_modules,
+        air_fryer_modules,
+        thermostat_modules,
+    )
+)
 
 
 def test_device_tests():
@@ -63,6 +88,33 @@ def test_device_tests():
     assert call_json_switches.SWITCHES_NUM == len(call_json_switches.DETAILS_RESPONSES)
     assert call_json_purifiers.PURIFIERS_NUM == len(call_json_purifiers.DETAILS_RESPONSES)
     assert call_json_humidifiers.HUMIDIFIERS_NUM == len(call_json_humidifiers.DETAILS_RESPONSES)
+
+
+def test_config_modules_unique():
+    """No configModule is claimed by two device map entries."""
+    claimed = [cm for m in ALL_MAPS for cm in m.config_modules]
+    assert len(claimed) == len(set(claimed))
+
+
+def test_unlisted_config_module_keeps_device_type_lookup():
+    """A configModule no entry lists changes nothing: deviceType decides."""
+    for module in ALL_MAPS:
+        for dev_type in module.dev_types:
+            assert get_device_config(dev_type, 'NOT_A_CONFIG_MODULE') is (
+                get_device_config(dev_type)
+            )
+            assert get_device_config(dev_type, None) is get_device_config(dev_type)
+
+
+def test_config_module_selects_its_entry():
+    """A listed configModule picks its entry whatever the deviceType is."""
+    pinned = [(cm, m) for m in ALL_MAPS for cm in m.config_modules]
+    assert pinned
+    for config_module, module in pinned:
+        assert get_device_config('NOT_A_DEVICE_TYPE', config_module) is module
+        for other in ALL_MAPS:
+            for dev_type in other.dev_types:
+                assert get_device_config(dev_type, config_module) is module
 
 
 class TestGeneralAPI(TestBase):

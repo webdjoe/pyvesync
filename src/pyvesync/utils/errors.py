@@ -3,17 +3,15 @@
 Error codes are pulled from the VeSync app source code. If there are unknown errors
 that are not found, please open an issue on GitHub.
 
-Errors are integers divided by 1000 and then multiplied by 1000 to
-get the base error code. It also tries to check if the absolute value matches
-as well.
+A code is looked up as given first. If it isn't listed, the code is truncated
+toward zero to a multiple of 1000 (as the app does) and that base code is looked
+up. Anything else, including a missing code, is `UNKNOWN`. Code `0` is success.
 
 This is used by the `pyvesync.utils.helpers.Helpers.process_dev_response` method to
 retrieve response code information and store in the `last_response` device instance.
 
-
-The "check_device" key of the error dictionary is used to determine if the logger
-should emit a warning to the user for critical device errors, such as a short
-or voltage error.
+The `critical_error` field marks critical device errors, such as a short or
+voltage error. `ErrorCodes.is_critical()` returns it.
 
 The ResponseInfo class is used to define information regarding the error code or
 indicate the request was successful. The ErrorTypes class is used to categorize the
@@ -21,16 +19,20 @@ error types. This is a WIP and subject to change. Should not be used for anythin
 other than the ErrorCodes error configuration.
 
 Example:
-    Example of the error dictionary structure:
+    Looking up an error code:
     ```python
-    pyvesync.errors.ErrorCodes.get_error_info("-11201022")
+    from pyvesync.utils.errors import ErrorCodes
+
+    ErrorCodes.get_error_info("-11201022")
     ResponseInfo(
         name="PASSWORD_ERROR",
         error_type=ErrorTypes.AUTHENTICATION,
-        msg="Invalid password"
+        message="Invalid password",
         critical_error=False,
         operational_error=False,
-        device_online=None
+        device_online=True,
+        code=-11201022,
+        response_data=None,
     )
 
     device.last_response
@@ -40,13 +42,17 @@ Example:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from types import MappingProxyType
+from typing import TYPE_CHECKING
 
 from mashumaro.mixins.orjson import DataClassORJSONMixin
 
 from pyvesync.const import UNKNOWN_ERROR_CODE
+
+if TYPE_CHECKING:
+    from pyvesync.const import TwoFactorAuthMethod
 
 
 @dataclass
@@ -59,8 +65,8 @@ class ResponseInfo(DataClassORJSONMixin):
         message (str): Message for the error
         critical_error (bool): A major error, such as a short or voltage error
         operational_error (bool): Device connected but API error
-        device_online (bool | None): Device online status
-        code (str | int | None): Error code from API
+        device_online (bool): Device online status, True by default
+        code (int | None): Error code from API, None if it isn't a number
         response_data (dict | None): Response data from API - populated by the
             process_dev_response method in the Helpers class and bypass mixin
             methods.
@@ -82,6 +88,9 @@ class ErrorTypes(StrEnum):
     Attributes:
         SUCCESS: Successful request
         AUTHENTICATION: Authentication error
+        TWO_FACTOR_REQUIRED: Login needs a second factor
+        TWO_FACTOR_ERROR: Verification failed or the account is restricted
+        BIZ_TOKEN_ERROR: The challenge token is invalid or expired
         RATE_LIMIT: Rate limiting error
         SERVER_ERROR: Server and connection error
         REQUEST_ERROR: Error in Request parameters or method
@@ -90,11 +99,17 @@ class ErrorTypes(StrEnum):
         CONFIG_ERROR: Configuration error in user profile
         DEVICE_OFFLINE: Device is offline, not connected
         UNKNOWN_ERROR: Unknown error
+        TOKEN_ERROR: Token expired or invalid
         BAD_RESPONSE: Bad response from API
+        CROSS_REGION: Account belongs to another region; login retries with
+            the region the API returns
     """
 
     SUCCESS = 'success'
     AUTHENTICATION = 'auth_error'
+    TWO_FACTOR_REQUIRED = 'two_factor_required'
+    TWO_FACTOR_ERROR = 'two_factor_error'
+    BIZ_TOKEN_ERROR = 'biz_token_error'
     RATE_LIMIT = 'rate_limit_error'
     SERVER_ERROR = 'server_error'
     REQUEST_ERROR = 'request_error'
@@ -110,34 +125,33 @@ class ErrorTypes(StrEnum):
 class ErrorCodes:
     """Class holding error code definitions and lookup methods.
 
-    Taken from VeSync app source code. Values are `ErrorInfo` dataclasses.
+    Taken from VeSync app source code. Values are `ResponseInfo` dataclasses.
 
     Attributes:
-        errors (MappingProxyType[str, ErrorInfo]): Dictionary of error codes and
+        errors (MappingProxyType[str, ResponseInfo]): Error codes (as strings) and
             their meanings.
 
     Example:
         Error codes are taken from VeSync app source code, if there are unknown errors
-        that are not found, please open an issue on GitHub. The "critical_error" key of
-        the error dictionary is used to determine if the logger should emit a warning.
-        Used for device issues that are critical, such as a short or voltage error.
+        that are not found, please open an issue on GitHub. The `critical_error` field
+        marks device issues that are critical, such as a short or voltage error.
 
-        Each error dictionary is structured as follows:
+        Each entry is structured as follows:
         ```
-        ErrorInfo(
+        ResponseInfo(
             name: str,
-            error_type: ErrorType,
+            error_type: ErrorTypes,
             message: str,
             critical_error: bool,
             operational_error: bool,
-            device_online: bool
+            device_online: bool,
             )
         ```
 
-        The `cls.critical_error(error_code)` method is used to determine if the error
-        is a critical device error that should emit a warning.
+        The `cls.is_critical(error_code)` method returns whether the error is a
+        critical device error.
 
-        `cls.get_error_info(error_code)` method is used to return the error dictionary
+        `cls.get_error_info(error_code)` method is used to return the `ResponseInfo`
         for a given error code.
     """
 
@@ -147,6 +161,66 @@ class ErrorCodes:
                 'CROSS_REGION_ERROR',
                 ErrorTypes.CROSS_REGION,
                 'Cross region error',
+            ),
+            '-11257000': ResponseInfo(
+                'REQUIRES_2FA_AUTHENTICATION',
+                ErrorTypes.TWO_FACTOR_REQUIRED,
+                'Two-factor authentication required',
+            ),
+            '-11231000': ResponseInfo(
+                'TFA_VERIFICATION_CODE_NOT_MATCH',
+                ErrorTypes.TWO_FACTOR_ERROR,
+                'Two-factor verification code does not match',
+            ),
+            '-11256000': ResponseInfo(
+                'TFA_AUTHENTICATION_TOO_FREQUENT',
+                ErrorTypes.TWO_FACTOR_ERROR,
+                'Too many two-factor authentication attempts',
+            ),
+            '-11212000': ResponseInfo(
+                'ACCOUNT_INCORRECT_VERIFICATION_CODE',
+                ErrorTypes.TWO_FACTOR_ERROR,
+                'Incorrect verification code',
+            ),
+            '-11213000': ResponseInfo(
+                'ACCOUNT_TOO_MANY_ATTEMPTS',
+                ErrorTypes.TWO_FACTOR_ERROR,
+                'Too many attempts',
+            ),
+            '-11214000': ResponseInfo(
+                'ACCOUNT_SEND_TEN_VERIFICATION_CODE',
+                ErrorTypes.TWO_FACTOR_ERROR,
+                'Verification code sending limit reached',
+            ),
+            '-11217000': ResponseInfo(
+                'ACCOUNT_VERIFICATION_CODE_EXPIRED',
+                ErrorTypes.TWO_FACTOR_ERROR,
+                'Verification code expired',
+            ),
+            '-11247000': ResponseInfo(
+                'ACCOUNT_LOCK', ErrorTypes.TWO_FACTOR_ERROR, 'Account locked'
+            ),
+            '-11248000': ResponseInfo(
+                'ACCOUNT_FROZEN', ErrorTypes.TWO_FACTOR_ERROR, 'Account frozen'
+            ),
+            '-11264000': ResponseInfo(
+                'VERIFICATION_CODE_SEND_RESTRICTED',
+                ErrorTypes.TWO_FACTOR_ERROR,
+                'Sending verification codes is restricted',
+            ),
+            '-11265000': ResponseInfo(
+                'LOGIN_AUTH_CODE_EXPIRED',
+                ErrorTypes.REQUEST_ERROR,
+                'Login authorization code expired',
+            ),
+            '-11252000': ResponseInfo(
+                'BIZ_TOKEN_EXPIRED', ErrorTypes.BIZ_TOKEN_ERROR, 'Challenge token expired'
+            ),
+            '-11253000': ResponseInfo(
+                'BIZ_TOKEN_INVALID', ErrorTypes.BIZ_TOKEN_ERROR, 'Invalid challenge token'
+            ),
+            '-11008000': ResponseInfo(
+                'INVALID_BIZ_TOKEN', ErrorTypes.BIZ_TOKEN_ERROR, 'Invalid challenge token'
             ),
             '11': ResponseInfo(
                 'DEVICE_OFFLINE',
@@ -749,7 +823,7 @@ class ErrorCodes:
             '11005000': ResponseInfo(
                 'BYPASS_DEVICE_IS_OFF',
                 ErrorTypes.DEVICE_ERROR,
-                'Device is offDevice is off',
+                'Device is off',
                 critical_error=True,
                 device_online=True,
             ),
@@ -760,20 +834,22 @@ class ErrorCodes:
     def get_error_info(
         cls, error_code: str | int | None, msg: str | None = None
     ) -> ResponseInfo:
-        """Return error dictionary for the given error code.
+        """Return the `ResponseInfo` for the given error code.
 
         Args:
-            error_code (str | int): Error code to lookup.
-            msg: (str | None): Optional message from API.
+            error_code (str | int | None): Error code to lookup. None returns the
+                `UNKNOWN` entry.
+            msg (str | None): Optional message from API, appended to the message.
 
         Returns:
-            dict: Error dictionary for the given error code.
+            ResponseInfo: A copy of the entry for the error code, with `code` set
+                to the code as an int (None if it isn't a number).
 
         Example:
             ```python
             ErrorCodes.get_error_info("-11201022")
-            ErrorInfo(
-                "PASSWORD_ERROR", ErrorTypes.AUTHENTICATION, "Invalid password"
+            ResponseInfo(
+                "PASSWORD_ERROR", ErrorTypes.AUTHENTICATION, "Invalid password", ...
             )
             ```
         """
@@ -808,13 +884,14 @@ class ErrorCodes:
 
     @classmethod
     def is_critical(cls, error_code: str | int) -> bool:
-        """Check if error code is a device error.
+        """Check if error code is a critical device error.
 
         Args:
             error_code (str | int): Error code to check.
 
         Returns:
-            bool: True if error code is a device error, False otherwise.
+            bool: True if the error is critical (`critical_error`), such as a
+                short or voltage error, False otherwise.
         """
         error_info = cls.get_error_info(error_code)
         return bool(error_info.critical_error)
@@ -836,6 +913,104 @@ class VeSyncLoginError(VeSyncError):
         super().__init__(msg)
 
 
+@dataclass(frozen=True, slots=True)
+class TwoFactorChallenge:
+    """A pending two-factor login.
+
+    Attributes:
+        biz_token: Token that identifies this challenge.
+        methods: Verification methods in the order VeSync offered them.
+        email: Email address used to log in.
+        account_id: Account ID, if VeSync provided one.
+    """
+
+    biz_token: str = field(repr=False)
+    methods: tuple[TwoFactorAuthMethod, ...]
+    email: str = field(repr=False)
+    account_id: str | None = field(default=None, repr=False)
+
+
+class VeSyncTwoFactorRequiredError(VeSyncLoginError):
+    """Login needs a verification code from one of the offered methods."""
+
+    def __init__(self, challenge: TwoFactorChallenge) -> None:
+        """Keep the challenge available to the caller without logging it."""
+        super().__init__('Two-factor authentication required')
+        self.challenge = challenge
+
+    @property
+    def methods(self) -> tuple[TwoFactorAuthMethod, ...]:
+        """Return the available verification methods."""
+        return self.challenge.methods
+
+    @property
+    def biz_token(self) -> str:
+        """Return the token for this challenge."""
+        return self.challenge.biz_token
+
+    @property
+    def email(self) -> str:
+        """Return the email address used to log in."""
+        return self.challenge.email
+
+
+class TwoFactorErrorReason(StrEnum):
+    """Reason VeSync rejected a two-factor authentication request.
+
+    Attributes:
+        INVALID_CODE: The verification code is incorrect.
+        CODE_EXPIRED: The verification code expired.
+        SEND_LIMIT: VeSync restricted sending verification codes.
+        TOO_MANY_ATTEMPTS: VeSync rejected further verification attempts.
+        ACCOUNT_LOCKED: The account is locked or frozen.
+        CHALLENGE_EXPIRED: The challenge token is invalid or expired.
+        UNKNOWN: The error has no known reason.
+    """
+
+    INVALID_CODE = 'invalid_code'
+    CODE_EXPIRED = 'code_expired'
+    SEND_LIMIT = 'send_limit'
+    TOO_MANY_ATTEMPTS = 'too_many_attempts'
+    ACCOUNT_LOCKED = 'account_locked'
+    CHALLENGE_EXPIRED = 'challenge_expired'
+    UNKNOWN = 'unknown'
+
+
+_TWO_FACTOR_ERROR_REASONS: MappingProxyType[str, TwoFactorErrorReason] = MappingProxyType(
+    {
+        'TFA_VERIFICATION_CODE_NOT_MATCH': TwoFactorErrorReason.INVALID_CODE,
+        'ACCOUNT_INCORRECT_VERIFICATION_CODE': TwoFactorErrorReason.INVALID_CODE,
+        'ACCOUNT_VERIFICATION_CODE_EXPIRED': TwoFactorErrorReason.CODE_EXPIRED,
+        'ACCOUNT_SEND_TEN_VERIFICATION_CODE': TwoFactorErrorReason.SEND_LIMIT,
+        'VERIFICATION_CODE_SEND_RESTRICTED': TwoFactorErrorReason.SEND_LIMIT,
+        'TFA_AUTHENTICATION_TOO_FREQUENT': TwoFactorErrorReason.TOO_MANY_ATTEMPTS,
+        'ACCOUNT_TOO_MANY_ATTEMPTS': TwoFactorErrorReason.TOO_MANY_ATTEMPTS,
+        'ACCOUNT_LOCK': TwoFactorErrorReason.ACCOUNT_LOCKED,
+        'ACCOUNT_FROZEN': TwoFactorErrorReason.ACCOUNT_LOCKED,
+        'BIZ_TOKEN_EXPIRED': TwoFactorErrorReason.CHALLENGE_EXPIRED,
+        'BIZ_TOKEN_INVALID': TwoFactorErrorReason.CHALLENGE_EXPIRED,
+        'INVALID_BIZ_TOKEN': TwoFactorErrorReason.CHALLENGE_EXPIRED,
+    }
+)
+
+
+class VeSyncTwoFactorError(VeSyncLoginError):
+    """VeSync rejected a verification request or its challenge token.
+
+    Attributes:
+        code: Original API error code, or None if the code is not numeric.
+        reason: The verification failure as a `TwoFactorErrorReason`.
+    """
+
+    def __init__(self, error: ResponseInfo) -> None:
+        """Classify the failure and preserve the API code and message."""
+        super().__init__(error.message)
+        self.code = error.code
+        self.reason: TwoFactorErrorReason = _TWO_FACTOR_ERROR_REASONS.get(
+            error.name, TwoFactorErrorReason.UNKNOWN
+        )
+
+
 class VeSyncInvalidCredentialsError(VeSyncLoginError):
     """Exception raised when the API rejects the username or password.
 
@@ -846,7 +1021,13 @@ class VeSyncInvalidCredentialsError(VeSyncLoginError):
 
 
 class VeSyncTokenError(VeSyncError):
-    """Exception raised for VeSync API authentication errors."""
+    """Exception raised when the API rejects the token.
+
+    The manager logs in again once and resends the request with the new token.
+    This error reaches the caller only when that re-login fails for a reason
+    other than the credentials, the re-login limit is reached, or the API
+    rejects the new token too. Requests sent without a token are not retried.
+    """
 
     def __init__(self, msg: str | None = None) -> None:
         """Initialize the exception with a message."""
@@ -856,7 +1037,14 @@ class VeSyncTokenError(VeSyncError):
 
 
 class VeSyncServerError(VeSyncError):
-    """Exception raised for VeSync API server errors."""
+    """Exception raised for VeSync API server errors.
+
+    Raised when the API returns a server error code, or when the request could
+    not reach the API or timed out. In that case the aiohttp error or
+    `TimeoutError` is chained as the cause. A login also raises it when the API
+    answers with an HTTP status other than 200 or a rate limit error, with
+    `VeSyncAPIStatusCodeError` or `VeSyncRateLimitError` as the cause.
+    """
 
     def __init__(self, msg: str) -> None:
         """Initialize the exception with a message."""
@@ -872,7 +1060,12 @@ class VeSyncRateLimitError(VeSyncError):
 
 
 class VeSyncAPIResponseError(VeSyncError):
-    """Exception raised for malformed VeSync API responses."""
+    """Exception raised for malformed VeSync API responses.
+
+    Raised by the login steps, `VeSync.get_devices()` and
+    `VeSync.check_firmware()`. Device methods don't raise it for a bad device
+    response; they log it and set `last_response` instead.
+    """
 
     def __init__(self, msg: None | str = None) -> None:
         """Initialize the exception with a message."""
@@ -882,7 +1075,7 @@ class VeSyncAPIResponseError(VeSyncError):
 
 
 class VeSyncAPIStatusCodeError(VeSyncError):
-    """Exception raised for malformed VeSync API responses."""
+    """Exception raised when the API returns an HTTP status other than 200."""
 
     def __init__(self, status_code: str | None = None) -> None:
         """Initialize the exception with a message."""
@@ -895,12 +1088,12 @@ class VeSyncAPIStatusCodeError(VeSyncError):
 def raise_api_errors(error_info: ResponseInfo) -> None:
     """Raise the appropriate exception for API error code.
 
-    Called by `VeSync.async_call_api` method.
+    Called by `VeSync.async_call_api` method. Other error types return without
+    raising. A token error is raised by `async_call_api()` before this is called.
 
     Raises:
         VeSyncRateLimitError: Rate limit error
         VeSyncInvalidCredentialsError: Username or password rejected
-        VeSyncTokenError: Token error
         VeSyncServerError: Server error
     """
     match error_info.error_type:

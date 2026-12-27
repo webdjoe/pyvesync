@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from dataclasses import InitVar, dataclass, field
 from enum import StrEnum
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any
 
 from mashumaro.exceptions import InvalidFieldValue, MissingField, UnserializableField
 from mashumaro.mixins.orjson import DataClassORJSONMixin
@@ -36,11 +36,6 @@ if TYPE_CHECKING:
     from pyvesync.base_devices.vesyncbasedevice import VeSyncBaseDevice
     from pyvesync.vesync import VeSync
 
-
-T = TypeVar('T')
-T_MODEL = TypeVar('T_MODEL', bound=DataClassORJSONMixin)
-
-ST = TypeVar('ST', str, int)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -138,7 +133,7 @@ class Helpers:
     """VeSync Helper Functions."""
 
     @staticmethod
-    def model_maker(
+    def model_maker[T_MODEL: DataClassORJSONMixin](
         logger: logging.Logger,
         model: type[T_MODEL],
         method_name: str,
@@ -149,7 +144,7 @@ class Helpers:
 
         This method catches common errors that occur when parsing the
         API response and returns None if the data is invalid. Enable debug
-        or verbose logging to see more information.
+        logging to see more information.
 
 
         Args:
@@ -176,7 +171,7 @@ class Helpers:
         return model_instance
 
     @staticmethod
-    def bump_level(level: T | None, levels: list[T]) -> T:
+    def bump_level[T](level: T | None, levels: list[T]) -> T:
         """Increment level by one returning to first level if at last.
 
         Args:
@@ -197,10 +192,10 @@ class Helpers:
         device: VeSyncBaseDevice,
         r_dict: dict | None,
     ) -> dict | None:
-        """Process JSON response from Bytes.
+        """Process a JSON response dictionary.
 
-        Parses bytes and checks for errors common to all JSON
-        responses, included checking the "code" key for non-zero
+        Checks the response dictionary for errors common to all JSON
+        responses, including checking the "code" key for non-zero
         values. Outputs error to passed logger with formatted string
         if an error is found. This also saves the response code information
         to the `device.last_response` attribute.
@@ -312,7 +307,7 @@ class Helpers:
         This method uses lru_cache to cache results for faster subsequent lookups.
 
         Args:
-            keys (list[str]): List of attribute names to get default values for.
+            keys (tuple[str]): Attribute names to get default values for.
 
         Returns:
             dict[str, Any]: Dictionary of attribute names and their default values.
@@ -329,8 +324,8 @@ class Helpers:
         each request must carry the current values.
 
         Args:
-            manager (VeSyncManager): Instance of VeSyncManager.
-            keys (list[str]): List of attribute names to get values for.
+            manager (VeSync): Instance of VeSync.
+            keys (tuple[str, ...]): Attribute names to get values for.
 
         Returns:
             dict[str, Any]: Dictionary of attribute names and their values.
@@ -348,7 +343,7 @@ class Helpers:
 
         Args:
             device (VeSyncBaseDevice): Instance of VeSyncBaseDevice.
-            keys (list[str]): List of attribute names to get values for.
+            keys (tuple[str, ...]): Attribute names to get values for.
 
         Returns:
             dict[str, Any]: Dictionary of attribute names and their values.
@@ -360,13 +355,13 @@ class Helpers:
         """Build header for legacy api GET requests.
 
         Args:
-            manager (VeSyncManager): Instance of VeSyncManager.
+            manager (VeSync): Instance of VeSync.
 
         Returns:
             dict: Header dictionary for api requests.
 
         Examples:
-            >>> req_headers(manager)
+            >>> req_legacy_headers(manager)
             {
                 'accept-language': 'en',
                 'accountId': manager.account_id,
@@ -410,7 +405,7 @@ class Helpers:
         """Return universal keys for body of api requests.
 
         Args:
-            manager (VeSyncManager): Instance of VeSyncManager.
+            manager (VeSync): Instance of VeSync.
 
         Returns:
             dict: Body dictionary for api requests.
@@ -429,7 +424,7 @@ class Helpers:
         """Keys for authenticating api requests.
 
         Args:
-            manager (VeSyncManager): Instance of VeSyncManager.
+            manager (VeSync): Instance of VeSync.
 
         Returns:
             dict: Authentication keys for api requests.
@@ -477,7 +472,7 @@ class Helpers:
         This method is deprecated, use `get_class_attributes` instead.
 
         Args:
-            manager (VeSyncManager): Instance of VeSyncManager.
+            manager (VeSync): Instance of VeSync.
             type_ (str): Type of request to build body for.
 
         Returns:
@@ -569,13 +564,18 @@ class Helpers:
 
     @staticmethod
     def parse_error_code(response: dict) -> ResponseInfo:  # noqa: C901
-        """Get all error codes from nested dictionary.
+        """Get the error information from a response dictionary.
+
+        A non-zero outer `code` is used first. Otherwise the nested dictionary is
+        searched for non-zero `error`, `code`, `error_code` and `errorCode` keys,
+        and the last one found is used.
 
         Args:
             response (dict): API response.
 
         Returns:
-            list[int]: List of error codes.
+            ResponseInfo: Error information for the code found, or for code 0 if
+                there is none.
         """
         error_keys = ['error', 'code', 'error_code', 'errorCode']
 
@@ -586,7 +586,10 @@ class Helpers:
             if hasattr(var, 'items'):
                 for k, v in var.items():
                     if k == key and isinstance(v, int) and v != 0:
-                        msg = var.get('msg') or var.get('result', {}).get('msg')
+                        result = var.get('result')
+                        msg = var.get('msg') or (
+                            result.get('msg') if isinstance(result, dict) else None
+                        )
                         yield v, msg
                     if isinstance(v, dict):
                         yield from extract_all_error_codes(key, v)
@@ -601,7 +604,8 @@ class Helpers:
             outside_msg = response.get('msg')
 
             if str(outside_code) != '0':
-                return ErrorCodes.get_error_info(int(outside_code), outside_msg)
+                # get_error_info() handles a null or non-numeric code.
+                return ErrorCodes.get_error_info(outside_code, outside_msg)
 
         for error_key in error_keys:
             errors.extend(list(extract_all_error_codes(error_key, response)))
@@ -614,18 +618,21 @@ class Helpers:
         return ErrorCodes.get_error_info(int(return_code), return_msg)
 
     @staticmethod
-    def get_key(
+    def get_key[ST: (str, int)](
         data: dict[StrEnum | str, ST], value: ST, default: str | None = None
     ) -> str | StrEnum | None:
-        """Get key from dictionary ignoring case sensitivity.
+        """Get the first key in a dictionary whose value equals `value`.
+
+        The comparison is an exact match (case-sensitive).
 
         Args:
-            data (dict[str, Any]): Dictionary to search.
-            value (str): Value to search for.
-            default (Any): Default value to return if key not found.
+            data (dict[StrEnum | str, Any]): Dictionary to search.
+            value (Any): Value to search for.
+            default (str | None): Value to return if no key has that value,
+                defaults to None.
 
         Returns:
-            Any: Value associated with the key, or None if not found.
+            str | StrEnum | None: The key for the value, or `default` if not found.
         """
         return next((k for k, v in data.items() if v == value), default)
 
@@ -643,10 +650,11 @@ class Timer:
         action (str): Action to perform when timer is done
         id (int): ID of timer, defaults to 1
         remaining (int): Time remaining on timer in seconds, defaults to None
-        _update_time (int): Last updated unix timestamp in seconds, defaults to None
+            (the full `timer_duration`)
+        _update_time (int): Last updated unix timestamp in seconds, defaults to the
+            time the timer is created
 
     Attributes:
-        update_time (str): Timestamp of last update
         status (str): Status of timer, one of 'active', 'paused', 'done'
         time_remaining (int): Time remaining on timer in seconds
         running (bool): True if timer is running
@@ -660,7 +668,7 @@ class Timer:
     remaining: InitVar[int | None] = None
     _status: str = field(default='active', init=False, repr=False)
     _remain: int = field(default=0, init=False, repr=False)
-    _update_time: int = int(time.time())
+    _update_time: int = field(default_factory=lambda: int(time.time()))
 
     def __post_init__(self, remaining: int | None) -> None:
         """Set remaining time if provided."""

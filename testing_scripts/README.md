@@ -8,13 +8,13 @@ This script can be used to test the function of the `pyvesync` library and log o
 
 1. Clone the repo branch `dev` or replace `dev` with the branch you wish to test:
 
-```bash
-git clone -b dev --single-branch https://github.com/webdjoe/pyvesync.git
-```
+   ```bash
+   git clone -b dev --single-branch https://github.com/webdjoe/pyvesync.git
+   ```
 
 2. Navigate to the repository directory: `cd pyvesync`
 
-Optionally create a virtual environment:
+   Optionally create a virtual environment:
 
    ```bash
    python -m venv venv
@@ -85,24 +85,39 @@ You can configure the script by modifying the following variables in the `vs_tes
 - `REGION`: Country of the VeSync account in ISO 3166 Alpha-2 format.
 - `TEST_DEVICES`: Set to `True` to test device functionality.
 - `TEST_TIMERS`: Set to `True` to test timer functionality.
-- `OUTPUT_FILE`: Path to the output file for logging.
 - `TEST_DEV_TYPE`: Specific device type to test (Options are "bulbs", "switches", "outlets", "humidifiers", "air_purifiers", "fans").
+
+The `OUTPUT_FILE` variable has no effect. Set the log file with the `--output-file` argument, which defaults to `vesync.log` in the current directory.
 
 CONFIGURING VIA COMMAND LINE:
 
-You can also configure the script via command line arguments:
+You can also configure the script via command line arguments. Use `testing_scripts/vs_test_script.py` as the path if you are using the repository method:
 
 ```bash
-python vs_test_script.py \  # or testing_scripts/vs_test_script.py if using repository method
+python vs_test_script.py \
    --email <your_email> \
    --password <your_password> \
-   --country-code <country_code> \  # ISO 3166 Alpha-2 format, defaults to US
-   --test_devices \  # Include device methods in the test
-   --test_timers \  # Include timer methods in the test
+   --country-code <country_code> \
+   --test_devices \
+   --test_timers \
    --output-file <output_file> \
-   --test_dev_type <device_type> # Options: "bulbs", "switches", "outlets", "humidifiers", "air_purifiers", "fans"
+   --test_dev_type <device_type>
 ```
+
+- `--country-code`: Country of the VeSync account in ISO 3166 Alpha-2 format, defaults to US.
+- `--test_devices`: Include device methods in the test.
+- `--test_timers`: Include timer methods in the test.
+- `--output-file`: Relative or absolute path to the log file, defaults to `vesync.log`. The directory must exist.
+- `--test_dev_type`: Run the device methods for one device type only. Use it instead of `--test_devices`, which runs them for every type. Options: "bulbs", "switches", "outlets", "humidifiers", "air_purifiers", "fans".
 
 ## Logging
 
-The script logs output to both the console and a file specified by the `OUTPUT_FILE` variable.
+The script's own messages are printed to the console and written to the log file set by `--output-file`. The pyvesync debug log, with every API request and response (redacted), is written to the log file only.
+
+## Device configurations script
+
+`device_configurations.py` is a helper for developers. It logs in, requests the VeSync app's device configuration list, prints the models parsed from it, and writes them to `models.json` in the current directory (`models.json` is gitignored; do not commit it). Set `USERNAME` and `PASSWORD` at the top of the file before running it; it logs in with the country code `US`. It needs `aiofiles`, which `pip install -e .[dev]` installs.
+
+```bash
+python testing_scripts/device_configurations.py
+```

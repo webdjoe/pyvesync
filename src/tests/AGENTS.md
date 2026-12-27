@@ -2,7 +2,7 @@
 
 Guidance for AI coding agents working in the pyvesync test suite. This file
 adds to the repository-root [AGENTS.md](../../AGENTS.md); the contribution rules
-there (packet captures only, real-hardware verification, one change per PR)
+there (packet captures only, real-hardware verification, focused PRs)
 apply here too. Human-oriented background: [README.md](README.md) and
 [docs/development/testing.md](../../docs/development/testing.md).
 
@@ -20,8 +20,8 @@ to VeSync. The fixtures are not a model of how VeSync responds.
 pytest                                   # from repo root; testpaths = src/tests
 pytest src/tests/test_outlets.py         # one module
 pytest src/tests/test_outlets.py -k "ESW15-USA"   # filter by test ID
-pytest --write_api                       # record fixtures that don't exist yet
-pytest --write_api --overwrite           # re-record ALL fixtures (API changed)
+PYTEST_CONFIRM=1 pytest src/tests/test_outlets.py --write_api   # record missing fixtures
+PYTEST_CONFIRM=1 pytest src/tests/test_outlets.py --write_api --overwrite   # re-record (API changed)
 ```
 
 - `--write_api` and `--overwrite` ask for an interactive `y/N` confirmation at
@@ -44,7 +44,7 @@ There is no `__init__.py`. Modules import each other by bare name
 
 | File | Purpose |
 | ---- | ------- |
-| `conftest.py` | `--write_api` / `--overwrite` options, the confirmation prompt, and `pytest_generate_tests()`, which parametrizes `test_details` / `test_methods` from class attributes |
+| `conftest.py` | `--write_api` / `--overwrite` options, the confirmation prompt, and `pytest_generate_tests()`, which parametrizes `test_details` / `test_methods` (and other `setup_entry` tests) from class attributes |
 | `base_test_cases.py` | `TestBase` (patches `VeSync.async_call_api`) and `TestApiFunc` (patches `aiohttp.ClientSession`) |
 | `utils.py` | `parse_args()` (mock call args to dict), `assert_test()` (compare or write YAML), `api_scrub()`, `YAMLWriter`, `deep_diff()` / `dicts_equal()` for readable assertion diffs |
 | `defaults.py` | `TestDefaults` (token, account ID, email, deterministic `name()` / `cid()` / `uuid()` / `macid()` per setup entry), `API_DEFAULTS` scrub map, `FunctionResponses` / `FunctionResponsesV1` / `FunctionResponsesV2`, `build_bypass_v1_response()` / `build_bypass_v2_response()` |
@@ -84,13 +84,17 @@ fields to make a code path run.
 | `test_fryer_captures.py` | Air fryer requests and status parsing pinned to packet-capture values; asserts on request bodies, no YAML |
 | `test_fryer_units.py` | Air fryer device map against the APK preset table, temperature units, limits and rounding, preheat helpers |
 | `test_fryer_chambers.py` | Air fryer `AirFryerChamber` interface: supported chambers, `BOTH` / Sync, `work_chamber`, `sync_chambers` |
-| `test_fryer_resilience.py` | Air fryer failure handling: unknown PID skipped, bad units, failed polls keep state, time validation, CS137/CS158 stop/resume phases, dual `end()` for the whole basket, per-device `default_preset` |
-| `test_all_devices.py` | Each device type's `DETAILS_RESPONSES` has one entry per setup entry (count check, `test_device_tests`); `get_devices()` request. Air fryers and thermostats aren't counted |
+| `test_fryer_resilience.py` | Air fryer failure handling: unknown PID or CS358 config module skipped, bad units, failed polls keep state, time validation and per-mode time limits, CS137/CS158 stop/resume phases, CS358 preheat handoff checks, dual `end()` for the whole basket, per-device `default_preset` |
+| `test_all_devices.py` | Each device type's `DETAILS_RESPONSES` has one entry per setup entry (count check, `test_device_tests`); no `configModule` is listed by two map entries, and `get_device_config()` picks a listed `configModule`'s entry, else matches `deviceType`; `get_devices()` request and device counts. Air fryers and thermostats aren't counted |
 | `test_auth.py` | All login tests (`TestApiFunc`, scripted HTTP responses): region mapping, credentials, token file, two-step and cross-region login, `reauthenticate()`, and re-login plus retry after a rejected token in `async_call_api()` |
-| `test_manager_resilience.py` | Device discovery skips a device whose class raises `VeSyncError`; `update_all_devices()` logs unexpected errors |
-| `test_logs.py` | `LibraryLogger` redaction: sensitive keys in printed bodies, `redact_value()`, the login debug message |
+| `test_manager_resilience.py` | Device discovery skips a device whose class raises `VeSyncError` or whose type isn't in the device map; `get_devices()` raises `VeSyncAPIResponseError` on a malformed or missing result, keeps known devices, and clears `in_process` on every exit; the parse-error debug log is redacted; `update_all_devices()` logs unexpected errors |
+| `test_logs.py` | `LibraryLogger` redaction: sensitive keys in printed bodies, `redact_value()`, the login debug message; device `to_json()` / `to_jsonb()` redaction with `redact=True` and none by default |
 | `test_colors.py` | Plain unit tests for `utils/colors.py`, no fixtures |
-| `test_x_vesync_api_responses.py` | `async_call_api()` error handling: rate limits, server errors, status codes (`TestApiFunc`). Current, not legacy |
+| `test_device_container.py` | `DeviceContainer.get_by_name()` exact and fuzzy lookup; device list refreshes build only new devices |
+| `test_errors.py` | Plain unit tests for `ErrorCodes.get_error_info()` and `Helpers.parse_error_code()`: unknown codes keep their code and message, null and non-numeric codes resolve to an unknown error, known codes match on the thousand |
+| `test_timer.py` | Plain unit test: a `Timer` counts down from its creation time |
+| `test_conftest_generator.py` | `conftest.py`'s per-device `setup_entry` parametrization: one run per device, and a test's own `setup_entry` parametrize is left alone |
+| `test_x_vesync_api_responses.py` | `async_call_api()` error handling with its own local `TestApiFunc` (not the `base_test_cases` one): rate limits, server errors, status codes, and connection errors or timeouts raised as `VeSyncServerError`. Current, not legacy |
 | `xtest_x_*.py` | Legacy, not collected (filename doesn't start with `test_`). Don't extend them |
 
 `conftest.py` skips auto-parametrization for any module whose name contains
@@ -132,7 +136,7 @@ The outlet and switch tests then feed a bad response (`DETAILS_BADCODE`, or
 returns `False` or logs an error.
 
 `assert_test()` scrubs headers and body with `api_scrub()` first: `cid`, `uuid`
-and `macid` become `<deviceType>-CID` etc., and keys in `API_DEFAULTS` (token,
+and `macid` become `<setup_entry>-CID` etc., and keys in `API_DEFAULTS` (token,
 accountID, traceId, ...) become fixed defaults. Then:
 
 - fixture exists: request must equal it, or the assertion prints a diff;
@@ -156,6 +160,10 @@ class TestOutlets(TestBase):
   `['set_brightness', {'brightness': 50}]`.
 - `test_details` runs `update` for every device; `test_methods` runs every
   device x (`base_methods` + its `device_methods`).
+- Any other test method in the class that takes `setup_entry`, without its
+  own `@pytest.mark.parametrize` for it, runs once per device with IDs like
+  `humidifiers.LUH-A602S-WUS`. Use this for checks that read the device's
+  own config (`target_minmax`, `mist_modes`) instead of hand-listing models.
 - Test IDs embed the method entry as a list: `outlets.ESW15-USA.['turn_on']`
   (details tests end in `.update`). Filter with `-k "ESW15-USA"` rather than
   typing a full ID.
@@ -167,6 +175,9 @@ class TestOutlets(TestBase):
 ### New model of an existing device type
 
 1. Add the `device_map.py` entry. The setup entry is picked up automatically.
+   For an entry with no `dev_types`, `DeviceList.device_list_item()` uses
+   `setup_entry` as `deviceType` and the first `config_modules` value as
+   `configModule`.
 2. Add `DETAILS_RESPONSES[setup_entry]` in `call_json_<type>.py`, and
    `METHOD_RESPONSES[setup_entry][...]` for methods that parse a response.
    `test_all_devices.py::test_device_tests` fails until the details response exists.
@@ -205,7 +216,8 @@ the generic pattern:
   `METHOD_RESPONSES`. There is no `DETAILS_RESPONSES`.
 - `test_fryers.py` parametrizes `test_details_fryers` explicitly from its
   `DETAILS_PARAMS_STANDBY` / `DETAILS_PARAMS_COOKING` lists (CS158-AF,
-  CAF-DC601S, CAF-P583S, CAF-TF101S), checks the parsed state, and records the
+  CAF-DC601S, CAF-TF101S, CAF-DC111S-AEU, CAF-P583S, CS358-AF), checks the
+  parsed state, and records the
   `update()` request in `api/vesynckitchen/<setup_entry>.yaml`. It has no
   `test_methods`, so `base_methods` / `device_methods` are unused and no
   control-method requests are recorded.
@@ -217,9 +229,11 @@ the generic pattern:
   parsed state, plus a few plain functions. Where a capture exists, values
   come from it; the `BOTH` / Sync request values have no capture yet.
   Capture values live in the test (`CS158_*` dicts, `_dc601s_status()`,
+  `_cs358_status()`, `CS358_COMMAND_RESPONSE`, `CS358_MODES`,
   `_tf101s_status()` / `_tf101s_chamber()`).
 - `test_fryer_units.py::test_presets_match_apk` compares every map entry's
-  `cook_modes` with its `APK_PRESETS` row, and the map tests require each
+  `cook_modes` with its `APK_PRESETS` row (plus `DEVICE_TESTED_OVERRIDES`,
+  deliberate differences verified on the device), and the map tests require each
   entry's `default_cook_mode` to name the mode `default_preset` sends.
 
 Adding an air fryer model therefore means: an `APK_PRESETS` row (from the
@@ -228,7 +242,9 @@ APK); for a new response shape, a standby and a cooking status in
 entries listed there get an `update()` fixture); capture-based tests for every
 request it sends; then
 `PYTEST_CONFIRM=1 pytest src/tests/test_fryers.py --write_api` for the
-`update()` fixture.
+`update()` fixture. A class that checks the config module (CS137/CS158,
+CS358-AF) also needs its module set in `call_json.DeviceList.device_list_item()`,
+or `get_device()` fails to build it.
 
 ### New device type, thermostats
 

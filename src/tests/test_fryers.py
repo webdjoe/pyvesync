@@ -39,6 +39,9 @@ logger = logging.getLogger(__name__)
 logger.setLevel(logging.DEBUG)
 
 
+# Standby current_temp per setup entry; every other fryer clears it in standby.
+STANDBY_CURRENT_TEMP = {"CAF-P583S": 75}
+
 DETAILS_PARAMS_STANDBY = [
     pytest.param(
         const.AirFryerCookStatus.STANDBY,
@@ -74,6 +77,13 @@ DETAILS_PARAMS_STANDBY = [
         "update",
         call_json_fryers.DETAILS_RESPONSES_STANDBY["CAF-P583S"],
         id="CAF-P583S.update.standby",
+    ),
+    pytest.param(
+        const.AirFryerCookStatus.STANDBY,
+        "CS358-AF",
+        "update",
+        call_json_fryers.DETAILS_RESPONSES_STANDBY["CS358-AF"],
+        id="CS358-AF.update.standby",
     ),
 ]
 
@@ -112,6 +122,13 @@ DETAILS_PARAMS_COOKING = [
         "update",
         call_json_fryers.DETAILS_RESPONSES_COOKING["CAF-P583S"],
         id="CAF-P583S.update.cooking",
+    ),
+    pytest.param(
+        const.AirFryerCookStatus.COOKING,
+        "CS358-AF",
+        "update",
+        call_json_fryers.DETAILS_RESPONSES_COOKING["CS358-AF"],
+        id="CS358-AF.update.cooking",
     ),
 ]
 
@@ -173,6 +190,7 @@ class TestFryers(TestBase):
         "CAF-TF101S": [],
         "CAF-DC111S-AEU": [],
         "CAF-P583S": [],
+        "CS358-AF": [],
     }
 
     @pytest.mark.parametrize(
@@ -219,7 +237,10 @@ class TestFryers(TestBase):
             assert fryer_obj.state_chamber_1.cook_set_temp is None
             assert fryer_obj.state_chamber_1.cook_set_time is None
             assert fryer_obj.state_chamber_1.cook_mode is None
-            assert fryer_obj.state_chamber_1.current_temp is None
+            # The P583S standby response carries the sensor reading (24 C = 75 F).
+            assert fryer_obj.state_chamber_1.current_temp == (
+                STANDBY_CURRENT_TEMP.get(setup_entry)
+            )
             assert fryer_obj.state_chamber_1.preheat_last_time is None
             assert fryer_obj.state_chamber_1.cook_last_time is None
             assert fryer_obj.state_chamber_1.last_timestamp is None
