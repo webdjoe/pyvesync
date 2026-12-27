@@ -139,36 +139,23 @@ class LibraryLogger:
                 by '##_REDACTED_##'.
         """
         if cls.shouldredact:
+            json_key = (
+                r'(?:token|bizToken|password|email|verifiedEmail|tk|accountId|'
+                r'authKey|authorizeCode|otpCode|emailCode|backupCode|newBackupCode|'
+                r'uuid|cid|deviceId|terminalId|nickName)"\s*:\s*'
+            )
             stringvalue = re.sub(
                 (
                     r'(?i)'
-                    r'(?:(?<=token":\s")|'
-                    r'(?<=bizToken":\s")|'
-                    r'(?<=password":\s")|'
-                    r'(?<=email":\s")|'
-                    r'(?<=verifiedEmail":\s")|'
-                    r'(?<=tk":\s")|'
-                    r'(?<=accountId":\s")|'
-                    r'(?<=accountID":\s")|'
-                    r'(?<=authKey":\s")|'
-                    r'(?<=authorizeCode":\s")|'
-                    r'(?<=otpCode":\s")|'
-                    r'(?<=emailCode":\s")|'
-                    r'(?<=backupCode":\s")|'
-                    r'(?<=newBackupCode":\s")|'
-                    r'(?<=uuid":\s")|'
-                    r'(?<=cid":\s")|'
-                    r'(?<=deviceId":\s")|'
-                    r'(?<=terminalId":\s")|'
-                    r'(?<=nickName":\s"))'
-                    # A JSON value ends at its closing quote.
-                    r'(?:[^"\\]|\\.)+'
-                    r'|(?:(?<=token\s)|'
-                    r'(?<=authorizeCode\s)|'
-                    r'(?<=account_id\s))'
-                    r'[^"\s]+'
+                    rf'(?P<string_key>{json_key}")(?:[^"\\]|\\[\s\S]?)+'
+                    rf'|(?P<number_key>{json_key})-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?'
+                    r'|(?:(?<=token\s)|(?<=authorizeCode\s)|(?<=account_id\s))[^"\s]+'
                 ),
-                '##_REDACTED_##',
+                lambda match: (
+                    f'{match["number_key"]}"##_REDACTED_##"'
+                    if match['number_key'] is not None
+                    else f'{match["string_key"] or ""}##_REDACTED_##'
+                ),
                 stringvalue,
             )
         return stringvalue
@@ -244,8 +231,8 @@ class LibraryLogger:
 
         except (orjson.JSONDecodeError, orjson.JSONEncodeError):
             if isinstance(api, bytes):
-                return api.decode('utf-8')
-            return str(api)
+                return cls.redactor(api.decode('utf-8', errors='replace'))
+            return cls.redactor(str(api))
 
     @staticmethod
     def set_log_level(level: str | int = logging.WARNING) -> None:
@@ -610,7 +597,7 @@ class LibraryLogger:
             response_str = cls.api_printer(response_dict)
             parts.append(f'Response Body: {os.linesep} {response_str}')
         elif isinstance(response_body, bytes) and len(response_body) > 0:
-            response_str = response_body.decode('utf-8')
+            response_str = cls.redactor(response_body.decode('utf-8', errors='replace'))
             parts.append(f'Error parsing response body: {os.linesep} {response_str}')
 
         full_message = os.linesep.join(parts)
