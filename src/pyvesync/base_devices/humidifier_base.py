@@ -64,7 +64,7 @@ class HumidifierState(DeviceState):
         rgb_nightlight_blue (int): Blue value of the RGB night light color, at
             full brightness.
         rgb_nightlight_color_mode (str): RGB night light color mode, as
-            reported.
+            reported: a `RGBNightlightMode` value, 'color' or 'marquee'.
         rgb_nightlight_set_time (float): Time (`time.time()`) of the last RGB
             night light change; reported RGB values are ignored for a short
             time after it.
@@ -501,10 +501,12 @@ class VeSyncHumidifier(VeSyncBaseToggleDevice):
         red: int | None = None,
         green: int | None = None,
         blue: int | None = None,
+        color_mode: str | None = None,
     ) -> bool:
-        """Set RGB nightlight state and color.
+        """Set RGB nightlight state, color and color mode.
 
-        An argument left as None keeps the last known value from `state`.
+        An argument left as None keeps the last known value from `state`, except
+        that a color given without a `color_mode` selects the solid color mode.
 
         Args:
             power: Turn nightlight on (True) or off (False).
@@ -512,11 +514,12 @@ class VeSyncHumidifier(VeSyncBaseToggleDevice):
             red: Red color value (0-255).
             green: Green color value (0-255).
             blue: Blue color value (0-255).
+            color_mode: A `RGBNightlightMode` value, 'color' or 'marquee'.
 
         Returns:
             bool: Success of request.
         """
-        del power, brightness, red, green, blue
+        del power, brightness, red, green, blue, color_mode
         if not self.supports_rgb_nightlight:
             logger.error('RGB Nightlight is not supported for this device.')
             return False

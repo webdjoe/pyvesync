@@ -29,7 +29,7 @@ The library connects to the VeSync cloud API, which reads the state of the devic
 
 ## Installation
 
-pyvesync requires Python 3.11 or later. Install the latest release from PyPI:
+pyvesync requires Python 3.12 or later. Install the latest release from PyPI:
 
 ```bash
 pip install pyvesync
@@ -172,13 +172,15 @@ Credentials can also be passed directly with `manager.set_credentials(token, acc
 
 Most exceptions are raised to the user and must be handled by the user. The custom exceptions inherit from `pyvesync.utils.errors.VeSyncError`:
 
-- `VeSyncLoginError` - The login failed. Other errors during login, such as a rate limit or a non-200 status code, are also raised as `VeSyncLoginError`.
+- `VeSyncLoginError` - The login failed. Unexpected errors during login are also raised as `VeSyncLoginError`.
 - `VeSyncInvalidCredentialsError` - A `VeSyncLoginError` raised when the username or password is incorrect.
+- `VeSyncTwoFactorRequiredError` - A `VeSyncLoginError` raised when login or automatic re-login requires a second factor. Automatic re-login pauses. Complete the challenge on the same manager or call `login()` to start over.
+- `VeSyncTwoFactorError` - A `VeSyncLoginError` raised when VeSync rejects a two-factor verification request or challenge token. The `.reason` attribute holds a `TwoFactorErrorReason`, and `.code` preserves the original API error code.
 - `VeSyncTokenError` - The API rejected the token. The library first logs in again with the username and password and repeats the call once. The error is raised only if that login fails, the re-login limit has been reached, or the API rejects the new token too.
-- `VeSyncServerError` - The API returned a code indicating there is a server-side error, or the request could not reach the API or timed out.
+- `VeSyncServerError` - The API returned a code indicating there is a server-side error, or the request could not reach the API or timed out. During login, a rate limit or a non-200 status code is also raised as `VeSyncServerError`.
 - `VeSyncRateLimitError` - The API's rate limit has been exceeded.
 - `VeSyncAPIStatusCodeError` - The API returned a non-200 status code.
-- `VeSyncAPIResponseError` - The response from the API was not in an expected format. This is raised only by `login()`, `get_devices()` and `check_firmware()`.
+- `VeSyncAPIResponseError` - Raised when `login()`, `send_2fa_email_code()`, `complete_2fa_login()`, `set_device_trust()`, `get_devices()`, or `check_firmware()` receives an invalid API response. `set_device_trust()` also raises it if VeSync rejects the trust request.
 
 Connection errors and timeouts are raised as `VeSyncServerError`, with the aiohttp exception chained as its cause. An `aiohttp.ClientResponseError` is re-raised unchanged.
 
@@ -196,7 +198,7 @@ except VeSyncError as exc:  # Any other pyvesync exception
 
 Where errors are handled by the library:
 
-- `update_all_devices()`, which `update()` calls, logs an error updating one device and continues with the others. It raises only `VeSyncInvalidCredentialsError`, after all devices are updated, when an automatic re-login was rejected.
+- `update_all_devices()`, which `update()` calls, logs errors for individual devices and continues with the others. If automatic re-login stops, it waits for all device updates to finish before raising the login error. It raises `VeSyncInvalidCredentialsError` for rejected credentials, `VeSyncTwoFactorRequiredError` for a pending challenge, or `VeSyncLoginError` if the challenge ended or was cleared.
 - Device methods return `False` when the API returns an error code for the device, and store the response information in `device.last_response`. The exceptions above are still raised.
 
 See [Custom Exceptions](https://webdjoe.github.io/pyvesync/latest/development/#custom-exceptions) for where each exception is raised, and the [errors](https://webdjoe.github.io/pyvesync/latest/development/utils/errors/) documentation for a complete list of error codes and exceptions.
@@ -362,7 +364,7 @@ In order to test a new feature with a script, install the branch into a new virt
 ```bash
 mkdir python_test && cd python_test
 
-# Check Python version is 3.11 or higher
+# Check Python version is 3.12 or higher
 python3 --version # or python --version
 # Create a new venv
 python3 -m venv pyvesync-venv

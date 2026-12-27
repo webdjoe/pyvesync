@@ -6,9 +6,9 @@ This is a quick start guide to get you up and running with the library. Each dev
 
 ### On Linux
 
-You can install the library using pip or from source. The library is compatible with Python 3.11 and higher.
+You can install the library using pip or from source. The library is compatible with Python 3.12 and higher.
 
-Before either method of installation, make sure you have python 3.11 or later and the following packages installed:
+Before either method of installation, make sure you have python 3.12 or later and the following packages installed:
 
 ```bash
 sudo apt install python3-venv python3-pip git
@@ -31,9 +31,9 @@ Then create a new virtual environment and install the library.
 
 ```bash
 # Starting in the pyvesync directory
-# Check Python version is 3.11 or higher - or python3.11 --version
+# Check Python version is 3.12 or higher - or python3.12 --version
 python3 --version
-# Create a new venv - or use python3.11 -m venv venv
+# Create a new venv - or use python3.12 -m venv venv
 python3 -m venv venv
 # Activate the virtual environment
 source venv/bin/activate
@@ -49,7 +49,7 @@ This method installs the library or a specific branch from the repository. The `
 cd ~
 mkdir pyvesync && cd pyvesync
 
-# Check Python version is 3.11 or higher - or python3.11 --version
+# Check Python version is 3.12 or higher - or python3.12 --version
 python3 --version
 # Create a new venv
 python3 -m venv venv
@@ -68,10 +68,10 @@ pip install pyvesync
 
 ### On Windows
 
-You can install the library using pip or from source. The library is compatible with Python 3.11 and higher.
+You can install the library using pip or from source. The library is compatible with Python 3.12 and higher.
 The instructions are similar to the Linux instructions with a few differences.
 
-Before either method of installation, make sure you have python 3.11 or later and have git installed. You can download git from [git-scm.com](https://git-scm.com/downloads).
+Before either method of installation, make sure you have python 3.12 or later and have git installed. You can download git from [git-scm.com](https://git-scm.com/downloads).
 
 #### Windows from source
 
@@ -83,7 +83,7 @@ git clone "https://github.com/webdjoe/pyvesync.git"
 cd pyvesync
 git checkout dev
 
-# Check python version is 3.11 or higher
+# Check python version is 3.12 or higher
 python --version # or python3 --version
 # Create a new venv
 python -m venv venv
@@ -102,7 +102,7 @@ This method installs the library or a specific branch from the repository. The `
 ```powershell
 cd $env:USERPROFILE
 mkdir pyvesync; cd pyvesync
-python --version # Check python version is 3.11 or higher
+python --version # Check python version is 3.12 or higher
 python -m venv venv # Create a new venv
 .\venv\Scripts\activate.ps1 # Activate the venv on PowerShell
 # OR

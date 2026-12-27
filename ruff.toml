@@ -31,6 +31,7 @@ exclude = [
 
 line-length = 90
 indent-width = 4
+target-version = "py312"
 
 [lint]
 select = ["ALL"]

@@ -164,7 +164,8 @@ Health Protect includes turning the Quiet Period on and off. Only the Eleva
 | ------ | ----- | ----- | ----- | ----- |
 | Classic 200S | | | | |
 | Classic 300S | ✔ | | | |
-| Dual 200S | | | | |
+| Dual 200S (Dual200S / LUH-D301S-WEU) | | | | |
+| Dual 200S (LUH-D301S-WUSR / LUH-D301S-WJP / LUH-D301S-KEUR) | | ✔ | | |
 | LV600S | | | ✔ | |
 | OasisMist 4.5L (LUH-O451S-WEU) | | ✔ | ✔ | |
 | OasisMist 4.5L (LUH-O451S-WUS / LUH-O451S-WUSR) | | | ✔ | |
@@ -173,11 +174,11 @@ Health Protect includes turning the Quiet Period on and off. Only the Eleva
 | Superior 6000S | | | | ✔ |
 | Sprout Humidifier | ✔ | | | ✔ |
 
-The OasisMist 4.5L (`LUH-O451S-WEU`) exposes an RGB nightlight through
+The models with an RGB night light set it with
 [`set_rgb_nightlight`][pyvesync.devices.vesynchumidifier.VeSyncHumid200300S.set_rgb_nightlight].
-Other models with the same hardware may work by adding the
-`HumidifierFeatures.RGB_NIGHTLIGHT` feature flag, but only the OasisMist 4.5L has
-been verified.
+It has been verified on the OasisMist 4.5L (`LUH-O451S-WEU`) and the Dual 200S
+(`LUH-D301S-WUSR`). The VeSync app uses the same night light controls for the
+`LUH-D301S-WJP` and `LUH-D301S-KEUR`, but it has not been tested on them.
 
 ### Fans
 

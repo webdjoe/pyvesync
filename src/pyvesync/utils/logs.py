@@ -111,9 +111,15 @@ class LibraryLogger:
         their values with '##_REDACTED_##'. The keys that are redacted include:
 
         - token
+        - bizToken
         - authorizeCode
+        - otpCode
+        - emailCode
+        - backupCode
+        - newBackupCode
         - password
         - email
+        - verifiedEmail
         - tk
         - accountId
         - authKey
@@ -136,20 +142,28 @@ class LibraryLogger:
             stringvalue = re.sub(
                 (
                     r'(?i)'
-                    r'((?<=token":\s")|'
+                    r'(?:(?<=token":\s")|'
+                    r'(?<=bizToken":\s")|'
                     r'(?<=password":\s")|'
                     r'(?<=email":\s")|'
+                    r'(?<=verifiedEmail":\s")|'
                     r'(?<=tk":\s")|'
                     r'(?<=accountId":\s")|'
                     r'(?<=accountID":\s")|'
                     r'(?<=authKey":\s")|'
                     r'(?<=authorizeCode":\s")|'
+                    r'(?<=otpCode":\s")|'
+                    r'(?<=emailCode":\s")|'
+                    r'(?<=backupCode":\s")|'
+                    r'(?<=newBackupCode":\s")|'
                     r'(?<=uuid":\s")|'
                     r'(?<=cid":\s")|'
                     r'(?<=deviceId":\s")|'
                     r'(?<=terminalId":\s")|'
-                    r'(?<=nickName":\s")|'
-                    r'(?<=token\s)|'
+                    r'(?<=nickName":\s"))'
+                    # A JSON value ends at its closing quote.
+                    r'(?:[^"\\]|\\.)+'
+                    r'|(?:(?<=token\s)|'
                     r'(?<=authorizeCode\s)|'
                     r'(?<=account_id\s))'
                     r'[^"\s]+'

@@ -15,12 +15,11 @@ pytest src/tests/test_outlets.py
 tox
 
 # Individual tox environments
-tox -e 3.11     # pytest with Python 3.11
 tox -e 3.12     # pytest with Python 3.12
 tox -e 3.13     # pytest with Python 3.13
 tox -e 3.14     # pytest with Python 3.14
 tox -e lint     # pylint
-tox -e flake8   # flake8 + flake8-docstrings
+tox -e flake8   # flake8
 tox -e mypy     # type checking
 tox -e ruff     # ruff linting
 ```
