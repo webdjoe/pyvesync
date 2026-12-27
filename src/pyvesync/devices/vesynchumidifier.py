@@ -731,7 +731,7 @@ class VeSyncSuperior6000S(BypassV2Mixin, VeSyncHumidifier):
 
     async def toggle_child_lock(self, toggle: bool | None = None) -> bool:
         if toggle is None:
-            toggle = self.state.child_lock is True
+            toggle = not self.state.child_lock
 
         payload_data = {'childLockSwitch': int(toggle)}
         r_dict = await self.call_bypassv2_api('setChildLock', payload_data)
@@ -1142,7 +1142,7 @@ class VeSyncSproutHumid(BypassV2Mixin, VeSyncHumidifier):
 
     async def toggle_child_lock(self, toggle: bool | None = None) -> bool:
         if toggle is None:
-            toggle = self.state.child_lock is True
+            toggle = not self.state.child_lock
 
         payload_data = {'childLockSwitch': int(toggle)}
         r_dict = await self.call_bypassv2_api('setChildLock', payload_data)
