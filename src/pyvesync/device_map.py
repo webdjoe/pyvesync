@@ -750,9 +750,7 @@ humidifier_modules = [
         class_name='VeSyncHumid200300S',
         dev_types=[
             'Dual200S',
-            'LUH-D301S-WJP',
             'LUH-D301S-WEU',
-            'LUH-D301S-KEUR',
         ],
         features=[HumidifierFeatures.AUTO_STOP],
         mist_modes={
@@ -766,10 +764,11 @@ humidifier_modules = [
         setup_entry='Dual200S',
     ),
     HumidifierMap(
-        # The RGB night light is tested on this type only (#616). Dual200S and
-        # LUH-D301S-WEU have no night light; WJP and KEUR are untested.
+        # The Dual 200S types with an RGB night light; Dual200S and LUH-D301S-WEU
+        # have none. The light is tested on WUSR (#616). WJP and KEUR use the same
+        # controls and request in the VeSync app and are untested.
         class_name='VeSyncHumid200300S',
-        dev_types=['LUH-D301S-WUSR'],
+        dev_types=['LUH-D301S-WUSR', 'LUH-D301S-WJP', 'LUH-D301S-KEUR'],
         features=[HumidifierFeatures.AUTO_STOP, HumidifierFeatures.RGB_NIGHTLIGHT],
         mist_modes={
             HumidifierModes.AUTO: 'auto',

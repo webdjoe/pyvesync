@@ -392,12 +392,12 @@ class TestHumidifiers(TestBase):
             ("LUH-D301S-WUSR", True),
             ("Dual200S", False),
             ("LUH-D301S-WEU", False),
-            ("LUH-D301S-WJP", False),
-            ("LUH-D301S-KEUR", False),
+            ("LUH-D301S-WJP", True),
+            ("LUH-D301S-KEUR", True),
         ],
     )
-    def test_dual_200s_rgb_nightlight_is_wusr_only(self, device_type, has_rgb):
-        """Only the Dual 200S type tested on a device claims the RGB night light."""
+    def test_dual_200s_rgb_nightlight_by_type(self, device_type, has_rgb):
+        """Only the Dual 200S types whose app screen has the RGB night light claim it."""
         config = get_humidifier(device_type)
         assert config is not None
         assert config.model_name == "Dual 200S"
