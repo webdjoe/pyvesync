@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyvesync"
-version = "3.6.0"
+version = "3.7.0"
 description = "Async library to control VeSync devices: outlets, switches, bulbs, fans, air purifiers, humidifiers, air fryers and thermostats from Etekcity, Levoit, Cosori and other brands."
 readme = "README.md"
 requires-python = ">=3.12"
