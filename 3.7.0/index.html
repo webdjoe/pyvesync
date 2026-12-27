@@ -1,0 +1,2392 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://webdjoe.github.io/pyvesync/latest/">
+      
+      
+      
+        <link rel="next" href="supported_devices/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>pyvesync</title>
+      
+    
+    
+      <link rel="stylesheet" href="assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="assets/_mkdocstrings.css">
+    
+      <link rel="stylesheet" href="stylesheets/common.css">
+    
+    <script>__md_scope=new URL(".",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="blue-grey" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#pyvesync-library" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="." title="pyvesync" class="md-header__button md-logo" aria-label="pyvesync" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M515.9 240H496v144c0 35.3-28.7 64-64 64H295c-24-91.7-93.5-165-183-194.3V240H92.1C76.6 240 64 227.4 64 211.9c0-7.6 3.1-14.9 8.6-20.2L276.5-4.9C283.9-12 293.7-16 304-16s20.1 4 27.5 11.1l203.9 196.6c5.5 5.3 8.6 12.6 8.6 20.2 0 15.5-12.6 28.1-28.1 28.1M280 192c-13.3 0-24 10.7-24 24v48c0 13.3 10.7 24 24 24h48c13.3 0 24-10.7 24-24v-48c0-13.3-10.7-24-24-24zM24 288c128.1 0 232 103.9 232 232 0 13.3-10.7 24-24 24s-24-10.7-24-24c0-101.6-82.4-184-184-184-13.3 0-24-10.7-24-24s10.7-24 24-24m8 192a32 32 0 1 1 0 64 32 32 0 1 1 0-64M0 408c0-13.3 10.7-24 24-24 75.1 0 136 60.9 136 136 0 13.3-10.7 24-24 24s-24-10.7-24-24c0-48.6-39.4-88-88-88-13.3 0-24-10.7-24-24"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            pyvesync
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Home
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+    
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/webdjoe/pyvesync" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    webdjoe/pyvesync
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="." title="pyvesync" class="md-nav__button md-logo" aria-label="pyvesync" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M515.9 240H496v144c0 35.3-28.7 64-64 64H295c-24-91.7-93.5-165-183-194.3V240H92.1C76.6 240 64 227.4 64 211.9c0-7.6 3.1-14.9 8.6-20.2L276.5-4.9C283.9-12 293.7-16 304-16s20.1 4 27.5 11.1l203.9 196.6c5.5 5.3 8.6 12.6 8.6 20.2 0 15.5-12.6 28.1-28.1 28.1M280 192c-13.3 0-24 10.7-24 24v48c0 13.3 10.7 24 24 24h48c13.3 0 24-10.7 24-24v-48c0-13.3-10.7-24-24-24zM24 288c128.1 0 232 103.9 232 232 0 13.3-10.7 24-24 24s-24-10.7-24-24c0-101.6-82.4-184-184-184-13.3 0-24-10.7-24-24s10.7-24 24-24m8 192a32 32 0 1 1 0 64 32 32 0 1 1 0-64M0 408c0-13.3 10.7-24 24-24 75.1 0 136 60.9 136 136 0 13.3-10.7 24-24 24s-24-10.7-24-24c0-48.6-39.4-88-88-88-13.3 0-24-10.7-24-24"/></svg>
+
+    </a>
+    pyvesync
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/webdjoe/pyvesync" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    webdjoe/pyvesync
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="." class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#contents" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Contents
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Installation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#quick-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Quick Start
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-the-library-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How the Library Works
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How the Library Works">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#product-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Product Types
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#supported-devices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Supported Devices
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#general-usage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        General Usage
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="General Usage">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#vesync-manager" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VeSync Manager
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#getting-devices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Getting Devices
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#debugging-and-getting-help" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Debugging and Getting Help
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#logging-to-a-file" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Logging to a File
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#authentication" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Authentication
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#device-usage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Device Usage
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Device Usage">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#device-state" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Device State
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#timers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Timers
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#serializingdeserializing-devices-and-state" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Serializing/Deserializing devices and state
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#custom-exceptions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Custom Exceptions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#upgrading-from-pyvesync-2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrading from pyvesync 2
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#questions-or-help" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Questions or Help?
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Questions or Help?">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#new-devices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        New Devices
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#development" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Development
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="supported_devices/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Supported Devices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="pyvesync3/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    pyvesync V3
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Usage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="authentication/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authentication
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="development/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="development/vesync_api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    VeSync API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="development/auth_api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authentication
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="development/data_models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data Models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="development/device_map/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    DeviceMap
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="development/device_container/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    DeviceContainer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="development/vesync_device_base/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    VeSyncDevice Base
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="development/constants/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Constants
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="development/timers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Timers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="development/contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="development/capturing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Capturing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="development/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_13" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_13" id="__nav_6_13_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Utils
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_13_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_13">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Utils
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="development/utils/helpers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Helpers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="development/utils/colors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Colors
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="development/utils/device_mixins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Device Mixins
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="development/utils/errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Errors & Exceptions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="development/utils/logging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Logging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="development/utils/enum_utils/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Enum Utils
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="devices/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Devices
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Devices
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="devices/outlets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Outlets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="devices/switches/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Switches
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="devices/bulbs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bulbs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="devices/air_purifiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Air Purifiers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="devices/humidifiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Humidifiers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="devices/fans/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fans
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="devices/kitchen/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Air Fryers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="devices/thermostats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Thermostats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#contents" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Contents
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Installation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#quick-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Quick Start
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-the-library-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How the Library Works
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How the Library Works">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#product-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Product Types
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#supported-devices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Supported Devices
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#general-usage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        General Usage
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="General Usage">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#vesync-manager" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VeSync Manager
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#getting-devices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Getting Devices
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#debugging-and-getting-help" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Debugging and Getting Help
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#logging-to-a-file" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Logging to a File
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#authentication" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Authentication
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#device-usage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Device Usage
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Device Usage">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#device-state" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Device State
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#timers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Timers
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#serializingdeserializing-devices-and-state" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Serializing/Deserializing devices and state
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#custom-exceptions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Custom Exceptions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#upgrading-from-pyvesync-2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrading from pyvesync 2
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#questions-or-help" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Questions or Help?
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Questions or Help?">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#new-devices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        New Devices
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#development" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Development
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="pyvesync-library">pyvesync Library<a class="toc-permalink" href="#pyvesync-library" title="Permanent link">↲</a></h1>
+<p><a href="https://pypi.org/project/pyvesync/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/pyvesync.svg" /></a> <a href="https://github.com/webdjoe/pyvesync"><img alt="Open Source? Yes!" src="https://badgen.net/badge/Open%20Source%20%3F/Yes%21/blue?icon=github" /></a> <a href="https://github.com/webdjoe/pyvesync/blob/master/LICENSE"><img alt="PyPI license" src="https://img.shields.io/pypi/l/pyvesync.svg" /></a> <!-- omit in toc --></p>
+<p>pyvesync is an asynchronous python library that interacts with devices that are connected to the VeSync app. The library can pull state details and perform actions to devices once they are set up in the app. This is not a local connection, the pyvesync library connects to the VeSync cloud API, which reads and sends commands to the device, so internet access is required for both the device and library. There is no current method to control locally.</p>
+<h2 id="contents">Contents<a class="toc-permalink" href="#contents" title="Permanent link">↲</a></h2>
+<ul>
+<li><a href="#installation">Installation</a></li>
+<li><a href="#quick-start">Quick Start</a></li>
+<li><a href="#how-the-library-works">How the Library Works</a><ul>
+<li><a href="#product-types">Product Types</a></li>
+</ul>
+</li>
+<li><a href="#supported-devices">Supported Devices</a></li>
+<li><a href="#general-usage">General Usage</a><ul>
+<li><a href="#vesync-manager">VeSync Manager</a></li>
+<li><a href="#getting-devices">Getting Devices</a></li>
+<li><a href="#debugging-and-getting-help">Debugging and Getting Help</a></li>
+<li><a href="#logging-to-a-file">Logging to a File</a></li>
+<li><a href="#authentication">Authentication</a></li>
+</ul>
+</li>
+<li><a href="#device-usage">Device Usage</a><ul>
+<li><a href="#device-state">Device State</a></li>
+<li><a href="#timers">Timers</a></li>
+</ul>
+</li>
+<li><a href="#serializingdeserializing-devices-and-state">Serializing/Deserializing devices and state</a></li>
+<li><a href="#custom-exceptions">Custom Exceptions</a></li>
+<li><a href="#upgrading-from-pyvesync-2">Upgrading from pyvesync 2</a></li>
+<li><a href="#questions-or-help">Questions or Help?</a><ul>
+<li><a href="#new-devices">New Devices</a></li>
+</ul>
+</li>
+<li><a href="#development">Development</a></li>
+</ul>
+<h2 id="installation">Installation<a class="toc-permalink" href="#installation" title="Permanent link">↲</a></h2>
+<p>pyvesync requires Python 3.12 or later. Install the latest release from PyPI:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>pip<span class="w"> </span>install<span class="w"> </span>pyvesync
+</code></pre></div>
+<p>See <a href="usage/#installing">Installing</a> to install from source, from a branch or from a pull request, on Linux and Windows.</p>
+<h2 id="quick-start">Quick Start<a class="toc-permalink" href="#quick-start" title="Permanent link">↲</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyvesync</span><span class="w"> </span><span class="kn">import</span> <span class="n">VeSync</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">():</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="k">async</span> <span class="k">with</span> <span class="n">VeSync</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="s2">"EMAIL"</span><span class="p">,</span> <span class="n">password</span><span class="o">=</span><span class="s2">"PASSWORD"</span><span class="p">)</span> <span class="k">as</span> <span class="n">manager</span><span class="p">:</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>        <span class="c1"># Returns True, or raises an exception if the login fails</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>        <span class="k">await</span> <span class="n">manager</span><span class="o">.</span><span class="n">login</span><span class="p">()</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>        <span class="c1"># Fetches the device list and updates the state of every device</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>        <span class="k">await</span> <span class="n">manager</span><span class="o">.</span><span class="n">update</span><span class="p">()</span>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>        <span class="c1"># manager.devices holds every device</span>
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>        <span class="k">for</span> <span class="n">device</span> <span class="ow">in</span> <span class="n">manager</span><span class="o">.</span><span class="n">devices</span><span class="p">:</span>
+<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>            <span class="nb">print</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>  <span class="c1"># Device name and type</span>
+<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a>            <span class="nb">print</span><span class="p">(</span><span class="n">device</span><span class="o">.</span><span class="n">state</span><span class="p">)</span>  <span class="c1"># Device state</span>
+<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a>
+<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a>        <span class="c1"># Each product type also has its own list</span>
+<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a>        <span class="k">for</span> <span class="n">outlet</span> <span class="ow">in</span> <span class="n">manager</span><span class="o">.</span><span class="n">devices</span><span class="o">.</span><span class="n">outlets</span><span class="p">:</span>
+<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a>            <span class="k">await</span> <span class="n">outlet</span><span class="o">.</span><span class="n">turn_on</span><span class="p">()</span>
+<a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a>            <span class="nb">print</span><span class="p">(</span><span class="n">outlet</span><span class="o">.</span><span class="n">is_on</span><span class="p">,</span> <span class="n">outlet</span><span class="o">.</span><span class="n">state</span><span class="o">.</span><span class="n">device_status</span><span class="p">)</span>
+<a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a>
+<a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a>
+<a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a><span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+<a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a>    <span class="n">asyncio</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">main</span><span class="p">())</span>
+</code></pre></div>
+<p>See the <a href="usage/">Usage</a> documentation for a quick start guide on how to use the library, and the <a href="devices/">device pages</a> for the methods and state attributes of each product type.</p>
+<h2 id="how-the-library-works">How the Library Works<a class="toc-permalink" href="#how-the-library-works" title="Permanent link">↲</a></h2>
+<ol type="1">
+<li><strong>The manager.</strong> The <a class="autorefs autorefs-internal" title="pyvesync.vesync.VeSync" href="development/vesync_api/#pyvesync.vesync.VeSync"><code>VeSync</code></a> object is the primary class that is referred to as the <code>manager</code> because it provides all the methods and properties to control the library. This should be the only class that is directly instantiated. It is an asynchronous context manager: it closes the <code>aiohttp.ClientSession</code> it created on exit. If you pass in your own <code>session</code>, the library does not close it. See <a href="pyvesync3/#asynchronous-operation">Asynchronous operation</a>.</li>
+<li><strong>Logging in.</strong> <code>login()</code> uses the username and password to get a token. It returns <code>True</code> or raises an exception. The token can be saved and loaded on the next run instead of logging in. If the API rejects the token, the library logs in again and repeats the call once. See <a href="authentication/">Authentication</a>.</li>
+<li><strong>Getting devices.</strong> <code>update()</code> fetches the device list, creates an object for each supported device, removes the devices that are no longer in the list, and then updates the state of every device. The library does not poll: call <code>manager.update()</code> or <code>device.update()</code> when you want the current state. See <a href="#getting-devices">Getting Devices</a>.</li>
+<li><strong>The device container.</strong> <code>manager.devices</code> is a <a class="autorefs autorefs-internal" title="pyvesync.device_container.DeviceContainer" href="development/device_container/#pyvesync.device_container.DeviceContainer"><code>DeviceContainer</code></a>, which acts as a set of every device. It has a property for each <a href="#product-types">product type</a> that returns a list of those devices, and <code>get_by_name()</code> to look a device up by name. See <a href="development/device_container/">DeviceContainer</a>.</li>
+<li><strong>Devices.</strong> A device object holds the static details of the device (<code>device_name</code>, <code>device_type</code>, <code>product_type</code>, <code>cid</code>, <code>features</code>) and the methods that control it. Every device of a product type derives from the same base class, which declares the public methods and properties of that product type. A <code>supports_&lt;feature&gt;</code> property, such as <code>purifier.supports_buzzer</code>, tells you whether a model has a feature. See <a href="#device-usage">Device Usage</a> and the <a href="devices/">device pages</a>.</li>
+<li><strong>State.</strong> The state of a device is held in <code>device.state</code>, a separate object that is updated when the device is updated. Each product type has its own subclass of <a class="autorefs autorefs-internal" title="DeviceState" href="development/vesync_device_base/#pyvesync.base_devices.vesyncbasedevice.DeviceState"><code>DeviceState</code></a>, which holds the attributes of every device of that type, so some attributes may not be supported by a given device. See <a href="#device-state">Device State</a>.</li>
+<li><strong>Commands.</strong> The methods that send a command, such as <code>turn_on()</code> or <code>set_brightness()</code>, are coroutines that return <code>True</code> on success. They return <code>False</code> when the API returns an error code for the device, and store the response information in <code>device.last_response</code>, a <a class="autorefs autorefs-internal" title="pyvesync.utils.errors.ResponseInfo
+
+
+  
+      dataclass
+  " href="development/utils/errors/#pyvesync.utils.errors.ResponseInfo"><code>ResponseInfo</code></a> object.</li>
+<li><strong>Errors.</strong> Errors that are not specific to a device, such as a failed login, a connection or server error, or a rate limit, are raised as exceptions that inherit from <a class="autorefs autorefs-internal" title="pyvesync.utils.errors.VeSyncError" href="development/utils/errors/#pyvesync.utils.errors.VeSyncError"><code>VeSyncError</code></a>. See <a href="#custom-exceptions">Custom Exceptions</a>.</li>
+</ol>
+<h3 id="product-types">Product Types<a class="toc-permalink" href="#product-types" title="Permanent link">↲</a></h3>
+<p><code>device.product_type</code> holds the product type, which comes from the library's <a class="autorefs autorefs-internal" title="pyvesync.device_map" href="development/device_map/#pyvesync.device_map"><code>device_map</code></a>. It decides the device's base class and the <code>manager.devices</code> property that lists it.</p>
+<table>
+<thead>
+<tr>
+<th>Product type</th>
+<th><code>manager.devices</code> property</th>
+<th>Base class</th>
+<th>Documentation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>outlet</code></td>
+<td><code>outlets</code></td>
+<td><a class="autorefs autorefs-internal" title="pyvesync.base_devices.outlet_base.VeSyncOutlet" href="devices/outlets/#pyvesync.base_devices.outlet_base.VeSyncOutlet"><code>VeSyncOutlet</code></a></td>
+<td><a href="devices/outlets/">Outlets</a></td>
+</tr>
+<tr>
+<td><code>switch</code></td>
+<td><code>switches</code></td>
+<td><a class="autorefs autorefs-internal" title="pyvesync.base_devices.switch_base.VeSyncSwitch" href="devices/switches/#pyvesync.base_devices.switch_base.VeSyncSwitch"><code>VeSyncSwitch</code></a></td>
+<td><a href="devices/switches/">Switches</a></td>
+</tr>
+<tr>
+<td><code>bulb</code></td>
+<td><code>bulbs</code></td>
+<td><a class="autorefs autorefs-internal" title="pyvesync.base_devices.bulb_base.VeSyncBulb" href="devices/bulbs/#pyvesync.base_devices.bulb_base.VeSyncBulb"><code>VeSyncBulb</code></a></td>
+<td><a href="devices/bulbs/">Bulbs</a></td>
+</tr>
+<tr>
+<td><code>fan</code></td>
+<td><code>fans</code></td>
+<td><a class="autorefs autorefs-internal" title="pyvesync.base_devices.fan_base.VeSyncFanBase" href="devices/fans/#pyvesync.base_devices.fan_base.VeSyncFanBase"><code>VeSyncFanBase</code></a></td>
+<td><a href="devices/fans/">Fans</a></td>
+</tr>
+<tr>
+<td><code>purifier</code></td>
+<td><code>air_purifiers</code></td>
+<td><a class="autorefs autorefs-internal" title="pyvesync.base_devices.purifier_base.VeSyncPurifier" href="devices/air_purifiers/#pyvesync.base_devices.purifier_base.VeSyncPurifier"><code>VeSyncPurifier</code></a></td>
+<td><a href="devices/air_purifiers/">Purifiers</a></td>
+</tr>
+<tr>
+<td><code>humidifier</code></td>
+<td><code>humidifiers</code></td>
+<td><a class="autorefs autorefs-internal" title="pyvesync.base_devices.humidifier_base.VeSyncHumidifier" href="devices/humidifiers/#pyvesync.base_devices.humidifier_base.VeSyncHumidifier"><code>VeSyncHumidifier</code></a></td>
+<td><a href="devices/humidifiers/">Humidifiers</a></td>
+</tr>
+<tr>
+<td><code>air fryer</code></td>
+<td><code>air_fryers</code></td>
+<td><a class="autorefs autorefs-internal" title="pyvesync.base_devices.fryer_base.VeSyncFryer" href="devices/kitchen/#pyvesync.base_devices.fryer_base.VeSyncFryer"><code>VeSyncFryer</code></a></td>
+<td><a href="devices/kitchen/">Air Fryers</a></td>
+</tr>
+<tr>
+<td><code>thermostat</code></td>
+<td><code>thermostats</code></td>
+<td><a class="autorefs autorefs-internal" title="pyvesync.base_devices.thermostat_base.VeSyncThermostat" href="devices/thermostats/#pyvesync.base_devices.thermostat_base.VeSyncThermostat"><code>VeSyncThermostat</code></a></td>
+<td><a href="devices/thermostats/">Thermostats</a></td>
+</tr>
+</tbody>
+</table>
+<p>Air fryers and thermostats have no <code>turn_on()</code>, <code>turn_off()</code> or <code>toggle_switch()</code>. Wall dimmers are switches, not bulbs.</p>
+<h2 id="supported-devices">Supported Devices<a class="toc-permalink" href="#supported-devices" title="Permanent link">↲</a></h2>
+<p>See <a href="supported_devices/">Supported Devices</a> for a complete list of supported devices and models, with the device class and the features of each model.</p>
+<h2 id="general-usage">General Usage<a class="toc-permalink" href="#general-usage" title="Permanent link">↲</a></h2>
+<h3 id="vesync-manager">VeSync Manager<a class="toc-permalink" href="#vesync-manager" title="Permanent link">↲</a></h3>
+<p>The <code>VeSync</code> class has the following parameters, <code>username</code> and <code>password</code> are mandatory:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyvesync</span><span class="w"> </span><span class="kn">import</span> <span class="n">VeSync</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># To enable debug logging:</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="n">vs_logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="s2">"pyvesync"</span><span class="p">)</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="n">vs_logger</span><span class="o">.</span><span class="n">setLevel</span><span class="p">(</span><span class="n">logging</span><span class="o">.</span><span class="n">DEBUG</span><span class="p">)</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="n">logging</span><span class="o">.</span><span class="n">basicConfig</span><span class="p">()</span>  <span class="c1"># Send log records to the console</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">():</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>    <span class="k">async</span> <span class="k">with</span> <span class="n">VeSync</span><span class="p">(</span>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>        <span class="n">username</span><span class="o">=</span><span class="s2">"user"</span><span class="p">,</span>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a>        <span class="n">password</span><span class="o">=</span><span class="s2">"password"</span><span class="p">,</span>
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a>        <span class="n">country_code</span><span class="o">=</span><span class="s2">"US"</span><span class="p">,</span>  <span class="c1"># Optional - country Code to select correct server</span>
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a>        <span class="c1"># session=session,  # Optional - an aiohttp.ClientSession that you close</span>
+<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a>        <span class="n">time_zone</span><span class="o">=</span><span class="s2">"America/New_York"</span><span class="p">,</span>  <span class="c1"># Optional - Timezone, defaults to America/New_York</span>
+<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a>        <span class="n">redact</span><span class="o">=</span><span class="kc">True</span>  <span class="c1"># Optional - Redact sensitive information from logs</span>
+<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a>        <span class="p">)</span> <span class="k">as</span> <span class="n">manager</span><span class="p">:</span>
+<a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a>
+<a id="__codelineno-2-20" name="__codelineno-2-20" href="#__codelineno-2-20"></a>        <span class="c1"># VeSync object is now instantiated</span>
+<a id="__codelineno-2-21" name="__codelineno-2-21" href="#__codelineno-2-21"></a>        <span class="c1"># login() returns True, or raises an exception if the login fails</span>
+<a id="__codelineno-2-22" name="__codelineno-2-22" href="#__codelineno-2-22"></a>        <span class="k">await</span> <span class="n">manager</span><span class="o">.</span><span class="n">login</span><span class="p">()</span>
+<a id="__codelineno-2-23" name="__codelineno-2-23" href="#__codelineno-2-23"></a>        <span class="c1"># Redaction can also be changed after instantiation</span>
+<a id="__codelineno-2-24" name="__codelineno-2-24" href="#__codelineno-2-24"></a>        <span class="n">manager</span><span class="o">.</span><span class="n">redact</span> <span class="o">=</span> <span class="kc">True</span>
+<a id="__codelineno-2-25" name="__codelineno-2-25" href="#__codelineno-2-25"></a>
+<a id="__codelineno-2-26" name="__codelineno-2-26" href="#__codelineno-2-26"></a>        <span class="c1"># Get devices</span>
+<a id="__codelineno-2-27" name="__codelineno-2-27" href="#__codelineno-2-27"></a>        <span class="k">await</span> <span class="n">manager</span><span class="o">.</span><span class="n">get_devices</span><span class="p">()</span>
+<a id="__codelineno-2-28" name="__codelineno-2-28" href="#__codelineno-2-28"></a>        <span class="c1"># Device objects are now instantiated, but do not have state</span>
+<a id="__codelineno-2-29" name="__codelineno-2-29" href="#__codelineno-2-29"></a>        <span class="k">await</span> <span class="n">manager</span><span class="o">.</span><span class="n">update</span><span class="p">()</span> <span class="c1"># Pulls in state and updates all devices</span>
+<a id="__codelineno-2-30" name="__codelineno-2-30" href="#__codelineno-2-30"></a>
+<a id="__codelineno-2-31" name="__codelineno-2-31" href="#__codelineno-2-31"></a>        <span class="c1"># Or iterate through devices and update individually</span>
+<a id="__codelineno-2-32" name="__codelineno-2-32" href="#__codelineno-2-32"></a>        <span class="k">for</span> <span class="n">device</span> <span class="ow">in</span> <span class="n">manager</span><span class="o">.</span><span class="n">devices</span><span class="p">:</span>
+<a id="__codelineno-2-33" name="__codelineno-2-33" href="#__codelineno-2-33"></a>            <span class="k">await</span> <span class="n">device</span><span class="o">.</span><span class="n">update</span><span class="p">()</span>
+<a id="__codelineno-2-34" name="__codelineno-2-34" href="#__codelineno-2-34"></a>
+<a id="__codelineno-2-35" name="__codelineno-2-35" href="#__codelineno-2-35"></a>        <span class="c1"># Or update a product type of devices:</span>
+<a id="__codelineno-2-36" name="__codelineno-2-36" href="#__codelineno-2-36"></a>        <span class="k">for</span> <span class="n">outlet</span> <span class="ow">in</span> <span class="n">manager</span><span class="o">.</span><span class="n">devices</span><span class="o">.</span><span class="n">outlets</span><span class="p">:</span>
+<a id="__codelineno-2-37" name="__codelineno-2-37" href="#__codelineno-2-37"></a>            <span class="k">await</span> <span class="n">outlet</span><span class="o">.</span><span class="n">update</span><span class="p">()</span>
+<a id="__codelineno-2-38" name="__codelineno-2-38" href="#__codelineno-2-38"></a>
+<a id="__codelineno-2-39" name="__codelineno-2-39" href="#__codelineno-2-39"></a><span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+<a id="__codelineno-2-40" name="__codelineno-2-40" href="#__codelineno-2-40"></a>    <span class="n">asyncio</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">main</span><span class="p">())</span>
+</code></pre></div>
+<p>To reuse the token and account ID between runs instead of logging in every time, see <a href="#authentication">Authentication</a>.</p>
+<h3 id="getting-devices">Getting Devices<a class="toc-permalink" href="#getting-devices" title="Permanent link">↲</a></h3>
+<p>Once logged in, the next call should be to the <code>update()</code> method which:</p>
+<ul>
+<li>calls the <code>get_devices()</code> method to retrieve the list of devices from the server</li>
+<li>Removes stale devices that are not present in the new API call</li>
+<li>Adds new devices to the device list attributes</li>
+<li>Instantiates all new device classes</li>
+<li>Updates all devices via the device instance <code>device.update()</code> method</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># Get/Update Devices from server - populate device lists</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="k">await</span> <span class="n">manager</span><span class="o">.</span><span class="n">update</span><span class="p">()</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="c1"># Device instances are now located in the devices attribute:</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="n">devices</span> <span class="o">=</span> <span class="n">manager</span><span class="o">.</span><span class="n">devices</span>  <span class="c1"># Mutable set-like class</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="c1"># The entire container can be iterated over:</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="k">for</span> <span class="n">device</span> <span class="ow">in</span> <span class="n">manager</span><span class="o">.</span><span class="n">devices</span><span class="p">:</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="c1"># Or iterate over specific device types:</span>
+<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="k">for</span> <span class="n">outlet</span> <span class="ow">in</span> <span class="n">manager</span><span class="o">.</span><span class="n">devices</span><span class="o">.</span><span class="n">outlets</span><span class="p">:</span>
+<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">outlet</span><span class="p">)</span>
+</code></pre></div>
+<p>Updating all devices without pulling a device list:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">await</span> <span class="n">manager</span><span class="o">.</span><span class="n">update_all_devices</span><span class="p">()</span>
+</code></pre></div>
+<p>The devices attribute is a <a class="autorefs autorefs-internal" title="pyvesync.device_container.DeviceContainer" href="development/device_container/#pyvesync.device_container.DeviceContainer"><code>DeviceContainer</code></a> object that holds all devices in a mutable set-like structure. Each product type is a read-only property of the <code>devices</code> attribute that returns a list of device instances, as listed under <a href="#product-types">Product Types</a>. To get a device by its name, use <code>get_by_name()</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">device</span> <span class="o">=</span> <span class="n">manager</span><span class="o">.</span><span class="n">devices</span><span class="o">.</span><span class="n">get_by_name</span><span class="p">(</span><span class="s2">"My Device"</span><span class="p">)</span>  <span class="c1"># None if there is no device with that name</span>
+</code></pre></div>
+<h3 id="debugging-and-getting-help">Debugging and Getting Help<a class="toc-permalink" href="#debugging-and-getting-help" title="Permanent link">↲</a></h3>
+<p>The library has built-in debug logging that can be enabled by setting the log level of the <code>pyvesync</code> logger to <code>DEBUG</code>. Every API call is then logged with its full request and response headers and bodies. Sensitive values are redacted while <code>redact</code> is on (the default). Python drops the records unless a logging handler is configured, so call <code>logging.basicConfig()</code> to print them to the console, or log to a file as shown below.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyvesync</span><span class="w"> </span><span class="kn">import</span> <span class="n">VeSync</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="c1"># To enable debug logging:</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="n">vs_logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="s2">"pyvesync"</span><span class="p">)</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="n">vs_logger</span><span class="o">.</span><span class="n">setLevel</span><span class="p">(</span><span class="n">logging</span><span class="o">.</span><span class="n">DEBUG</span><span class="p">)</span>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="n">logging</span><span class="o">.</span><span class="n">basicConfig</span><span class="p">()</span>  <span class="c1"># Send log records to the console</span>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">():</span>
+<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>    <span class="k">async</span> <span class="k">with</span> <span class="n">VeSync</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="s2">"EMAIL"</span><span class="p">,</span> <span class="n">password</span><span class="o">=</span><span class="s2">"PASSWORD"</span><span class="p">)</span> <span class="k">as</span> <span class="n">manager</span><span class="p">:</span>
+<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a>        <span class="k">await</span> <span class="n">manager</span><span class="o">.</span><span class="n">login</span><span class="p">()</span>
+<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a>        <span class="k">await</span> <span class="n">manager</span><span class="o">.</span><span class="n">update</span><span class="p">()</span>
+</code></pre></div>
+<h3 id="logging-to-a-file">Logging to a File<a class="toc-permalink" href="#logging-to-a-file" title="Permanent link">↲</a></h3>
+<p>Since debug logging can output a lot of information, there is a helper function to log to a file. This will automatically set the logging level to <code>DEBUG</code> and log all API calls and responses to the specified file. It also prints the log to stdout by default; pass <code>stdout=False</code> to log only to the file.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyvesync</span><span class="w"> </span><span class="kn">import</span> <span class="n">VeSync</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">():</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>    <span class="k">async</span> <span class="k">with</span> <span class="n">VeSync</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="s2">"EMAIL"</span><span class="p">,</span> <span class="n">password</span><span class="o">=</span><span class="s2">"PASSWORD"</span><span class="p">)</span> <span class="k">as</span> <span class="n">manager</span><span class="p">:</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>        <span class="c1"># Sets the pyvesync logger to DEBUG and logs to the file.</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>        <span class="c1"># Can be an absolute path or relative to the current working directory</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>        <span class="n">manager</span><span class="o">.</span><span class="n">log_to_file</span><span class="p">(</span><span class="s2">"debug.log"</span><span class="p">,</span> <span class="n">stdout</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>  <span class="c1"># stdout=False to skip the console</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>        <span class="k">await</span> <span class="n">manager</span><span class="o">.</span><span class="n">login</span><span class="p">()</span>
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a>        <span class="k">await</span> <span class="n">manager</span><span class="o">.</span><span class="n">get_devices</span><span class="p">()</span>
+</code></pre></div>
+<p><code>manager.debug</code> is a read-only property that reports whether debug logging was on at the last API call. The library checks the logger level before each request.</p>
+<p>See <a href="development/utils/logging/">Logging</a> for what is redacted, and <a href="development/contributing/#diagnostic-information-to-include">Diagnostic Information to Include</a> for what to attach to an issue.</p>
+<h3 id="authentication">Authentication<a class="toc-permalink" href="#authentication" title="Permanent link">↲</a></h3>
+<p>The <code>VeSync</code> object requires username and password to be instantiated, but once logged in the token and account_id can be stored and reused to prevent logging in every time. The <code>VeSync.auth</code> attribute holds the authentication logic and credentials with the <code>pyvesync.auth.VeSyncAuth</code> class. Username and password are required because the token can expire after a period of time. See the <a href="authentication/">Authentication</a> and <a href="development/vesync_api/">VeSync</a> documentation for more details.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyvesync</span><span class="w"> </span><span class="kn">import</span> <span class="n">VeSync</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyvesync.utils.errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">VeSyncLoginError</span><span class="p">,</span> <span class="n">VeSyncServerError</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">():</span>
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>    <span class="k">async</span> <span class="k">with</span> <span class="n">VeSync</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="s2">"EMAIL"</span><span class="p">,</span> <span class="n">password</span><span class="o">=</span><span class="s2">"PASSWORD"</span><span class="p">)</span> <span class="k">as</span> <span class="n">manager</span><span class="p">:</span>
+<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>        <span class="c1"># login() returns True or raises an exception</span>
+<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a>        <span class="k">try</span><span class="p">:</span>
+<a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a>            <span class="k">await</span> <span class="n">manager</span><span class="o">.</span><span class="n">login</span><span class="p">()</span>  <span class="c1"># Login with username and password</span>
+<a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a>        <span class="k">except</span> <span class="n">VeSyncLoginError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>  <span class="c1"># Includes VeSyncInvalidCredentialsError</span>
+<a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a>            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Login failed: </span><span class="si">{</span><span class="n">exc</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a>            <span class="k">return</span>
+<a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a>        <span class="k">except</span> <span class="n">VeSyncServerError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>  <span class="c1"># Server error, or the API was unreachable</span>
+<a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a>            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"VeSync API error: </span><span class="si">{</span><span class="n">exc</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<a id="__codelineno-8-15" name="__codelineno-8-15" href="#__codelineno-8-15"></a>            <span class="k">return</span>
+<a id="__codelineno-8-16" name="__codelineno-8-16" href="#__codelineno-8-16"></a>
+<a id="__codelineno-8-17" name="__codelineno-8-17" href="#__codelineno-8-17"></a>        <span class="c1"># Save credentials to file</span>
+<a id="__codelineno-8-18" name="__codelineno-8-18" href="#__codelineno-8-18"></a>        <span class="k">await</span> <span class="n">manager</span><span class="o">.</span><span class="n">save_credentials</span><span class="p">(</span><span class="s2">"/path/to/token_file"</span><span class="p">)</span>
+<a id="__codelineno-8-19" name="__codelineno-8-19" href="#__codelineno-8-19"></a>        <span class="c1"># With None, the credentials are saved to the file they were loaded</span>
+<a id="__codelineno-8-20" name="__codelineno-8-20" href="#__codelineno-8-20"></a>        <span class="c1"># from, or to .vesync_auth in the current working directory</span>
+<a id="__codelineno-8-21" name="__codelineno-8-21" href="#__codelineno-8-21"></a>
+<a id="__codelineno-8-22" name="__codelineno-8-22" href="#__codelineno-8-22"></a>        <span class="c1"># Load credentials from file</span>
+<a id="__codelineno-8-23" name="__codelineno-8-23" href="#__codelineno-8-23"></a>        <span class="k">await</span> <span class="n">manager</span><span class="o">.</span><span class="n">load_credentials_from_file</span><span class="p">(</span><span class="s2">"/path/to/token_file"</span><span class="p">)</span>
+<a id="__codelineno-8-24" name="__codelineno-8-24" href="#__codelineno-8-24"></a>        <span class="c1"># Calling with no argument will load the .vesync_auth file from the current working directory and then the user's home directory.</span>
+<a id="__codelineno-8-25" name="__codelineno-8-25" href="#__codelineno-8-25"></a>
+<a id="__codelineno-8-26" name="__codelineno-8-26" href="#__codelineno-8-26"></a>        <span class="c1"># Or set credentials directly</span>
+<a id="__codelineno-8-27" name="__codelineno-8-27" href="#__codelineno-8-27"></a>        <span class="n">creds</span> <span class="o">=</span> <span class="p">{</span>
+<a id="__codelineno-8-28" name="__codelineno-8-28" href="#__codelineno-8-28"></a>            <span class="s2">"token"</span><span class="p">:</span> <span class="s2">"your_token"</span><span class="p">,</span>
+<a id="__codelineno-8-29" name="__codelineno-8-29" href="#__codelineno-8-29"></a>            <span class="s2">"account_id"</span><span class="p">:</span> <span class="s2">"your_account_id"</span><span class="p">,</span>
+<a id="__codelineno-8-30" name="__codelineno-8-30" href="#__codelineno-8-30"></a>            <span class="s2">"country_code"</span><span class="p">:</span> <span class="s2">"US"</span><span class="p">,</span>  <span class="c1"># Account country, ISO 3166 Alpha-2</span>
+<a id="__codelineno-8-31" name="__codelineno-8-31" href="#__codelineno-8-31"></a>            <span class="s2">"region"</span><span class="p">:</span> <span class="s2">"US"</span><span class="p">,</span>  <span class="c1"># API region, "US" or "EU" (uppercase)</span>
+<a id="__codelineno-8-32" name="__codelineno-8-32" href="#__codelineno-8-32"></a>        <span class="p">}</span>
+<a id="__codelineno-8-33" name="__codelineno-8-33" href="#__codelineno-8-33"></a>        <span class="n">manager</span><span class="o">.</span><span class="n">set_credentials</span><span class="p">(</span><span class="o">**</span><span class="n">creds</span><span class="p">)</span>
+<a id="__codelineno-8-34" name="__codelineno-8-34" href="#__codelineno-8-34"></a>
+<a id="__codelineno-8-35" name="__codelineno-8-35" href="#__codelineno-8-35"></a>        <span class="c1"># Output credentials as JSON string</span>
+<a id="__codelineno-8-36" name="__codelineno-8-36" href="#__codelineno-8-36"></a>        <span class="n">manager</span><span class="o">.</span><span class="n">output_credentials_json</span><span class="p">()</span>
+<a id="__codelineno-8-37" name="__codelineno-8-37" href="#__codelineno-8-37"></a>        <span class="c1"># or as a dictionary</span>
+<a id="__codelineno-8-38" name="__codelineno-8-38" href="#__codelineno-8-38"></a>        <span class="n">manager</span><span class="o">.</span><span class="n">output_credentials_dict</span><span class="p">()</span>
+<a id="__codelineno-8-39" name="__codelineno-8-39" href="#__codelineno-8-39"></a>
+<a id="__codelineno-8-40" name="__codelineno-8-40" href="#__codelineno-8-40"></a>        <span class="c1"># No login needed if token is valid</span>
+<a id="__codelineno-8-41" name="__codelineno-8-41" href="#__codelineno-8-41"></a>        <span class="c1"># await manager.login()</span>
+</code></pre></div>
+<h2 id="device-usage">Device Usage<a class="toc-permalink" href="#device-usage" title="Permanent link">↲</a></h2>
+<p>Devices and their attributes and methods can be accessed via the device lists in the manager instance.</p>
+<p>One device is simple to access, an outlet for example:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="k">for</span> <span class="n">outlet</span> <span class="ow">in</span> <span class="n">manager</span><span class="o">.</span><span class="n">devices</span><span class="o">.</span><span class="n">outlets</span><span class="p">:</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">outlet</span><span class="p">)</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">outlet</span><span class="o">.</span><span class="n">device_name</span><span class="p">)</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">outlet</span><span class="o">.</span><span class="n">device_type</span><span class="p">)</span>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">outlet</span><span class="o">.</span><span class="n">sub_device_no</span><span class="p">)</span>
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">outlet</span><span class="o">.</span><span class="n">state</span><span class="p">)</span>
+</code></pre></div>
+<p>Method names follow one pattern on every device: <code>turn_on()</code> and <code>turn_off()</code> for power, <code>toggle_&lt;feature&gt;()</code> and <code>turn_on_&lt;feature&gt;()</code> / <code>turn_off_&lt;feature&gt;()</code> for on/off features, <code>set_&lt;attribute&gt;(value)</code> for other settings, and <code>get_&lt;data&gt;()</code> to fetch data from the API. See <a href="development/#naming-conventions">Naming conventions</a>.</p>
+<p>The last response information is stored in the <code>last_response</code> attribute of the device and returns the <a class="autorefs autorefs-internal" title="pyvesync.utils.errors.ResponseInfo
+
+
+  
+      dataclass
+  " href="development/utils/errors/#pyvesync.utils.errors.ResponseInfo"><code>ResponseInfo</code></a> object.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="c1"># Get the last response information</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">outlet</span><span class="o">.</span><span class="n">last_response</span><span class="p">)</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="n">ResponseInfo</span><span class="p">(</span>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>    <span class="n">name</span><span class="o">=</span><span class="s2">"SUCCESS"</span><span class="p">,</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>    <span class="n">error_type</span><span class="o">=</span><span class="n">ErrorTypes</span><span class="o">.</span><span class="n">SUCCESS</span><span class="p">,</span>  <span class="c1"># StrEnum from ErrorTypes class</span>
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>    <span class="n">message</span><span class="o">=</span><span class="s2">"Success"</span><span class="p">,</span>
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a>    <span class="n">critical_error</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a>    <span class="n">operational_error</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a>    <span class="n">device_online</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a>    <span class="n">code</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a>    <span class="n">response_data</span><span class="o">=</span><span class="p">{</span><span class="o">...</span><span class="p">},</span>  <span class="c1"># The API response</span>
+<a id="__codelineno-10-12" name="__codelineno-10-12" href="#__codelineno-10-12"></a><span class="p">)</span>
+</code></pre></div>
+<h3 id="device-state">Device State<a class="toc-permalink" href="#device-state" title="Permanent link">↲</a></h3>
+<p>All device state information is stored in a separate object in the <code>device.state</code> attribute. Each device has its own state class that inherits from the <code>pyvesync.base_devices.vesyncbasedevice.DeviceState</code> class. The state object is updated when the device is updated, so it will always be the most recent state of the device. Each product type has its own state class that hold all available attribute for every device type supported for that product type. For example, purifiers have the <code>PurifierState</code> class, which holds all attributes, some of which may not be supported by all devices.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="nb">print</span><span class="p">(</span><span class="n">outlet</span><span class="o">.</span><span class="n">state</span><span class="o">.</span><span class="n">device_status</span><span class="p">)</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="n">DeviceStatus</span><span class="o">.</span><span class="n">ON</span>  <span class="c1"># StrEnum representing the "on" state</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="nb">print</span><span class="p">(</span><span class="n">outlet</span><span class="o">.</span><span class="n">state</span><span class="o">.</span><span class="n">connection_status</span><span class="p">)</span>
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="n">ConnectionStatus</span><span class="o">.</span><span class="n">ONLINE</span>  <span class="c1"># StrEnum representing the "online" state</span>
+<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a>
+<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="nb">print</span><span class="p">(</span><span class="n">outlet</span><span class="o">.</span><span class="n">state</span><span class="o">.</span><span class="n">voltage</span><span class="p">)</span>
+<a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="mf">120.0</span>  <span class="c1"># Voltage of the device</span>
+</code></pre></div>
+<p>For a full listing of available device attributes and methods, see the individual device documentation:</p>
+<ol type="1">
+<li><a href="devices/outlets/">Outlets</a></li>
+<li><a href="devices/bulbs/">Bulbs</a></li>
+<li><a href="devices/switches/">Switches</a></li>
+<li><a href="devices/air_purifiers/">Purifiers</a></li>
+<li><a href="devices/humidifiers/">Humidifiers</a></li>
+<li><a href="devices/fans/">Fans</a></li>
+<li><a href="devices/kitchen/">Air Fryers</a></li>
+<li><a href="devices/thermostats/">Thermostats</a></li>
+</ol>
+<p>The attributes and methods that every device has are listed in <a href="development/vesync_device_base/">VeSyncDevice Base</a>.</p>
+<h3 id="timers">Timers<a class="toc-permalink" href="#timers" title="Permanent link">↲</a></h3>
+<p>Devices with a countdown timer have <code>set_timer()</code>, <code>get_timer()</code> and <code>clear_timer()</code>. The timer is held in <code>device.state.timer</code>, which is <code>None</code> when no timer is known. See <a href="usage/#timers">Timers</a> for an example, and the <a href="development/timers/">Timers</a> page for how each device family handles timers.</p>
+<h2 id="serializingdeserializing-devices-and-state">Serializing/Deserializing devices and state<a class="toc-permalink" href="#serializingdeserializing-devices-and-state" title="Permanent link">↲</a></h2>
+<p>All devices have the <code>to_json()</code> and <code>to_jsonb()</code> methods which will serialize the device and state to a JSON string or binary json string. The output is not redacted unless the method is called with <code>redact=True</code>, which replaces the device <code>cid</code> and <code>device_name</code> with <code>##_REDACTED_##</code>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="n">device</span> <span class="o">=</span> <span class="n">manager</span><span class="o">.</span><span class="n">devices</span><span class="o">.</span><span class="n">outlets</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">device</span><span class="o">.</span><span class="n">to_json</span><span class="p">(</span><span class="n">state</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>  <span class="c1"># JSON string</span>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="c1"># Setting `state=False` will only serialize the attributes in the device class and not the state class</span>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a>
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">device</span><span class="o">.</span><span class="n">to_jsonb</span><span class="p">(</span><span class="n">state</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>  <span class="c1"># Binary JSON string</span>
+<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a>
+<a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="c1"># State classes also have the `to_json()` and `to_jsonb()` methods but this does not include any device information, such as device_name, device_type, etc.</span>
+<a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a><span class="nb">print</span><span class="p">(</span><span class="n">device</span><span class="o">.</span><span class="n">state</span><span class="o">.</span><span class="n">to_json</span><span class="p">(</span><span class="n">indent</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>  <span class="c1"># JSON string</span>
+</code></pre></div>
+<p>Devices and state objects can also output to a dictionary using the <code>to_dict()</code> method. State objects can also output a tuple of <code>(name, value)</code> pairs with <code>as_tuple()</code>. This is useful for logging or debugging.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="n">device</span> <span class="o">=</span> <span class="n">manager</span><span class="o">.</span><span class="n">devices</span><span class="o">.</span><span class="n">outlets</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="n">dev_dict</span> <span class="o">=</span> <span class="n">device</span><span class="o">.</span><span class="n">to_dict</span><span class="p">(</span><span class="n">state</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>  <span class="c1"># Dictionary of device and state attributes</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="n">dev_dict</span><span class="p">[</span><span class="s2">"device_name"</span><span class="p">]</span>  <span class="c1"># Get the device name from the dictionary</span>
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="n">dev_dict</span><span class="p">[</span><span class="s2">"device_status"</span><span class="p">]</span> <span class="c1"># Returns device status as a StrEnum</span>
+</code></pre></div>
+<h2 id="custom-exceptions">Custom Exceptions<a class="toc-permalink" href="#custom-exceptions" title="Permanent link">↲</a></h2>
+<p>Most exceptions are raised to the user and must be handled by the user. The custom exceptions inherit from <a class="autorefs autorefs-internal" title="pyvesync.utils.errors.VeSyncError" href="development/utils/errors/#pyvesync.utils.errors.VeSyncError"><code>VeSyncError</code></a>:</p>
+<ul>
+<li><a class="autorefs autorefs-internal" title="pyvesync.utils.errors.VeSyncLoginError" href="development/utils/errors/#pyvesync.utils.errors.VeSyncLoginError"><code>VeSyncLoginError</code></a> - The login failed. Unexpected errors during login are also raised as <code>VeSyncLoginError</code>. <code>login()</code> returns <code>True</code> or raises.</li>
+<li><a class="autorefs autorefs-internal" title="pyvesync.utils.errors.VeSyncInvalidCredentialsError" href="development/utils/errors/#pyvesync.utils.errors.VeSyncInvalidCredentialsError"><code>VeSyncInvalidCredentialsError</code></a> - A <code>VeSyncLoginError</code> raised when the username or password is incorrect. During an automatic re-login it also stops further re-logins until <code>login()</code> succeeds.</li>
+<li><a class="autorefs autorefs-internal" title="pyvesync.utils.errors.VeSyncTwoFactorRequiredError" href="development/utils/errors/#pyvesync.utils.errors.VeSyncTwoFactorRequiredError"><code>VeSyncTwoFactorRequiredError</code></a> - A <code>VeSyncLoginError</code> raised when login or automatic re-login requires a second factor. Automatic re-login pauses. Complete the challenge on the same manager or call <code>login()</code> to start over.</li>
+<li><a class="autorefs autorefs-internal" title="pyvesync.utils.errors.VeSyncTwoFactorError" href="development/utils/errors/#pyvesync.utils.errors.VeSyncTwoFactorError"><code>VeSyncTwoFactorError</code></a> - A <code>VeSyncLoginError</code> raised when VeSync rejects a two-factor verification request or challenge token. The <code>.reason</code> attribute holds a <a class="autorefs autorefs-internal" title="pyvesync.utils.errors.TwoFactorErrorReason" href="development/utils/errors/#pyvesync.utils.errors.TwoFactorErrorReason"><code>TwoFactorErrorReason</code></a>, and <code>.code</code> preserves the original API error code.</li>
+<li><a class="autorefs autorefs-internal" title="pyvesync.utils.errors.VeSyncTokenError" href="development/utils/errors/#pyvesync.utils.errors.VeSyncTokenError"><code>VeSyncTokenError</code></a> - The API rejected the token. The library first logs in again with the username and password and repeats the call once. The error is raised only if that login fails, the re-login limit has been reached, or the API rejects the new token too. See <a href="authentication/">Authentication</a>.</li>
+<li><a class="autorefs autorefs-internal" title="pyvesync.utils.errors.VeSyncServerError" href="development/utils/errors/#pyvesync.utils.errors.VeSyncServerError"><code>VeSyncServerError</code></a> - The API returned a code indicating there is a server-side error, or the request could not reach the API or timed out. During login, a rate limit or a non-200 status code is also raised as <code>VeSyncServerError</code>.</li>
+<li><a class="autorefs autorefs-internal" title="pyvesync.utils.errors.VeSyncRateLimitError" href="development/utils/errors/#pyvesync.utils.errors.VeSyncRateLimitError"><code>VeSyncRateLimitError</code></a> - The API's rate limit has been exceeded.</li>
+<li><a class="autorefs autorefs-internal" title="pyvesync.utils.errors.VeSyncAPIStatusCodeError" href="development/utils/errors/#pyvesync.utils.errors.VeSyncAPIStatusCodeError"><code>VeSyncAPIStatusCodeError</code></a> - The API returned a non-200 status code.</li>
+<li><a class="autorefs autorefs-internal" title="pyvesync.utils.errors.VeSyncAPIResponseError" href="development/utils/errors/#pyvesync.utils.errors.VeSyncAPIResponseError"><code>VeSyncAPIResponseError</code></a> - Raised when <code>login()</code>, <code>send_2fa_email_code()</code>, <code>complete_2fa_login()</code>, <code>set_device_trust()</code>, <code>get_devices()</code>, or <code>check_firmware()</code> receives an invalid API response. <code>set_device_trust()</code> also raises it if VeSync rejects the trust request.</li>
+</ul>
+<p>Connection errors and timeouts are raised as <a class="autorefs autorefs-internal" title="pyvesync.utils.errors.VeSyncServerError" href="development/utils/errors/#pyvesync.utils.errors.VeSyncServerError"><code>VeSyncServerError</code></a>, with the aiohttp exception chained as its cause. An <code>aiohttp.ClientResponseError</code> is re-raised unchanged.</p>
+<p>Where errors are handled by the library:</p>
+<ul>
+<li><code>update_all_devices()</code>, which <code>update()</code> calls, logs errors for individual devices and continues with the others. If automatic re-login stops, it waits for all device updates to finish before raising the login error. It raises <code>VeSyncInvalidCredentialsError</code> for rejected credentials, <code>VeSyncTwoFactorRequiredError</code> for a pending challenge, or <code>VeSyncLoginError</code> if the challenge ended or was cleared.</li>
+<li>Device methods return <code>False</code> when the API returns an error code for the device, and store the response information in <code>device.last_response</code>. The exceptions above are still raised.</li>
+</ul>
+<p>See <a href="development/#custom-exceptions">Custom Exceptions</a> in the development documentation for where each exception is raised, and the <a href="development/utils/errors/">errors</a> documentation for a complete list of error codes and exceptions.</p>
+<h2 id="upgrading-from-pyvesync-2">Upgrading from pyvesync 2<a class="toc-permalink" href="#upgrading-from-pyvesync-2" title="Permanent link">↲</a></h2>
+<p>pyvesync 3.0 restructured the whole library to standardize it across all devices, so code written for pyvesync 2 must be updated. The changes that affect existing code are:</p>
+<ul>
+<li>Asynchronous API calls through aiohttp. <code>VeSync</code> is an asynchronous context manager and every method that calls the API must be awaited.</li>
+<li><a class="autorefs autorefs-internal" title="pyvesync.device_container.DeviceContainer" href="development/device_container/#pyvesync.device_container.DeviceContainer"><code>DeviceContainer</code></a> object holds all devices in a mutable set structure with additional convenience methods and properties for managing devices. This is located in the <code>VeSync.devices</code> attribute.</li>
+<li>Device state has been separated from the device object and is now managed by the device specific subclasses of <a class="autorefs autorefs-internal" title="DeviceState" href="development/vesync_device_base/#pyvesync.base_devices.vesyncbasedevice.DeviceState"><code>DeviceState</code></a>. The state object is located in the <code>state</code> attribute of the device object.</li>
+<li>Device Classes have been refactored to be more consistent and easier to manage. No more random property and method names for different types of the same device.</li>
+<li>Custom exceptions for better error handling. The custom exceptions inherit from <a class="autorefs autorefs-internal" title="pyvesync.utils.errors.VeSyncError" href="development/utils/errors/#pyvesync.utils.errors.VeSyncError"><code>VeSyncError</code></a>.</li>
+<li>Values outside the accepted range, such as RGB colors or fan levels, are no longer adjusted. The method returns <code>False</code> and the operation is not performed.</li>
+<li><code>VeSync</code> no longer accepts <code>debug</code> as a constructor argument. Set the level of the <code>pyvesync</code> logger instead.</li>
+<li>Authentication logic has been moved to the <a class="autorefs autorefs-internal" title="pyvesync.auth.VeSyncAuth" href="development/auth_api/#pyvesync.auth.VeSyncAuth"><code>auth</code></a> module and is now handled by the <code>VeSync.auth</code> attribute. This can store and load credentials, so login is not required every time.</li>
+<li><a class="autorefs autorefs-internal" title="pyvesync.const" href="development/constants/#pyvesync.const"><code>const</code></a> module to hold all library constants, and <a class="autorefs autorefs-internal" title="pyvesync.device_map" href="development/device_map/#pyvesync.device_map"><code>device_map</code></a> module to hold all device type mappings and configuration.</li>
+</ul>
+<p>See <a href="pyvesync3/">pyvesync V3</a> for more details.</p>
+<h2 id="questions-or-help">Questions or Help?<a class="toc-permalink" href="#questions-or-help" title="Permanent link">↲</a></h2>
+<p>If you have a bug or enhancement request for the pyvesync library, please submit an <a href="https://github.com/webdjoe/pyvesync/issues">issue</a>.</p>
+<p>Have a general functionality question? Check out <a href="https://github.com/webdjoe/pyvesync/discussions">discussions</a>. To request a new device, see <a href="#new-devices">New Devices</a> below.</p>
+<p>For home assistant issues, please submit on that repository.</p>
+<h3 id="new-devices">New Devices<a class="toc-permalink" href="#new-devices" title="Permanent link">↲</a></h3>
+<p>To request a new device, open an issue with the <a href="https://github.com/webdjoe/pyvesync/issues/new?template=device-request.yml">device request template</a>. A packet capture or a shared device is required: either provide packet captures, or share the device temporarily with a maintainer. The iOS and Android VeSync app implements certificate pinning to prevent standard MITM intercepts, so capturing requires running the app on a rooted Android emulator with frida. This is a complex process that has had varying levels of success. If you are successful in capturing packets, please capture all functionality, including the device list and configuration screen. Redact accountId and token keys or contact me for a more secure way to share. See the <a href="development/capturing/">Packet Capturing for New Device Support</a> document for more details.</p>
+<h2 id="development">Development<a class="toc-permalink" href="#development" title="Permanent link">↲</a></h2>
+<p>For details on the structure and architecture of the library, see the <a href="development/">Development</a> documentation. To contribute, read the <a href="development/contributing/">contributing guide</a>, which covers the contribution rules, adding a device, code style and the pull request process, and <a href="development/testing/">Testing</a> for the test suite.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": ".", "features": ["search.suggest", "navigation.indexes", "search.highlight", "toc.follow", "navigation.top"], "search": "assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"alias": true, "default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
