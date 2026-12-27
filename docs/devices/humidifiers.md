@@ -6,6 +6,7 @@
 
 - Guides
     - [Modes and target humidity](#modes-and-target-humidity)
+    - [RGB night light](#rgb-night-light)
 - Classes
     - [HumidifierState Class][pyvesync.base_devices.humidifier_base.HumidifierState]
     - [BreathingLampState Class][pyvesync.base_devices.humidifier_base.BreathingLampState] - Sprout Humidifier breathing lamp
@@ -40,6 +41,43 @@ Humidifier. The Superior 6000S also has a separate Humidity mode.
 | All other humidifiers | 30-80 % |
 
 A target outside the range returns `False` without a request.
+
+## RGB night light
+
+`humidifier.supports_rgb_nightlight` is `True` on the models with an RGB night
+light; [Supported Devices](../supported_devices.md) lists them.
+`set_rgb_nightlight()` sets its power, brightness, color and color mode in one
+call:
+
+```python
+from pyvesync.const import RGBNightlightMode
+
+# Solid red at 80% brightness
+await humidifier.set_rgb_nightlight(
+    power=True, brightness=80, red=255, green=0, blue=0
+)
+
+# Cycle through the colors
+await humidifier.set_rgb_nightlight(color_mode=RGBNightlightMode.MARQUEE)
+
+# Stop cycling and show solid blue
+await humidifier.set_rgb_nightlight(red=0, green=0, blue=255)
+
+await humidifier.set_rgb_nightlight(power=False)
+```
+
+- An argument you leave out keeps its last known value from `state`. The
+  exception is the color mode: giving `red`, `green` or `blue` without
+  `color_mode` selects the solid color, so a new color also ends the cycling.
+- `color_mode` is `'color'` or `'marquee'`. Any other value returns `False`
+  without a request.
+- While cycling, the light can report its color as white. To leave the cycling
+  mode with a certain color, give the color instead of only
+  `color_mode='color'`, which resends the last known one.
+- Brightness below 40 is raised to 40, the lowest the light accepts.
+- `state.rgb_nightlight_color_mode` holds the current mode, and
+  `state.rgb_nightlight_red`, `state.rgb_nightlight_green` and
+  `state.rgb_nightlight_blue` hold the color at full brightness.
 
 ::: pyvesync.base_devices.humidifier_base.HumidifierState
     options:
