@@ -31,7 +31,8 @@ from copy import deepcopy
 from dataclasses import asdict
 import pytest
 import pyvesync.const as const
-from pyvesync.const import HumidifierModes
+from pyvesync.const import HumidifierFeatures, HumidifierModes
+from pyvesync.device_map import get_humidifier
 from pyvesync.base_devices.humidifier_base import VeSyncHumidifier
 from base_test_cases import TestBase
 from utils import assert_test, parse_args
@@ -129,6 +130,9 @@ class TestHumidifiers(TestBase):
             ["set_nightlight_brightness", {"brightness": 50}],
         ],
         "LUH-O451S-WEU": [
+            ["set_rgb_nightlight", {"power": True, "brightness": 100, "red": 252, "green": 50, "blue": 0}],
+        ],
+        "LUH-D301S-WUSR": [
             ["set_rgb_nightlight", {"power": True, "brightness": 100, "red": 252, "green": 50, "blue": 0}],
         ],
     }
@@ -353,6 +357,69 @@ class TestHumidifiers(TestBase):
         assert result is True
         assert obj.state.connection_status == const.ConnectionStatus.ONLINE
 
+    def _sent_rgb_data(self):
+        """Return the night light payload of the last request."""
+        return parse_args(self.mock_api)["json_object"]["payload"]["data"]
+
+    @pytest.mark.parametrize(
+        ("stored_mode", "kwargs", "expected"),
+        [
+            # A color selects the solid color mode, as in the VeSync app.
+            ("marquee", {"red": 255, "green": 0, "blue": 0}, "color"),
+            ("marquee", {"blue": 0}, "color"),
+            # Without a color or a mode, the current mode is kept.
+            ("marquee", {"brightness": 60}, "marquee"),
+            ("marquee", {"power": True}, "marquee"),
+            ("color", {"brightness": 60}, "color"),
+            (None, {"power": True}, "color"),
+            # An explicit mode is used, with or without a color.
+            ("color", {"color_mode": "marquee"}, "marquee"),
+            ("marquee", {"color_mode": "color"}, "color"),
+            (None, {"color_mode": const.RGBNightlightMode.MARQUEE}, "marquee"),
+            ("color", {"red": 255, "color_mode": "marquee"}, "marquee"),
+        ],
+    )
+    def test_set_rgb_color_mode(self, stored_mode, kwargs, expected):
+        """The requested color mode is sent and stored."""
+        self.mock_api.return_value = self._rgb_success()
+        obj = self.get_device("humidifiers", self.RGB_DEVICE)
+        obj.state.rgb_nightlight_color_mode = stored_mode
+        assert self.run_in_loop(obj.set_rgb_nightlight, **kwargs) is True
+        assert self._sent_rgb_data()["colorMode"] == expected
+        assert obj.state.rgb_nightlight_color_mode == expected
+
+    def test_set_rgb_color_mode_resends_stored_color(self):
+        """Changing only the mode resends the color last stored in the state."""
+        self.mock_api.return_value = self._rgb_success()
+        obj = self.get_device("humidifiers", self.RGB_DEVICE)
+        obj.state.rgb_nightlight_brightness = 100
+        obj.state.rgb_nightlight_red = 252
+        obj.state.rgb_nightlight_green = 50
+        obj.state.rgb_nightlight_blue = 0
+        assert self.run_in_loop(obj.set_rgb_nightlight, color_mode="marquee") is True
+        sent = self._sent_rgb_data()
+        assert (sent["red"], sent["green"], sent["blue"]) == (252, 50, 0)
+        assert obj.state.rgb_nightlight_red == 252
+
+    def test_set_rgb_rejects_unknown_color_mode(self):
+        """An unknown color mode is rejected without a request."""
+        self.mock_api.return_value = self._rgb_success()
+        obj = self.get_device("humidifiers", self.RGB_DEVICE)
+        obj.state.rgb_nightlight_color_mode = "color"
+        result = self.run_in_loop(obj.set_rgb_nightlight, color_mode="rainbow")
+        assert result is False
+        self.mock_api.assert_not_called()
+        assert obj.state.rgb_nightlight_color_mode == "color"
+
+    def test_set_rgb_off_preserves_color_mode(self):
+        """Turning off keeps the stored mode for the next power-on."""
+        self.mock_api.return_value = self._rgb_success()
+        obj = self.get_device("humidifiers", self.RGB_DEVICE)
+        obj.state.rgb_nightlight_color_mode = "marquee"
+        assert self.run_in_loop(obj.set_rgb_nightlight, power=False) is True
+        assert self._sent_rgb_data()["colorMode"] == "marquee"
+        assert obj.state.rgb_nightlight_color_mode == "marquee"
+
     def test_rgb_state_normalizes_dimmed_read(self):
         """A dimmed API color is stored as a full-brightness base (max channel 255)."""
         from pyvesync.models.humidifier_models import RGBNightLight
@@ -381,6 +448,42 @@ class TestHumidifiers(TestBase):
         assert obj.state.rgb_nightlight_red == 0
         assert obj.state.rgb_nightlight_green == 0
         assert obj.state.rgb_nightlight_blue == 0
+
+    @pytest.mark.parametrize(
+        ("device_type", "has_rgb"),
+        [
+            ("LUH-D301S-WUSR", True),
+            ("Dual200S", False),
+            ("LUH-D301S-WEU", False),
+            ("LUH-D301S-WJP", True),
+            ("LUH-D301S-KEUR", True),
+        ],
+    )
+    def test_dual_200s_rgb_nightlight_by_type(self, device_type, has_rgb):
+        """Only the Dual 200S types whose app screen has the RGB night light claim it."""
+        config = get_humidifier(device_type)
+        assert config is not None
+        assert config.model_name == "Dual 200S"
+        assert (HumidifierFeatures.RGB_NIGHTLIGHT in config.features) is has_rgb
+
+    def test_dual_200s_wusr_reads_rgb_nightlight(self):
+        """The night light in a real LUH-D301S-WUSR status response is parsed."""
+        obj = self.get_device("humidifiers", "LUH-D301S-WUSR")
+        self.mock_api.return_value = (
+            call_json_humidifiers.DETAILS_RESPONSES["LUH-D301S-WUSR"],
+            200,
+        )
+        self.run_in_loop(obj.update)
+        assert obj.supports_rgb_nightlight is True
+        assert obj.state.rgb_nightlight_status == "on"
+        assert obj.state.rgb_nightlight_color_mode == "color"
+        assert obj.state.rgb_nightlight_brightness == 78
+        # Stored at full brightness, so the largest channel is 255.
+        assert (
+            obj.state.rgb_nightlight_red,
+            obj.state.rgb_nightlight_green,
+            obj.state.rgb_nightlight_blue,
+        ) == (22, 255, 200)
 
     def _details_reporting_mode(self, setup_entry, raw_mode):
         """Return the device's details response with its mode field set to `raw_mode`."""

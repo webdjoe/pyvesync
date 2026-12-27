@@ -10,6 +10,7 @@
 ::: pyvesync.device_map
     options:
       show_root_heading: true
+      summary: true
       force_inspection: true
       members_order: source
       show_if_no_docstring: true

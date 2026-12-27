@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Annotated, TypeVar
+from typing import Annotated
 
 from mashumaro.config import BaseConfig
 from mashumaro.mixins.orjson import DataClassORJSONMixin
@@ -20,8 +20,6 @@ from pyvesync.models.bypass_models import (
     BypassV2InnerResult,
     RequestBypassV1,
 )
-
-T = TypeVar('T', bound='RequestWHOGYearlyEnergy')
 
 
 @dataclass

@@ -13,14 +13,29 @@ Some of the changes are:
 - Standardized the API for all device to follow a common naming convention.
 - Custom exceptions and error (code) handling for API responses.
 - `last_response` attribute on device instances to hold information on the last API response.
-- [`DeviceContainer`][pyvesync.device_container] object holds all devices in a mutable set structure with additional convenience methods and properties for managing devices. This is located in the `VeSync.devices` attribute.
+- [`DeviceContainer`][pyvesync.device_container.DeviceContainer] object holds all devices in a mutable set structure with additional convenience methods and properties for managing devices. This is located in the `VeSync.devices` attribute.
 - Custom exceptions for better error handling - [`VeSyncError`][pyvesync.utils.errors.VeSyncError], [`VeSyncAPIResponseError`][pyvesync.utils.errors.VeSyncAPIResponseError], [`VeSyncLoginError`][pyvesync.utils.errors.VeSyncLoginError], [`VeSyncRateLimitError`][pyvesync.utils.errors.VeSyncRateLimitError]
 - Device state has been separated from the device object and is now managed by the device specific subclasses of [`DeviceState`][pyvesync.base_devices.vesyncbasedevice.DeviceState]. The state object is located in the `state` attribute of the device object.
 - [`const`][pyvesync.const] module to hold all library constants.
 - [`device_map`][pyvesync.device_map] module holds all device type mappings and configuration.
-- Allow for the changing of regions and API base URL.
+- Support for the US and EU API regions. The region is chosen from the account's country code, and login switches to the account's region if the API reports that it is in the other one.
 
 If you submit a PR please ensure that it follows all conventions outlined in [CONTRIBUTING](./development/contributing.md).
+
+## Contents
+
+- [Asynchronous operation](#asynchronous-operation)
+- [VeSync Class Signature](#vesync-class-signature)
+- [Product Types](#product-types)
+- [Custom Exceptions](#custom-exceptions)
+- [Device Last Response Information](#device-last-response-information)
+- [Input Validation](#input-validation)
+- [Strong Typing with Mashumaro](#strong-typing-with-mashumaro)
+    - [Making API Calls](#making-api-calls)
+- [Device Container](#device-container)
+- [Device Base Classes](#device-base-classes)
+- [Device Configuration with device_map module](#device-configuration-with-device_map-module)
+- [Constants](#constants)
 
 ## Asynchronous operation
 
@@ -28,15 +43,11 @@ Library is now asynchronous, using aiohttp as a replacement for requests. The `p
 
 ```python
 import asyncio
-import aiohttp
 from pyvesync.vesync import VeSync
 
 async def main():
     async with VeSync("user", "password", country_code="US") as manager:
-        await manager.login()  # Still returns true
-        if not manager.enabled:
-            print("Not logged in.")
-            return
+        await manager.login()  # Returns True, or raises an exception if the login fails
         await manager.get_devices() # Instantiates supported devices in device list
         await manager.update() # Updates the state of all devices
 
@@ -57,14 +68,22 @@ async def main():
             # and other response information
 
 
-# Or use your own session
-session = aiohttp.ClientSession()
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+Or pass in your own session. The library does not close a session that is passed in, so create it with `async with`:
+
+```python
+import asyncio
+import aiohttp
+from pyvesync.vesync import VeSync
 
 async def main():
-    async with VeSync("user", "password", session=session) as manager:
-        await manager.login()
-        await manager.update()
-
+    async with aiohttp.ClientSession() as session:
+        async with VeSync("user", "password", session=session) as manager:
+            await manager.login()
+            await manager.update()
 
 
 if __name__ == "__main__":
@@ -105,19 +124,20 @@ VeSync(
     )
 ```
 
-The VeSync class no longer accepts `debug` as a constructor parameter. Instead, set the level of the `pyvesync` logger. `manager.debug` is a read-only property that reports whether debug logging is active:
+The VeSync class no longer accepts `debug` as a constructor parameter. Instead, set the level of the `pyvesync` logger, and configure a logging handler so the records are printed. `manager.debug` is a read-only property that reports whether debug logging was on at the last API call; the library checks the logger level before each request:
 
 ```python
 
 import logging
 vs_logger = logging.getLogger("pyvesync")
 vs_logger.setLevel(logging.DEBUG)
+logging.basicConfig()  # Send log records to the console
 ```
 
 ## Product Types
 
 There is a new nomenclature for product types that defines the device class. The
-`device.product_type` attribute defines the product type based on the VeSync API. The product type is used to determine the device class and module. The currently supported product types are:
+`device.product_type` attribute defines the product type, which comes from the library's [`device_map`][pyvesync.device_map]. The product type is used to determine the device class and module. The currently supported product types are:
 
 1. `outlet` - Outlet devices
 2. `switch` - Wall switches
@@ -132,22 +152,33 @@ See [Supported Devices](./supported_devices.md) for a complete list of supported
 
 ## Custom Exceptions
 
-Exceptions are no longer caught by the library and must be handled by the user. Exceptions are raised by server errors and aiohttp connection errors.
+Most exceptions are raised to the user and must be handled by the user. The custom exceptions inherit from `pyvesync.utils.errors.VeSyncError`.
 
-Errors that occur at the aiohttp level are raised automatically and propagated to the user. That means exceptions raised by aiohttp that inherit from `aiohttp.ClientError` are propagated.
+Connection errors and timeouts are raised as [VeSyncServerError][pyvesync.utils.errors.VeSyncServerError], with the aiohttp exception chained as its cause. An `aiohttp.ClientResponseError` is re-raised unchanged.
 
-When the connection to the VeSync API succeeds but returns an error code that prevents the library from functioning a custom exception inherited from `pyvesync.utils.errors.VeSyncError` is raised.
+Custom Exceptions that any API call can raise:
 
-Custom Exceptions raised by all API calls:
-
-- [VeSyncServerError][pyvesync.utils.errors.VeSyncServerError] - The API connected and returned a code indicated there is a server-side error.
+- [VeSyncServerError][pyvesync.utils.errors.VeSyncServerError] - The API returned a code indicating there is a server-side error, or the request could not reach the API or timed out.
 - [VeSyncRateLimitError][pyvesync.utils.errors.VeSyncRateLimitError] - The API's rate limit has been exceeded.
 - [VeSyncAPIStatusCodeError][pyvesync.utils.errors.VeSyncAPIStatusCodeError] - The API returned a non-200 status code.
-- [VeSyncAPIResponseError][pyvesync.utils.errors.VeSyncAPIResponseError] - The response from the API was not in an expected format.
+- [VeSyncTokenError][pyvesync.utils.errors.VeSyncTokenError] - The API rejected the token. The library first logs in again with the username and password and repeats the call once. The error is raised only if that login fails, the re-login limit has been reached, or the API rejects the new token too. See [Authentication](./authentication.md).
+- [VeSyncInvalidCredentialsError][pyvesync.utils.errors.VeSyncInvalidCredentialsError] - The API rejected the username or password.
+- [VeSyncTwoFactorRequiredError][pyvesync.utils.errors.VeSyncTwoFactorRequiredError] - Automatic re-login requires a second factor.
+- [VeSyncLoginError][pyvesync.utils.errors.VeSyncLoginError] - The two-factor challenge ended or was cleared while automatic re-login was paused.
 
-Login API Exceptions
+`login()` returns `True` or raises an exception. The following exceptions can occur during login or two-factor authentication.
 
-- [VeSyncLoginError][pyvesync.utils.errors.VeSyncLoginError] - The username or password is incorrect.
+- [VeSyncLoginError][pyvesync.utils.errors.VeSyncLoginError] - The login failed. Unexpected errors during login are also raised as `VeSyncLoginError`. `send_2fa_email_code()` and `complete_2fa_login()` propagate `VeSyncRateLimitError` and `VeSyncAPIStatusCodeError` directly.
+- [VeSyncInvalidCredentialsError][pyvesync.utils.errors.VeSyncInvalidCredentialsError] - A `VeSyncLoginError` raised when the username or password is incorrect. During an automatic re-login it also stops further re-logins until `login()` succeeds.
+- [VeSyncTwoFactorRequiredError][pyvesync.utils.errors.VeSyncTwoFactorRequiredError] - A `VeSyncLoginError` raised when login or automatic re-login requires a second factor. Automatic re-login pauses. Complete the challenge on the same manager or call `login()` to start over.
+- [VeSyncTwoFactorError][pyvesync.utils.errors.VeSyncTwoFactorError] - A `VeSyncLoginError` raised when VeSync rejects a two-factor verification request or challenge token. The `.reason` attribute holds a [`TwoFactorErrorReason`][pyvesync.utils.errors.TwoFactorErrorReason], and `.code` preserves the original API error code.
+- [VeSyncServerError][pyvesync.utils.errors.VeSyncServerError] - The API returned a server error, or could not be reached. `login()` also raises it for a non-200 status code or a rate limit.
+- [VeSyncAPIResponseError][pyvesync.utils.errors.VeSyncAPIResponseError] - Raised when `login()`, `send_2fa_email_code()`, `complete_2fa_login()`, `set_device_trust()`, `get_devices()`, or `check_firmware()` receives an invalid API response. `set_device_trust()` also raises it if VeSync rejects the trust request.
+
+Where errors are handled by the library:
+
+- `update_all_devices()`, which `update()` calls, logs errors for individual devices and continues with the others. If automatic re-login stops, it waits for all device updates to finish before raising the login error. It raises `VeSyncInvalidCredentialsError` for rejected credentials, `VeSyncTwoFactorRequiredError` for a pending challenge, or `VeSyncLoginError` if the challenge ended or was cleared.
+- Device methods return `False` when the API returns an error code for the device, and store the response information in `device.last_response`. The exceptions above are still raised.
 
 See [errors](./development/utils/errors.md) documentation for a complete list of error codes and exceptions.
 
@@ -158,11 +189,13 @@ If no exception is raised by the API, the response code and message of the last 
 ```python
 ResponseInfo(
     name="SUCCESS",
-    error_type="",
-    message="",
+    error_type=ErrorTypes.SUCCESS,
+    message="Success",
     critical_error=False,
     operational_error=False,
-    device_online=True
+    device_online=True,
+    code=0,
+    response_data={...},  # The API response
 )
 ```
 
@@ -234,9 +267,9 @@ Models for each device should be kept in the `pyvesync/models` folder with the a
 There are multiple levels to some requests with nested dictionaries. These must be defined in different classes:
 
 ```python
-# The ResponseESL100CWDeviceDetail inherits from ResponseCodeModel
+# The ResponseESL100CWDetail inherits from ResponseCodeModel
 @dataclass
-class ResponseESL100CWDeviceDetail(ResponseCodeModel):
+class ResponseESL100CWDetail(ResponseCodeModel):
     """Response model for Etekcity bulb details."""
     result: ResponseESL100CWDetailResult
 
@@ -244,8 +277,8 @@ class ResponseESL100CWDeviceDetail(ResponseCodeModel):
 @dataclass
 class ResponseESL100CWLight(ResponseBaseModel):
     """ESL100CW Tunable Bulb Device Detail Response."""
-    action: str
-    brightness: int = 0
+    brightness: int | None
+    action: str = 'on'
     colorTempe: int = 0
 
 
@@ -258,7 +291,7 @@ class ResponseESL100CWDetailResult(ResponseBaseModel):
 This model parses the following json response:
 
 ```python
-from pyvesync.models.bulb_models import ResponseESL100CWDeviceDetail
+from pyvesync.models.bulb_models import ResponseESL100CWDetail
 import orjson
 
 api_response = {
@@ -277,9 +310,9 @@ api_response = {
 }
 
 # Response will already be in bytes, so this is unnecessary
-response_bytes = orjson.dumps(api_response, options=orjson.OPT_NON_STR_KEYS)
+response_bytes = orjson.dumps(api_response, option=orjson.OPT_NON_STR_KEYS)
 
-response_model = ResponseESL100CWDeviceDetail.from_json(response_bytes)
+response_model = ResponseESL100CWDetail.from_json(response_bytes)
 
 result = response_model.result
 light_model = result.light
@@ -349,9 +382,9 @@ async def main():
 
         outlets = manager.devices.outlets  # list of VeSyncOutlet objects
         switches = manager.devices.switches # list of VeSyncSwitch objects
-        fans = manager.devices.fans  # list of VeSyncFan objects
+        fans = manager.devices.fans  # list of VeSyncFanBase objects
         bulbs = manager.devices.bulbs  # list of VeSyncBulb objects
-        humidifiers = manager.devices.humidifiers # VeSyncHumid objects
+        humidifiers = manager.devices.humidifiers # list of VeSyncHumidifier objects
         air_purifiers = manager.devices.air_purifiers # list of VeSyncPurifier objects
 
 

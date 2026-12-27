@@ -38,28 +38,24 @@ class OutletState(DeviceState):
         feature_map (OutletMap): The feature map for the device.
 
     Attributes:
-        active_time (int): Active time of device, defaults to None.
-        connection_status (str): Connection status of device.
         device (VeSyncOutlet): Device object.
-        device_status (str): Device status.
-        features (dict): Features of device.
-        last_update_ts (int): Last update timestamp of device, defaults to None.
+        current (float): Current reported by `VeSyncOutletWHOGPlug`.
+        currentUpperThreshold (float): Current protection threshold reported by
+            `VeSyncBSDOGPlug`.
         energy (float): Energy usage in kWh.
         monthly_history (ResponseEnergyResult): Monthly energy history.
         nightlight_automode (str): Nightlight automode status.
         nightlight_brightness (int): Nightlight brightness level.
         nightlight_status (str): Nightlight status.
         power (float): Power usage in Watts.
+        protectionStatus (str): Protection status. `VeSyncOutletWHOGPlug` sets 'on'
+            or 'off' from its voltage protection switch; `VeSyncBSDOGPlug` stores the
+            value the API returns.
         voltage (float): Voltage in Volts.
+        voltageUpperThreshold (float): Voltage protection threshold reported by
+            `VeSyncOutletWHOGPlug` and `VeSyncBSDOGPlug`.
         weekly_history (ResponseEnergyResult): Weekly energy history.
         yearly_history (ResponseEnergyResult): Yearly energy history.
-
-    Methods:
-        update_ts: Update last update timestamp.
-        to_dict: Dump state to JSON.
-        to_json: Dump state to JSON string.
-        to_jsonb: Dump state to JSON bytes.
-        as_tuple: Convert state to tuple of (name, value) tuples.
 
     Note:
         Not all attributes are available on all devices. Some attributes may be None or
@@ -145,12 +141,11 @@ class OutletState(DeviceState):
 
 
 class VeSyncOutlet(VeSyncBaseToggleDevice):
-    """Base class for Etekcity Outlets.
+    """Base class for VeSync outlets.
 
-    State is stored in the `state` attribute of the device.
-    This is only for holding state information and does not
-    contain any methods for controlling the device or retrieving
-    information from the API.
+    Declares the power, energy and nightlight methods shared by all outlets. The
+    classes in `pyvesync.devices.vesyncoutlet` implement them for each model. State
+    is stored in the `state` attribute of the device.
 
     Args:
         details (ResponseDeviceDetailsModel): The device details.
@@ -159,23 +154,8 @@ class VeSyncOutlet(VeSyncBaseToggleDevice):
 
     Attributes:
         state (OutletState): The state of the outlet.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
+        nightlight_modes (list[NightlightModes]): Nightlight modes the device
+            supports, from the device map.
     """
 
     __slots__ = ('_energy_intervals', 'nightlight_modes')
@@ -216,11 +196,13 @@ class VeSyncOutlet(VeSyncBaseToggleDevice):
         """Pull energy history from API.
 
         Args:
-            history_interval (str): The interval for the energy history,
-                options are 'getLastWeekEnergy', 'getLastMonthEnergy', 'getLastYearEnergy'
+            history_interval (str | EnergyIntervals): The interval for the energy
+                history: 'week', 'month' or 'year' (`EnergyIntervals`). It must be
+                one of the device's `energy_intervals` from the device map.
 
         Note:
-            Builds the state.<history_interval>_history attribute.
+            Sets the `state.weekly_history`, `state.monthly_history` or
+            `state.yearly_history` attribute.
         """
         if not self.supports_energy:
             logger.debug('Device does not support energy monitoring.')

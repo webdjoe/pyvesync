@@ -3,17 +3,23 @@
 - ``VeSyncAirFryer158``: CS137/CS158 (Bypass V1 API, times in minutes).
 - ``VeSyncTurboBlazeFryer``: CAF-DC601S (bypassV2 ``startCook``).
 - ``VeSyncDualBlazeFryer``: CAF-P583S (bypassV2 ``startCook``).
+- ``VeSyncDualBlazeFryerEU``: CAF-P583S-KEU (Dual Blaze, ``accountId`` key).
 - ``VeSyncAirFryer358``: CS358-AF (TurboBlaze protocol, preheat handoff).
 - ``VeSyncDualAirFryer``: CAF-TF101S / CAF-TF102S / CAF-DC111S (bypassV2
   ``startMultiCook``, two chambers).
 
 A successful command sets the chamber state locally from the request; it does
 not call ``update()``. Call ``update()`` to read what the device reports. A
-failed or unreadable poll logs and leaves the state unchanged. The CS137/CS158
-``end()``, ``stop()``, ``resume()`` and ``cook_from_preheat()`` choose the cook
-or preheat command from the last known state, which every successful command
-keeps in the phase it sent. The CS358 ``cook_from_preheat()`` sends
-``preheatCook`` only from ``PREHEAT_END``.
+poll answered with a device error code, or with a response that cannot be
+read, logs and leaves the cook state unchanged. Errors that
+``VeSync.async_call_api()`` raises (connection, HTTP status, token, credential,
+rate-limit and server errors) are not caught: ``update()`` and the control
+methods raise them. The CS137/CS158 ``end()``, ``stop()`` and ``resume()``
+choose the cook or preheat command from the last known state, which every
+successful command keeps in the phase it sent. Its ``cook_from_preheat()``
+sends only the cook command, and only from ``PREHEAT_END``; the CS358
+``cook_from_preheat()`` likewise sends ``preheatCook`` only from
+``PREHEAT_END``.
 """
 
 from __future__ import annotations
@@ -65,11 +71,11 @@ class VeSyncAirFryer158(VeSyncFryer):
 
     The API counts time in whole minutes, so times are truncated to the minute
     when sent, and a cook time under 60 seconds is rejected. ``stop()``,
-    ``resume()``, ``cook_from_preheat()`` and ``end()`` choose the cook or
-    preheat command from the last known state. ``stop()`` and ``resume()`` are
-    sent in any state (the cook command when not preheating), and every
-    successful command sets the state to the phase it sent, so the next
-    command matches.
+    ``resume()`` and ``end()`` choose the cook or preheat command from the
+    last known state. ``stop()`` and ``resume()`` are sent in any state (the
+    cook command when not preheating), and every successful command sets the
+    state to the phase it sent, so the next command matches.
+    ``cook_from_preheat()`` sends the cook command, only from ``PREHEAT_END``.
     A device whose config module is not in ``AIRFRYER_PID_MAP`` raises
     ``VeSyncError``, and the device container skips it with a warning.
 
@@ -81,21 +87,6 @@ class VeSyncAirFryer158(VeSyncFryer):
     Attributes:
         pid (str): Product ID from ``AIRFRYER_PID_MAP``, by config module.
         request_keys (tuple[str, ...]): Keys copied into every request body.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
     """
 
     __slots__ = (
@@ -531,7 +522,9 @@ class VeSyncTurboBlazeFryer(BypassV2Mixin, VeSyncFryer):
 
     Single chamber; times are in seconds. A preheat is sent only when the
     device map has the ``PREHEAT`` feature, otherwise ``preheat_time`` is
-    dropped with a debug log. ``stop()``, ``resume()`` and
+    dropped with a debug log. No preheat length is sent: a ``preheat_time``
+    above 0 only turns preheat on (``hasPreheat``, with ``preheatTemp`` set to
+    the cook temperature). ``stop()``, ``resume()`` and
     ``cook_from_preheat()`` are not implemented and return False. The reported
     ``currentTemp`` is in Celsius and is converted to ``temp_unit``. A local
     ``set_mode()`` does not set ``state.recipe``. A failed poll, an unknown
@@ -575,6 +568,30 @@ class VeSyncTurboBlazeFryer(BypassV2Mixin, VeSyncFryer):
             self._cook_request_dict(recipe, ready_start=ready_start)
         )
 
+    def _current_temp_from_api(self, current_temp: int | None) -> int | None:
+        """Convert the reported ``currentTemp`` to the device's ``temp_unit``.
+
+        ``currentTemp`` in the bypassV2 ``getAirfryerStatus`` response is the
+        hardware sensor reading, which the firmware always reports in Celsius
+        whatever the reported ``tempUnit``. ``tempUnit`` governs only the echoed
+        ``cookTemp`` / ``preheatTemp``. Converting lets consumers compare
+        ``cook_temp`` and ``current_temp`` directly.
+        """
+        if current_temp is not None and self.temp_unit == TemperatureUnits.FAHRENHEIT:
+            return round(
+                TemperatureUnits.to_fahrenheit(current_temp, TemperatureUnits.CELSIUS)
+            )
+        return current_temp
+
+    def _set_standby_state(self, resp_model: models.FryerTurboBlazeDetailResult) -> None:
+        """Set the standby state from a standby status response.
+
+        The DC601S and CS358-AF captures report ``currentTemp`` 0 in standby,
+        so the temperature is cleared with the rest of the cook values.
+        """
+        del resp_model
+        self.state.set_standby()
+
     async def get_details(self) -> None:
         resp = await self.call_bypassv2_api(
             payload_method='getAirfryerStatus',
@@ -599,7 +616,7 @@ class VeSyncTurboBlazeFryer(BypassV2Mixin, VeSyncFryer):
             resp_model.cookStatus == AirFryerCookStatus.STANDBY.value
             or not resp_model.stepArray
         ):
-            self.state.set_standby()
+            self._set_standby_state(resp_model)
             return
 
         if resp_model.cookStatus not in self.status_map:
@@ -621,18 +638,6 @@ class VeSyncTurboBlazeFryer(BypassV2Mixin, VeSyncFryer):
 
         cook_step = resp_model.stepArray[resp_model.stepIndex]
 
-        # currentTemp from the bypassV2 getAirfryerStatus response is the
-        # device's hardware sensor reading, which the firmware always
-        # reports in Celsius regardless of the reported tempUnit. The
-        # tempUnit field governs only the echoed cookTemp/preheatTemp
-        # values. Normalize so consumers can compare cook_temp and
-        # current_temp without a unit-aware crutch.
-        _current_temp = resp_model.currentTemp
-        if _current_temp is not None and self.temp_unit == TemperatureUnits.FAHRENHEIT:
-            _current_temp = round(
-                TemperatureUnits.to_fahrenheit(_current_temp, TemperatureUnits.CELSIUS)
-            )
-
         self.state_chamber_1.set_state(
             cook_status=self.status_map[resp_model.cookStatus],
             cook_time=cook_step.cookSetTime,
@@ -642,7 +647,7 @@ class VeSyncTurboBlazeFryer(BypassV2Mixin, VeSyncFryer):
             # preheatSetTime is 0 when the cook has no preheat step.
             preheat_set_time=resp_model.preheatSetTime or None,
             preheat_last_time=resp_model.preheatLastTime,
-            current_temp=_current_temp,
+            current_temp=self._current_temp_from_api(resp_model.currentTemp),
             recipe=cook_step.recipeName or None,
             total_last_time=resp_model.totalTimeRemaining,
         )
@@ -741,15 +746,25 @@ class VeSyncDualBlazeFryer(VeSyncTurboBlazeFryer):
     Uses the TurboBlaze bypassV2 protocol with the request shape from the
     CAF-P583S-KUS capture (2025-05-21): ``startCook`` data uses ``accountID``
     (not ``accountId``) and sends ``hasLinkage`` False, and every payload
-    carries ``subDeviceNo`` and ``subDeviceType``. The KEU variant has no
-    capture and is assumed to match. The P583S has no preheat, so
-    ``preheat_time`` is dropped with a debug log.
+    carries ``subDeviceNo`` and ``subDeviceType``. The KEU variant uses
+    ``VeSyncDualBlazeFryerEU``. The P583S has no preheat, so ``preheat_time``
+    is dropped with a debug log. Unlike the DC601S, it keeps ``current_temp``
+    in standby, because its standby response carries the sensor reading.
     """
 
     __slots__ = ()
 
     def _payload_update(self) -> dict | None:
         return dict(BYPASSV2_SUB_DEVICE_PAYLOAD)
+
+    def _set_standby_state(self, resp_model: models.FryerTurboBlazeDetailResult) -> None:
+        """Set the standby state and keep the reported temperature.
+
+        The P583S reports the sensor reading in standby too (KUS capture
+        2025-05-21: ``currentTemp`` 24 with no ``stepArray``; KEU report #619).
+        """
+        self.state.set_standby()
+        self.state.current_temp = self._current_temp_from_api(resp_model.currentTemp)
 
     def _build_cook_request(
         self, recipe: AirFryerPresetRecipe, *, ready_start: bool
@@ -758,6 +773,26 @@ class VeSyncDualBlazeFryer(VeSyncTurboBlazeFryer):
         cook_req['accountID'] = cook_req.pop('accountId')
         cook_req['hasLinkage'] = False
         return models.FryerDualBlazeRequestData.from_dict(cook_req)
+
+
+class VeSyncDualBlazeFryerEU(VeSyncDualBlazeFryer):
+    """Cosori Dual Blaze Air Fryer, EU variant (CAF-P583S-KEU).
+
+    Same as ``VeSyncDualBlazeFryer`` except that the ``startCook`` data uses
+    ``accountId``, as the TurboBlaze does. A hardware test on a CAF-P583S-KEU
+    (issue #619) got ``11000000 Invalid bypass parameter`` with ``accountID``
+    and a successful start with ``accountId``. ``hasLinkage`` False and the
+    ``subDeviceNo`` / ``subDeviceType`` payload keys are unchanged.
+    """
+
+    __slots__ = ()
+
+    def _build_cook_request(
+        self, recipe: AirFryerPresetRecipe, *, ready_start: bool
+    ) -> RequestBaseModel:
+        cook_req = self._cook_request_dict(recipe, ready_start=ready_start)
+        cook_req['hasLinkage'] = False
+        return models.FryerTurboBlazeRequestData.from_dict(cook_req)
 
 
 class VeSyncAirFryer358(VeSyncTurboBlazeFryer):
@@ -868,11 +903,10 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
     The device has no preheat API: ``preheat_time`` and a recipe's
     ``preheat_time`` are ignored. ``stop()`` / ``resume()`` send
     ``pauseWork`` / ``resumeWork`` on fryers with the ``RESUMABLE`` feature
-    (CAF-DC111S-AEU) and return False without a request on the others.
-    Pulling the basket out also pauses a cook, which triggers a ``cookStop``
-    or ``pullOut`` state. Pushing the basket back in resumes cooking
-    automatically. The status has no temperature reading, so
-    ``current_temp`` stays None.
+    (CAF-DC111S-AEU) and return False without a request on the others; a
+    paused chamber reports ``cookStop``. Pulling a basket out pauses that
+    chamber (``pullOut``) and pushing it back in resumes it. The status has no
+    temperature reading, so ``current_temp`` stays None.
 
     Args:
         details (ResponseDeviceDetailsModel): Device details.
@@ -880,8 +914,10 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
         feature_map (AirFryerMap): Device feature map.
 
     Attributes:
-        state_chamber_1 (FryerState): State for chamber 1 (left) or whole.
-        state_chamber_2 (FryerState): State for chamber 2 (right).
+        state_chamber_1 (FryerState): State for chamber 1 (left, or upper on
+            the DC111S) or the whole basket.
+        state_chamber_2 (FryerState): State for chamber 2 (right, or lower on
+            the DC111S).
         sync_chambers (bool): Read-only. True only for the app's Sync mode
             (``syncType`` 2). Set by ``update()``; a successful
             ``set_mode()`` / ``set_mode_from_recipe()`` sets it True for
@@ -1127,9 +1163,12 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
         """Pause cooking in a chamber (``pauseWork``).
 
         Needs the ``RESUMABLE`` feature. ``BOTH`` pauses both chambers in one
-        request. During a Sync cook the other chamber's ``HOLD`` wait stops
-        counting down too. The paused chamber reports ``cookStop`` and keeps
-        its remaining time. A ``READY`` chamber, which waits for the start
+        request. The paused chamber reports ``cookStop`` and keeps its
+        remaining time; locally it is set to ``COOK_STOP``. During a Sync
+        cook the device also stops the other chamber's ``HOLD`` wait, but
+        after pausing one chamber the held one stays ``HOLD`` locally and
+        keeps counting down until the next ``update()``; ``BOTH`` sets it to
+        ``COOK_STOP`` too. A ``READY`` chamber, which waits for the start
         button, stays ``READY`` locally: no capture shows a pause there.
 
         Args:
@@ -1346,6 +1385,18 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
         return await self._start_cook_configs(
             configs, AirFryerChamber.BOTH, sync_type, ready_start=ready_start
         )
+
+    async def quit_sync(self) -> bool:
+        if AirFryerFeatures.CHAMBER_MODES not in self.features:
+            return await super().quit_sync()
+        resp = await self.call_bypassv2_api(
+            payload_method='quitSyncFinish',
+            payload_update=dict(BYPASSV2_SUB_DEVICE_PAYLOAD),
+        )
+        if Helpers.process_dev_response(logger, 'quit_sync', self, resp) is None:
+            return False
+        self._set_reported_sync(False)
+        return True
 
     async def set_mode(  # noqa: PLR0913
         self,

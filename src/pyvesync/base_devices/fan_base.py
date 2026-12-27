@@ -28,24 +28,31 @@ class FanState(DeviceState):
 
 
     Attributes:
+        child_lock (bool): Child lock status.
         display_set_status (str): Display set status.
         display_status (str): Display status.
         displaying_type (str): Displaying type.
         fan_level (int): Fan level.
         fan_set_level (int): Fan set level.
-        humidity (int): Humidity level.
+        horizontal_oscillation_status (str): Horizontal oscillation status.
+        humidity (float): Humidity level.
         mode (str): Mode of device.
         mute_set_status (str): Mute set status.
         mute_status (str): Mute status.
+        oscillation_coordinates (OscillationCoordinates): Oscillation position
+            (`yaw` and `pitch`), None if not known.
+        oscillation_range (OscillationRange): Oscillation range (`left`, `right`,
+            `top`, `bottom`). Starts at zero on fans with
+            `FanFeatures.SET_OSCILLATION_RANGE`; None on other fans.
         oscillation_set_status (str): Oscillation set status.
         oscillation_status (str): Oscillation status.
         sleep_change_fan_level (str): Sleep change fan level.
         sleep_fallasleep_remain (str): Sleep fall asleep remain.
         sleep_oscillation_switch (str): Sleep oscillation switch.
         sleep_preference_type (str): Sleep preference type.
-        temperature (int): Temperature.
+        temperature (float): Temperature.
         thermal_comfort (int): Thermal comfort.
-        timer (Timer): Timer object.
+        vertical_oscillation_status (str): Vertical oscillation status.
     """
 
     __slots__ = (
@@ -132,15 +139,17 @@ class FanState(DeviceState):
 
 
 class VeSyncFanBase(VeSyncBaseToggleDevice):
-    """Base device for VeSync tower fans.
+    """Base device for VeSync tower and pedestal fans.
 
     Inherits from
     [VeSyncBaseToggleDevice][pyvesync.base_devices.vesyncbasedevice.VeSyncBaseToggleDevice]
     and [VeSyncBaseDevice][pyvesync.base_devices.vesyncbasedevice.VeSyncBaseDevice].
 
     Attributes:
+        state (FanState): The state of the fan.
         fan_levels (list[int]): Fan levels supported by device.
-        modes (list[str]): Modes supported by device.
+        modes (dict[str, str]): Modes supported by device, mapping the library mode
+            name to the value the API uses.
         sleep_preferences (list[str]): Sleep preferences supported by device.
     """
 
@@ -248,10 +257,10 @@ class VeSyncFanBase(VeSyncBaseToggleDevice):
 
     @abstractmethod
     async def set_fan_speed(self, speed: int | None = None) -> bool:
-        """Set Fan Fan Speed.
+        """Set Fan Speed.
 
         Args:
-            speed (int, optional): Fan speed level according to device specs.
+            speed (int, optional): Fan speed level, one of the device's `fan_levels`.
 
         Returns:
             bool: Success of request.

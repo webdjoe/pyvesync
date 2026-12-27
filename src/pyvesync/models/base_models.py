@@ -2,8 +2,8 @@
 
 These models are used to define the structure of the requests and
 responses from the API. They use Mashumaro for serialization and
-deserialization. The `DataClassConfigMixin` class sets default options
-for `orjson` and `Mashumaro`.
+deserialization. The `BaseModelConfig` class and the `Config` classes nested in
+the base models set the default options for `orjson` and `Mashumaro`.
 
 Note:
     Dataclasses should follow the naming convention of
@@ -11,8 +11,12 @@ Note:
     name.
 
 
-All models should inherit `ResponseBaseModel` or `RequestBaseModel`. Use
-[pyvesync.const][pyvesync.const] to set default values and import here.
+Request and response envelopes inherit `RequestBaseModel` or `ResponseBaseModel`
+(or `ResponseCodeModel`). The `result` models that the bypass helpers build
+inherit `BypassV1Result` or `BypassV2InnerResult` from
+[bypass_models][pyvesync.models.bypass_models], and nested objects inherit
+`DataClassORJSONMixin`. Use [pyvesync.const][pyvesync.const] to set default
+values and import here.
 
 Attributes are inherited from the [const][pyvesync.const] module for
 default values.
@@ -122,7 +126,10 @@ class DefaultValues:
 
 @dataclass
 class ResponseCodeModel(ResponseBaseModel):
-    """Model for the 'result' field in response."""
+    """Base model for a response envelope with `traceId`, `code` and `msg`.
+
+    Most response models add a `result` field to this class.
+    """
 
     traceId: str
     code: int

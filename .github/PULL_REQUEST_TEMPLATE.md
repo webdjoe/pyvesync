@@ -13,7 +13,7 @@ device behavior without real-hardware testing will be asked to change before rev
 
 ## Type of change
 
-<!-- This PR must be a SINGLE feature, fix, or edit. Pick one. -->
+<!-- Pick the type that describes this PR. -->
 
 - [ ] Bug fix (`fix:`)
 - [ ] New feature or device support (`feat:`)
@@ -22,17 +22,17 @@ device behavior without real-hardware testing will be asked to change before rev
 
 ## Checklist
 
-- [ ] This PR is a **single** feature, fix, or edit (not a bundle of unrelated changes).
+- [ ] This PR covers one feature, fix, or topic, with no unrelated changes.
 - [ ] The change follows the intended architecture (base class → device + API mixin → device map; state in `DeviceState`; models in `models/`; constants in `pyvesync.const`).
 - [ ] No API request/response fields were invented — all come from a real packet capture.
 - [ ] `ruff check`, `pylint`, `mypy`, and `pytest` pass locally.
-- [ ] Tests added/updated and API fixtures written (`pytest --write_api`) where relevant.
+- [ ] Tests added/updated and API fixtures written (`pytest src/tests/test_<type>.py --write_api`) where relevant.
 - [ ] Documentation updated if behavior or public API changed.
 
 ## Real-hardware verification
 
 <!-- Required for new device support and any change to device behavior.
-     Testing only through Home Assistant does NOT satisfy this. -->
+     Testing through Home Assistant on the physical device counts. -->
 
 - [ ] Tested on the physical device.
   - Model: `____`

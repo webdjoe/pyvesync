@@ -406,6 +406,8 @@ class VeSyncPedestalFan(BypassV2Mixin, VeSyncFanBase):
     ) -> bool:
         """Set vertical oscillation range.
 
+        This also turns vertical oscillation on.
+
         Args:
             top (int): Top range for oscillation.
             bottom (int): Bottom range for oscillation.
@@ -419,6 +421,8 @@ class VeSyncPedestalFan(BypassV2Mixin, VeSyncFanBase):
         self, *, left: int = 0, right: int = 0
     ) -> bool:
         """Set horizontal oscillation range.
+
+        This also turns horizontal oscillation on.
 
         Args:
             left (int): Left range for oscillation.

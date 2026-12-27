@@ -1,7 +1,7 @@
 """Data models for VeSync Fans.
 
-These models inherit from `ResponseBaseModel` and `RequestBaseModel` from the
-`base_models` module.
+The result models inherit from `BypassV2InnerResult` from the `bypass_models` module.
+Nested objects inherit from `DataClassORJSONMixin`.
 """
 
 from __future__ import annotations
@@ -39,12 +39,12 @@ class TowerFanResult(BypassV2InnerResult):
 
 @dataclass
 class FanSleepPreferences(DataClassORJSONMixin):
-    """Fan Sleep Preferences."""
+    """Base model for the fan `sleepPreference` field."""
 
 
 @dataclass
 class FanTowerSleepPreferences(FanSleepPreferences):
-    """Fan Sleep Preferences."""
+    """Tower fan `sleepPreference` field model."""
 
     sleepPreferenceType: str
     oscillationSwitch: int
@@ -54,7 +54,7 @@ class FanTowerSleepPreferences(FanSleepPreferences):
 
 @dataclass
 class FanPedestalSleepPreferences(FanSleepPreferences):
-    """Fan Sleep Preferences."""
+    """Pedestal fan `sleepPreference` field model."""
 
     sleepPreferenceType: str
     oscillationState: int

@@ -16,6 +16,13 @@ REDACTED = '##_REDACTED_##'
 SENSITIVE_BODY = {
     'email': 'user@example.com',
     'token': 'sample_tk',
+    'authorizeCode': 'sample_auth_code',
+    'bizToken': 'sample_challenge',
+    'verifiedEmail': 'verified@example.com',
+    'otpCode': '012345',
+    'emailCode': '654321',
+    'backupCode': '09817263',
+    'newBackupCode': '50736284',
     'accountID': 'sample_id',
     'cid': 'sample_cid',
     'uuid': 'sample_uuid',
@@ -49,6 +56,13 @@ def test_api_printer_redacts_key(redact_on, key):
     output = LibraryLogger.api_printer(SENSITIVE_BODY)
     assert SENSITIVE_BODY[key] not in output
     assert orjson.loads(output)[key] == REDACTED
+
+
+@pytest.mark.parametrize('value', ['ABCD 1234', 'AB"CD 1234', 'AB\\'])
+def test_api_printer_redacts_whole_value(redact_on, value):
+    """Spaces, quotes and backslashes don't end the redaction early."""
+    output = LibraryLogger.api_printer({'backupCode': value, 'method': 'authBy2fa'})
+    assert orjson.loads(output) == {'backupCode': REDACTED, 'method': 'authBy2fa'}
 
 
 def test_api_printer_keeps_values_when_redact_off(redact_off):
@@ -94,3 +108,35 @@ class TestLoginLogRedaction(TestBase):
         """The login debug message shows the email when redact is off."""
         self._login()
         assert f'Login successful for user: {TestDefaults.email}' in self.caplog.text
+
+
+class TestDeviceJsonRedaction(TestBase):
+    """Device to_json() hides the cid and device name only with redact=True."""
+
+    def test_to_json_redacted(self):
+        """redact=True replaces cid and device_name; to_dict() is not redacted."""
+        device = self.get_device('outlets', 'BSDOG01')
+        data = orjson.loads(device.to_json(redact=True))
+        data_b = orjson.loads(device.to_jsonb(state=False, indent=False, redact=True))
+        raw = device.to_dict()
+        assert data['cid'] == REDACTED
+        assert data['device_name'] == REDACTED
+        assert data_b['cid'] == REDACTED
+        assert data_b['device_name'] == REDACTED
+        assert data['model'] == device.device_type
+        assert raw['cid'] == device.cid
+        assert raw['device_name'] == device.device_name
+
+    def test_to_json_not_redacted_by_default(self):
+        """to_json() is not redacted by default, even while manager.redact is on."""
+        device = self.get_device('outlets', 'BSDOG01')
+        self.manager.redact = True
+        try:
+            data = orjson.loads(device.to_json())
+            data_b = orjson.loads(device.to_jsonb(state=False, indent=False))
+        finally:
+            self.manager.redact = False
+        assert data['cid'] == device.cid
+        assert data['device_name'] == device.device_name
+        assert data_b['cid'] == device.cid
+        assert data_b['device_name'] == device.device_name

@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.12", "3.13", "3.14"]
 
     steps:
       - uses: actions/checkout@v7
@@ -39,6 +39,11 @@ jobs:
         id: pylint
         run: |
           pylint src/pyvesync --output-format=text --reports=n
+        continue-on-error: true
+      - name: Type check with mypy
+        id: mypy
+        run: |
+          mypy src/pyvesync
         continue-on-error: true
       - name: Test with pytest
         id: pytest
@@ -62,6 +67,11 @@ jobs:
 
           if [ "${{ steps.pylint.outcome }}" = "failure" ]; then
             echo "::error::Pylint failed"
+            failed=true
+          fi
+
+          if [ "${{ steps.mypy.outcome }}" = "failure" ]; then
+            echo "::error::Mypy failed"
             failed=true
           fi
 

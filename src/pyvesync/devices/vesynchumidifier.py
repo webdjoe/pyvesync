@@ -16,6 +16,7 @@ from pyvesync.const import (
     ConnectionStatus,
     DeviceStatus,
     DryingModes,
+    RGBNightlightMode,
 )
 from pyvesync.models import humidifier_models as models
 from pyvesync.models.bypass_models import (
@@ -39,36 +40,15 @@ logger = logging.getLogger(__name__)
 class VeSyncHumid200300S(BypassV2Mixin, VeSyncHumidifier):
     """300S Humidifier Class.
 
-    Primary class for VeSync humidifier devices.
+    Class for the Classic 300S (LUH-A601S), Dual 200S (LUH-D301S), LV600S
+    (LUH-A602S) and OasisMist 4.5L (LUH-O451S, LUH-O601S) humidifiers. The
+    Classic 200S, OasisMist 1000S and LV600S (LUH-A603S) have their own
+    classes; the first two subclass this one.
 
     Args:
         details (ResponseDeviceDetailsModel): The device details.
         manager (VeSync): The manager object for API calls.
         feature_map (HumidifierMap): The feature map for the device.
-
-    Attributes:
-        state (HumidifierState): The state of the humidifier.
-        last_response (ResponseInfo): Last response info from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
-        mist_levels (list): List of mist levels.
-        mist_modes (list): List of mist modes.
-        target_minmax (tuple): Tuple of target min and max values.
-        warm_mist_levels (list): List of warm mist levels.
     """
 
     __slots__ = ()
@@ -232,7 +212,7 @@ class VeSyncHumid200300S(BypassV2Mixin, VeSyncHumidifier):
 
     @deprecated('Use turn_off_automatic_stop() instead.')
     async def automatic_stop_off(self) -> bool:
-        """Turn 200S/300S Humidifier automatic stop on."""
+        """Turn 200S/300S Humidifier automatic stop off."""
         return await self.toggle_automatic_stop(False)
 
     @deprecated('Use toggle_automatic_stop(toggle: bool) instead.')
@@ -336,8 +316,12 @@ class VeSyncHumid200300S(BypassV2Mixin, VeSyncHumidifier):
         red: int | None = None,
         green: int | None = None,
         blue: int | None = None,
+        color_mode: str | None = None,
     ) -> bool:
-        """Set RGB nightlight state and color.
+        """Set RGB nightlight state, color and color mode.
+
+        An argument left as None keeps the last known value from `state`, except
+        that a color given without a `color_mode` selects the solid color mode.
 
         Args:
             power: Turn nightlight on (True) or off (False).
@@ -346,6 +330,9 @@ class VeSyncHumid200300S(BypassV2Mixin, VeSyncHumidifier):
             red: Red color value (0-255).
             green: Green color value (0-255).
             blue: Blue color value (0-255).
+            color_mode: A `RGBNightlightMode` value: 'color' for one solid color
+                or 'marquee' to cycle through the colors. Other values are
+                rejected.
 
         Returns:
             bool: Success of request.
@@ -353,6 +340,19 @@ class VeSyncHumid200300S(BypassV2Mixin, VeSyncHumidifier):
         if not self.supports_rgb_nightlight:
             logger.warning('RGB Nightlight is not supported for %s', self.device_name)
             return False
+
+        if color_mode is not None:
+            if color_mode not in RGBNightlightMode:
+                logger.warning('Invalid RGB nightlight color mode - %s', color_mode)
+                return False
+            color_mode = RGBNightlightMode(color_mode).value
+        elif red is not None or green is not None or blue is not None:
+            # The VeSync app also leaves the cycling mode when a color is picked.
+            color_mode = RGBNightlightMode.COLOR.value
+        else:
+            color_mode = (
+                self.state.rgb_nightlight_color_mode or RGBNightlightMode.COLOR.value
+            )
 
         # API requires all fields, so use current state for any not provided.
         if power is not None:
@@ -386,7 +386,6 @@ class VeSyncHumid200300S(BypassV2Mixin, VeSyncHumidifier):
                 if self.state.rgb_nightlight_blue is not None
                 else 255
             )
-        color_mode = self.state.rgb_nightlight_color_mode or 'color'
 
         # Validate and reject rather than silently clamping bad input.
         if not Validators.validate_range(brightness, 0, 100):
@@ -521,30 +520,6 @@ class VeSyncHumid200S(VeSyncHumid200300S):
         details (ResponseDeviceDetailsModel): The device details.
         manager (VeSync): The manager object for API calls.
         feature_map (HumidifierMap): The feature map for the device.
-
-    Attributes:
-        state (HumidifierState): The state of the humidifier.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
-        mist_levels (list): List of mist levels.
-        mist_modes (list): List of mist modes.
-        target_minmax (tuple): Tuple of target min and max values.
-        warm_mist_levels (list): List of warm mist levels.
     """
 
     __slots__ = ()
@@ -582,30 +557,6 @@ class VeSyncSuperior6000S(BypassV2Mixin, VeSyncHumidifier):
         details (ResponseDeviceDetailsModel): The device details.
         manager (VeSync): The manager object for API calls.
         feature_map (HumidifierMap): The feature map for the device.
-
-    Attributes:
-        state (HumidifierState): The state of the humidifier.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
-        mist_levels (list): List of mist levels.
-        mist_modes (list): List of mist modes.
-        target_minmax (tuple): Tuple of target min and max values.
-        warm_mist_levels (list): List of warm mist levels.
     """
 
     __slots__ = ()
@@ -780,7 +731,7 @@ class VeSyncSuperior6000S(BypassV2Mixin, VeSyncHumidifier):
 
     async def toggle_child_lock(self, toggle: bool | None = None) -> bool:
         if toggle is None:
-            toggle = self.state.child_lock is True
+            toggle = not self.state.child_lock
 
         payload_data = {'childLockSwitch': int(toggle)}
         r_dict = await self.call_bypassv2_api('setChildLock', payload_data)
@@ -800,30 +751,6 @@ class VeSyncHumid1000S(VeSyncHumid200300S):
         details (ResponseDeviceDetailsModel): The device details.
         manager (VeSync): The manager object for API calls.
         feature_map (HumidifierMap): The feature map for the device.
-
-    Attributes:
-        state (HumidifierState): The state of the humidifier.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
-        mist_levels (list): List of mist levels.
-        mist_modes (list): List of mist modes.
-        target_minmax (tuple): Tuple of target min and max values.
-        warm_mist_levels (list): List of warm mist levels.
     """
 
     __slots__ = ()
@@ -1040,32 +967,12 @@ class VeSyncHumid1000S(VeSyncHumid200300S):
 
 
 class VeSyncSproutHumid(BypassV2Mixin, VeSyncHumidifier):
-    """VeSync Sprout Humidifier class.
+    """VeSync Sprout Humidifier class (LEH-B381S).
 
     Args:
         details (ResponseDeviceDetailsModel): The device details.
         manager (VeSync): The manager object for API calls.
         feature_map (HumidifierMap): The feature map for the device.
-
-    Attributes:
-        state (HumidifierState): The state of the humidifier.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
     """
 
     __slots__ = ()
@@ -1235,7 +1142,7 @@ class VeSyncSproutHumid(BypassV2Mixin, VeSyncHumidifier):
 
     async def toggle_child_lock(self, toggle: bool | None = None) -> bool:
         if toggle is None:
-            toggle = self.state.child_lock is True
+            toggle = not self.state.child_lock
 
         payload_data = {'childLockSwitch': int(toggle)}
         r_dict = await self.call_bypassv2_api('setChildLock', payload_data)
@@ -1336,30 +1243,6 @@ class VeSyncLV600S(BypassV2Mixin, VeSyncHumidifier):
         details (ResponseDeviceDetailsModel): The device details.
         manager (VeSync): The manager object for API calls.
         feature_map (HumidifierMap): The feature map for the device.
-
-    Attributes:
-        state (HumidifierState): The state of the humidifier.
-        last_response (ResponseInfo): Last response from API call.
-        manager (VeSync): Manager object for API calls.
-        device_name (str): Name of device.
-        device_image (str): URL for device image.
-        cid (str): Device ID.
-        connection_type (str): Connection type of device.
-        device_type (str): Type of device.
-        type (str): Type of device.
-        uuid (str): UUID of device, not always present.
-        config_module (str): Configuration module of device.
-        mac_id (str): MAC ID of device.
-        current_firm_version (str): Current firmware version of device.
-        device_region (str): Region of device. (US, EU, etc.)
-        pid (str): Product ID of device, pulled by some devices on update.
-        sub_device_no (int): Sub-device number of device.
-        product_type (str): Product type of device.
-        features (dict): Features of device.
-        mist_levels (list): List of mist levels.
-        mist_modes (list): List of mist modes.
-        target_minmax (tuple): Tuple of target min and max values.
-        warm_mist_levels (list): List of warm mist levels.
     """
 
     __slots__ = ()

@@ -357,12 +357,27 @@ HUMIDIFIER_DETAILS: dict[str, Any] = {
 It stores the innermost result that is passed to the DETAILS_RESPONSE variable where
 the full API response is built."""
 HUMIDIFIER_DETAILS["LUH-O451S-WUSR"] = deepcopy(HUMIDIFIER_DETAILS["LUH-O451S-WUS"])
+HUMIDIFIER_DETAILS["LUH-D301S-WUSR"] = deepcopy(HUMIDIFIER_DETAILS["Dual200S"])
+# Reported by a real LUH-D301S-WUSR (home-assistant/core#160387), which has no
+# `night_light_brightness`.
+del HUMIDIFIER_DETAILS["LUH-D301S-WUSR"]["night_light_brightness"]
+HUMIDIFIER_DETAILS["LUH-D301S-WUSR"]["rgbNightLight"] = {
+    "action": "on",
+    "colorMode": "color",
+    "speed": 0,
+    "brightness": 78,
+    "red": 17,
+    "green": 198,
+    "blue": 155,
+    "colorSliderLocation": 51,
+}
 
 
 DETAILS_RESPONSES = {
     "Classic300S": build_bypass_v2_response(inner_result=HUMIDIFIER_DETAILS["Classic300S"]),
     "Classic200S": build_bypass_v2_response(inner_result=HUMIDIFIER_DETAILS["Classic200S"]),
     "Dual200S": build_bypass_v2_response(inner_result=HUMIDIFIER_DETAILS["Dual200S"]),
+    "LUH-D301S-WUSR": build_bypass_v2_response(inner_result=HUMIDIFIER_DETAILS["LUH-D301S-WUSR"]),
     "LUH-A602S-WUS": build_bypass_v2_response(inner_result=HUMIDIFIER_DETAILS["LUH-A602S-WUS"]),
     "LUH-A603S-WUS": build_bypass_v2_response(inner_result=HUMIDIFIER_DETAILS["LUH-A603S-WUS"]),
     "LUH-O451S-WUS": build_bypass_v2_response(inner_result=HUMIDIFIER_DETAILS["LUH-O451S-WUS"]),
@@ -389,6 +404,7 @@ METHOD_RESPONSES = {
     "Classic300S": deepcopy(FunctionResponsesV2),
     "Classic200S": deepcopy(FunctionResponsesV2),
     "Dual200S": deepcopy(FunctionResponsesV2),
+    "LUH-D301S-WUSR": deepcopy(FunctionResponsesV2),
     "LUH-A602S-WUS": deepcopy(FunctionResponsesV2),
     "LUH-A603S-WUS": deepcopy(FunctionResponsesV2),
     "LUH-O451S-WUS": deepcopy(FunctionResponsesV2),

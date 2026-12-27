@@ -1,8 +1,8 @@
 pytest
 requests
 pytest-cov
-ruff==0.17.6
-pylint
+ruff==0.17.8
+pylint>=3.3.9
 mypy
 pyyaml
 tox

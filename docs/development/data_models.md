@@ -1,25 +1,26 @@
 # Data Models
 
-Data models are used to strongly type and verify API request and response structure. All
-API calls require a data model to be passed in as a parameter. Each module in the `pyvesync.models` module is for a specific product type or API call.
+Data models are used to strongly type and verify API request and response structure. Responses are parsed into models and
+request bodies are built from request models. `async_call_api()` also accepts a plain dict, and most Bypass V2 request `data` payloads are still dicts that will be migrated to models. Each module in the `pyvesync.models` package is for a specific product type or API call.
 
 The dataclasses inherit from mashumaro's `DataClassORJSONMixin` which allows for easy serialization and deserialization of the data models, as well as providing a discriminator for subclasses.
 
 The `bypass_models` module contains the generic request and response models for both the Bypass V1 and Bypass V2 API calls.
 
-- [Data Models](#data-models)
-  - [Data Models Module](#data-models-module)
-  - [Base Models](#base-models)
-  - [BypassV2 Models](#bypassv2-models)
-  - [VeSync General API Models](#vesync-general-api-models)
-  - [Bulb Models](#bulb-models)
-  - [Fan Models](#fan-models)
-  - [Humidifier Models](#humidifier-models)
-  - [Outlet Models](#outlet-models)
-  - [Purifier Models](#purifier-models)
-  - [Switch Models](#switch-models)
-  - [Fryer Models](#fryer-models)
-  - [Thermostat Models](#thermostat-models)
+## Contents
+
+- [Data Models Module](#data-models-module)
+- [Base Models](#base-models)
+- [Bypass Models](#bypass-models)
+- [VeSync General API Models](#vesync-general-api-models)
+- [Bulb Models](#bulb-models)
+- [Fan Models](#fan-models)
+- [Humidifier Models](#humidifier-models)
+- [Outlet Models](#outlet-models)
+- [Purifier Models](#purifier-models)
+- [Switch Models](#switch-models)
+- [Fryer Models](#fryer-models)
+- [Thermostat Models](#thermostat-models)
 
 ## Data Models Module
 
@@ -44,16 +45,11 @@ The `bypass_models` module contains the generic request and response models for 
         inherited_members: false
         show_source: true
         filters:
-        - "!Config"
+        - "!^Config$"
         - "!^__.*"
         - "!^_.*"
-        - "!IntFlag"
-        - "!StrFlag"
-        - "!RGB"
-        - "!Color"
-        - "!HSV"
 
-## BypassV2 Models
+## Bypass Models
 
 ::: pyvesync.models.bypass_models
     options:
@@ -67,14 +63,9 @@ The `bypass_models` module contains the generic request and response models for 
         inherited_members: false
         show_source: true
         filters:
-        - "!Config"
+        - "!^Config$"
         - "!^__.*"
         - "!^_.*"
-        - "!IntFlag"
-        - "!StrFlag"
-        - "!RGB"
-        - "!Color"
-        - "!HSV"
 
 ## VeSync General API Models
 
@@ -90,14 +81,9 @@ The `bypass_models` module contains the generic request and response models for 
         inherited_members: false
         show_source: true
         filters:
-        - "!Config"
+        - "!^Config$"
         - "!^__.*"
         - "!^_.*"
-        - "!IntFlag"
-        - "!StrFlag"
-        - "!RGB"
-        - "!Color"
-        - "!HSV"
 
 ## Bulb Models
 
@@ -113,14 +99,9 @@ The `bypass_models` module contains the generic request and response models for 
         inherited_members: false
         show_source: true
         filters:
-        - "!Config"
+        - "!^Config$"
         - "!^__.*"
         - "!^_.*"
-        - "!IntFlag"
-        - "!StrFlag"
-        - "!RGB"
-        - "!Color"
-        - "!HSV"
 
 ## Fan Models
 
@@ -136,14 +117,9 @@ The `bypass_models` module contains the generic request and response models for 
         inherited_members: false
         show_source: true
         filters:
-        - "!Config"
+        - "!^Config$"
         - "!^__.*"
         - "!^_.*"
-        - "!IntFlag"
-        - "!StrFlag"
-        - "!RGB"
-        - "!Color"
-        - "!HSV"
 
 ## Humidifier Models
 
@@ -159,14 +135,9 @@ The `bypass_models` module contains the generic request and response models for 
         inherited_members: false
         show_source: true
         filters:
-        - "!Config"
+        - "!^Config$"
         - "!^__.*"
         - "!^_.*"
-        - "!IntFlag"
-        - "!StrFlag"
-        - "!RGB"
-        - "!Color"
-        - "!HSV"
 
 ## Outlet Models
 
@@ -182,14 +153,9 @@ The `bypass_models` module contains the generic request and response models for 
         inherited_members: false
         show_source: true
         filters:
-        - "!Config"
+        - "!^Config$"
         - "!^__.*"
         - "!^_.*"
-        - "!IntFlag"
-        - "!StrFlag"
-        - "!RGB"
-        - "!Color"
-        - "!HSV"
 
 ## Purifier Models
 
@@ -205,14 +171,9 @@ The `bypass_models` module contains the generic request and response models for 
         inherited_members: false
         show_source: true
         filters:
-        - "!Config"
+        - "!^Config$"
         - "!^__.*"
         - "!^_.*"
-        - "!IntFlag"
-        - "!StrFlag"
-        - "!RGB"
-        - "!Color"
-        - "!HSV"
 
 ## Switch Models
 
@@ -228,14 +189,9 @@ The `bypass_models` module contains the generic request and response models for 
         inherited_members: false
         show_source: true
         filters:
-        - "!Config"
+        - "!^Config$"
         - "!^__.*"
         - "!^_.*"
-        - "!IntFlag"
-        - "!StrFlag"
-        - "!RGB"
-        - "!Color"
-        - "!HSV"
 
 ## Fryer Models
 
@@ -251,14 +207,9 @@ The `bypass_models` module contains the generic request and response models for 
         inherited_members: false
         show_source: true
         filters:
-        - "!Config"
+        - "!^Config$"
         - "!^__.*"
         - "!^_.*"
-        - "!IntFlag"
-        - "!StrFlag"
-        - "!RGB"
-        - "!Color"
-        - "!HSV"
 
 ## Thermostat Models
 
@@ -274,11 +225,6 @@ The `bypass_models` module contains the generic request and response models for 
         inherited_members: false
         show_source: true
         filters:
-        - "!Config"
+        - "!^Config$"
         - "!^__.*"
         - "!^_.*"
-        - "!IntFlag"
-        - "!StrFlag"
-        - "!RGB"
-        - "!Color"
-        - "!HSV"
