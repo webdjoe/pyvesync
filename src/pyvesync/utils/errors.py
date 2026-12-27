@@ -906,11 +906,16 @@ class VeSyncError(Exception):
 
 
 class VeSyncLoginError(VeSyncError):
-    """Exception raised for login authentication errors."""
+    """Exception raised when login fails.
 
-    def __init__(self, msg: str) -> None:
-        """Initialize the exception with a message."""
+    Attributes:
+        code: Original API error code, or None if no numeric code is available.
+    """
+
+    def __init__(self, msg: str, *, code: int | None = None) -> None:
+        """Keep the API code separate from the exception message."""
         super().__init__(msg)
+        self.code = code
 
 
 @dataclass(frozen=True, slots=True)
@@ -998,14 +1003,12 @@ class VeSyncTwoFactorError(VeSyncLoginError):
     """VeSync rejected a verification request or its challenge token.
 
     Attributes:
-        code: Original API error code, or None if the code is not numeric.
         reason: The verification failure as a `TwoFactorErrorReason`.
     """
 
     def __init__(self, error: ResponseInfo) -> None:
         """Classify the failure and preserve the API code and message."""
-        super().__init__(error.message)
-        self.code = error.code
+        super().__init__(error.message, code=error.code)
         self.reason: TwoFactorErrorReason = _TWO_FACTOR_ERROR_REASONS.get(
             error.name, TwoFactorErrorReason.UNKNOWN
         )
@@ -1100,7 +1103,7 @@ def raise_api_errors(error_info: ResponseInfo) -> None:
         case ErrorTypes.RATE_LIMIT:
             raise VeSyncRateLimitError
         case ErrorTypes.AUTHENTICATION:
-            raise VeSyncInvalidCredentialsError(error_info.message)
+            raise VeSyncInvalidCredentialsError(error_info.message, code=error_info.code)
         case ErrorTypes.SERVER_ERROR:
             msg = (
                 f'{error_info.message} - '

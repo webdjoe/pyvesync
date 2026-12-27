@@ -185,12 +185,24 @@ class RespLoginTokenResultModel(ResponseBaseModel):
     This class is referenced by the `ResponseLoginModel` class.
     """
 
-    accountID: str
+    accountID: str | None
     acceptLanguage: str
     countryCode: str
-    token: str
-    bizToken: str = ''
-    currentRegion: str = ''
+    token: str | None
+    bizToken: str | None = None
+    currentRegion: str | None = None
+
+    @classmethod
+    def __pre_deserialize__(cls, d: dict[str, Any]) -> dict[str, Any]:
+        """Validate login fields before mashumaro converts values to strings."""
+        for key in ('token', 'accountID', 'bizToken', 'currentRegion'):
+            value = d.get(key)
+            if value is not None and not isinstance(value, str):
+                raise TypeError('Expected a string in the login response')
+        country = d.get('countryCode')
+        if not isinstance(country, str) or not country.strip():
+            raise ValueError('Expected a non-empty country code')
+        return d
 
 
 @dataclass

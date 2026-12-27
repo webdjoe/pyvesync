@@ -168,7 +168,7 @@ Custom Exceptions that any API call can raise:
 
 `login()` returns `True` or raises an exception. The following exceptions can occur during login or two-factor authentication.
 
-- [VeSyncLoginError][pyvesync.utils.errors.VeSyncLoginError] - The login failed. Unexpected errors during login are also raised as `VeSyncLoginError`. `send_2fa_email_code()` and `complete_2fa_login()` propagate `VeSyncRateLimitError` and `VeSyncAPIStatusCodeError` directly.
+- [VeSyncLoginError][pyvesync.utils.errors.VeSyncLoginError] - The login failed. Unexpected errors during login are also raised as `VeSyncLoginError`. `send_2fa_email_code()` and `complete_2fa_login()` propagate `VeSyncRateLimitError` and `VeSyncAPIStatusCodeError` directly. `VeSyncLoginError.code` holds the original numeric API error code, or `None` if unavailable.
 - [VeSyncInvalidCredentialsError][pyvesync.utils.errors.VeSyncInvalidCredentialsError] - A `VeSyncLoginError` raised when the username or password is incorrect. During an automatic re-login it also stops further re-logins until `login()` succeeds.
 - [VeSyncTwoFactorRequiredError][pyvesync.utils.errors.VeSyncTwoFactorRequiredError] - A `VeSyncLoginError` raised when login or automatic re-login requires a second factor. Automatic re-login pauses. Complete the challenge on the same manager or call `login()` to start over.
 - [VeSyncTwoFactorError][pyvesync.utils.errors.VeSyncTwoFactorError] - A `VeSyncLoginError` raised when VeSync rejects a two-factor verification request or challenge token. The `.reason` attribute holds a [`TwoFactorErrorReason`][pyvesync.utils.errors.TwoFactorErrorReason], and `.code` preserves the original API error code.

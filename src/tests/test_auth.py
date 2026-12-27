@@ -13,6 +13,7 @@ import asyncio
 import copy
 import logging
 import threading
+from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
 
@@ -108,10 +109,10 @@ def login_success(token: str = NEW_TOKEN) -> dict:
     return resp
 
 
-def cross_region() -> dict:
-    """Token exchange response telling a US login that the account is in EU."""
+def cross_region(region: object = 'EU') -> dict:
+    """Token exchange response redirecting a US login to another region."""
     resp: dict = copy.deepcopy(LOGIN_RESPONSES.LOGIN_RESPONSE_CROSS_REGION)
-    resp['result'] = {**resp['result'], 'countryCode': 'DE', 'currentRegion': 'EU'}
+    resp['result'] = {**resp['result'], 'countryCode': 'DE', 'currentRegion': region}
     return resp
 
 
@@ -524,6 +525,29 @@ class TestLogin(AuthTestCase):
             self.run_in_loop(self.manager.login)
         assert len(self.requests) == len(responses)
 
+    @pytest.mark.parametrize(
+        ('code', 'error'),
+        [
+            pytest.param(-11201000, VeSyncInvalidCredentialsError, id='wrong password'),
+            pytest.param(-11201022, VeSyncInvalidCredentialsError, id='password suffix'),
+            pytest.param(-11202000, VeSyncInvalidCredentialsError, id='unknown account'),
+            pytest.param(-11247000, VeSyncLoginError, id='locked'),
+            pytest.param(-11248000, VeSyncLoginError, id='frozen'),
+            pytest.param(-11213000, VeSyncLoginError, id='too many attempts'),
+            pytest.param(UNKNOWN_ERROR_CODE, VeSyncLoginError, id='unknown'),
+        ],
+    )
+    def test_password_login_rejection_keeps_code(
+        self, code: int, error: type[VeSyncLoginError]
+    ) -> None:
+        """Password login preserves the API code and classifies credential errors."""
+        self.respond(call_json.response_body(code, 'Login denied'))
+        with pytest.raises(error) as exc:
+            self.run_in_loop(self.manager.login)
+        assert exc.type is error
+        assert exc.value.code == code
+        assert self.paths() == [AUTH_PATH]
+
     def test_login_connection_error_raises_server_error(self):
         """A login that can't reach the API raises `VeSyncServerError`.
 
@@ -580,6 +604,106 @@ class TestLogin(AuthTestCase):
             self.run_in_loop(self.manager.login)
         assert isinstance(exc_info.value.__cause__, cause)
         assert len(self.requests) == len(responses)
+
+    @pytest.mark.parametrize('value', [None, '', '   ', True])
+    def test_cross_region_requires_change_token(self, value: object) -> None:
+        """An invalid region change token must not switch hosts or retry."""
+        previous = self.manager.output_credentials_dict()
+        redirect = cross_region()
+        redirect['result']['bizToken'] = value
+        self.respond(LOGIN_RESPONSES.GET_TOKEN_RESPONSE_SUCCESS, redirect)
+        with pytest.raises(VeSyncAPIResponseError):
+            self.run_in_loop(self.manager.login)
+        assert self.paths() == [AUTH_PATH, LOGIN_PATH]
+        assert self.manager.output_credentials_dict() == previous
+
+    def test_login_accepts_null_region(self) -> None:
+        """A successful exchange needs no redirect region."""
+        success = login_success()
+        success['result']['currentRegion'] = None
+        self.respond(LOGIN_RESPONSES.GET_TOKEN_RESPONSE_SUCCESS, success)
+        assert self.run_in_loop(self.manager.login) is True
+        assert self.manager.token == NEW_TOKEN
+        assert self.manager.current_region == 'US'
+
+    @pytest.mark.parametrize(
+        'region',
+        ['unknown', '', '   ', None, 1],
+        ids=['unmapped', 'empty', 'blank', 'null', 'numeric'],
+    )
+    def test_invalid_redirect_region_allows_new_login(self, region: object) -> None:
+        """An invalid redirect must leave the original host usable."""
+        previous = self.manager.output_credentials_dict()
+        self.respond(LOGIN_RESPONSES.GET_TOKEN_RESPONSE_SUCCESS, cross_region(region))
+        with pytest.raises(VeSyncAPIResponseError):
+            self.run_in_loop(self.manager.login)
+        assert self.manager.output_credentials_dict() == previous
+        assert self.paths() == [AUTH_PATH, LOGIN_PATH]
+
+        self.respond(LOGIN_RESPONSES.GET_TOKEN_RESPONSE_SUCCESS, login_success())
+        assert self.run_in_loop(self.manager.login) is True
+        assert [r['host'] for r in self.requests[-2:]] == [US_HOST, US_HOST]
+
+    @pytest.mark.parametrize(
+        ('failure', 'error'),
+        [
+            pytest.param(response(None, status=503), VeSyncServerError, id='http 503'),
+            pytest.param(response(RATE_LIMIT), VeSyncServerError, id='rate limit'),
+            pytest.param(
+                response(exchange_error(-11102000)), VeSyncServerError, id='server'
+            ),
+            pytest.param(response(TOKEN_ERROR), VeSyncLoginError, id='token'),
+            pytest.param(asyncio.CancelledError(), asyncio.CancelledError, id='cancelled'),
+        ],
+    )
+    def test_failed_redirect_allows_new_login(
+        self, failure: AiohttpMockSession | BaseException, error: type[BaseException]
+    ) -> None:
+        """After a failed EU exchange the next login uses the original US host."""
+        previous = self.manager.output_credentials_dict()
+        self.session.request.side_effect = [
+            response(LOGIN_RESPONSES.GET_TOKEN_RESPONSE_SUCCESS),
+            response(cross_region()),
+            failure,
+        ]
+        with pytest.raises(error):
+            self.run_in_loop(self.manager.login)
+        assert self.manager.output_credentials_dict() == previous
+
+        self.respond(LOGIN_RESPONSES.GET_TOKEN_RESPONSE_SUCCESS, login_success())
+        assert self.run_in_loop(self.manager.login) is True
+        assert [r['host'] for r in self.requests] == [
+            US_HOST, US_HOST, EU_HOST, US_HOST, US_HOST
+        ]
+
+    def test_failed_redirect_keeps_replacement_credentials(self) -> None:
+        """A failed retry must not restore the previous login's region."""
+
+        def responses() -> Iterator[AiohttpMockSession]:
+            yield response(LOGIN_RESPONSES.GET_TOKEN_RESPONSE_SUCCESS)
+            yield response(cross_region())
+            self.manager.set_credentials(NEW_TOKEN, 'replacement', 'FR', 'EU')
+            yield response(None, status=503)
+
+        self.session.request.side_effect = responses()
+        with pytest.raises(VeSyncServerError):
+            self.run_in_loop(self.manager.login)
+        assert self.requests[-1]['host'] == EU_HOST
+        assert self.manager.output_credentials_dict() == {
+            'token': NEW_TOKEN,
+            'account_id': 'replacement',
+            'country_code': 'FR',
+            'current_region': 'EU',
+        }
+
+    def test_malformed_exchange_response(self) -> None:
+        """A malformed login result raises without logging a warning or error."""
+        malformed = login_success()
+        malformed['result'] = None
+        self.respond(LOGIN_RESPONSES.GET_TOKEN_RESPONSE_SUCCESS, malformed)
+        with pytest.raises(VeSyncAPIResponseError):
+            self.run_in_loop(self.manager.login)
+        assert self.problems() == []
 
     def test_login_in_wrong_region_moves_to_the_account_region(self):
         """An EU account logging in as US repeats the exchange on the EU host."""
@@ -1135,6 +1259,50 @@ class TestTwoFactorLogin(AuthTestCase):
         assert self.manager.auth.new_backup_code is None
 
     @pytest.mark.parametrize(
+        ('args', 'new_backup_code'),
+        [
+            pytest.param((), None, id='password'),
+            pytest.param(('123456', 'otp'), None, id='otp'),
+            pytest.param(
+                ('09817263', 'backupCode'), TestDefaults.new_backup_code, id='backup'
+            ),
+        ],
+    )
+    @pytest.mark.parametrize(
+        'expired',
+        [
+            pytest.param(exchange_error(-11265129), id='with result'),
+            pytest.param(
+                call_json.response_body(-11265000, 'login temporary auth code expired'),
+                id='without result',
+            ),
+        ],
+    )
+    def test_expired_login_authorization_code(
+        self, args: tuple[str, ...], new_backup_code: str | None, expired: dict
+    ) -> None:
+        """An expired exchange code does not mark the password as invalid."""
+        if args:
+            self.start_challenge()
+            verified = copy.deepcopy(LOGIN_RESPONSES.TWO_FACTOR_SUCCESS)
+            verified['result']['newBackupCode'] = new_backup_code
+            self.respond(verified, expired)
+            login = self.manager.complete_2fa_login
+        else:
+            self.respond(LOGIN_RESPONSES.GET_TOKEN_RESPONSE_SUCCESS, expired)
+            login = self.manager.login
+
+        with pytest.raises(
+            VeSyncLoginError, match='Login authorization code expired'
+        ) as exc:
+            self.run_in_loop(login, *args)
+        assert exc.type is VeSyncLoginError
+        assert exc.value.code == expired['code']
+        assert self.paths()[-1] == LOGIN_PATH
+        assert self.manager.auth.pending_2fa is None
+        assert self.manager.auth.new_backup_code == new_backup_code
+
+    @pytest.mark.parametrize(
         ('body', 'error'),
         [
             (exchange_error(-11102000), VeSyncServerError),
@@ -1146,13 +1314,16 @@ class TestTwoFactorLogin(AuthTestCase):
                 exchange_error(LOGIN_RESPONSES.LOGIN_RESPONSE_CROSS_REGION['code']),
                 VeSyncAPIResponseError,
             ),
+            (cross_region(None), VeSyncAPIResponseError),
+            (cross_region('unknown'), VeSyncAPIResponseError),
         ],
-        ids=['server error', 'null result', 'missing region'],
+        ids=['server error', 'null result', 'missing region', 'null region', 'unmapped'],
     )
     def test_exchange_failure_retires_challenge_and_keeps_backup_code(
         self, body: dict, error: type[Exception]
     ) -> None:
         """Failed exchange leaves the replacement backup code available."""
+        previous = self.manager.output_credentials_dict()
         self.start_challenge()
         verified = copy.deepcopy(LOGIN_RESPONSES.TWO_FACTOR_SUCCESS)
         verified['result']['newBackupCode'] = TestDefaults.new_backup_code
@@ -1160,6 +1331,7 @@ class TestTwoFactorLogin(AuthTestCase):
         with pytest.raises(error):
             self.run_in_loop(self.manager.complete_2fa_login, '09817263', 'backupCode')
         assert self.paths() == [AUTH_PATH, VERIFY_PATH, LOGIN_PATH]
+        assert self.manager.output_credentials_dict() == previous
         assert self.manager.auth.pending_2fa is None
         assert self.manager.auth.new_backup_code == TestDefaults.new_backup_code
         assert self.manager.enabled is False
@@ -1454,6 +1626,34 @@ class TestReauthenticate(AuthTestCase):
 
         data = orjson.loads(file_path.read_text(encoding='utf-8'))
         assert data['token'] == NEW_TOKEN
+
+    @pytest.mark.parametrize('field', ['token', 'accountID', 'countryCode'])
+    @pytest.mark.parametrize(
+        'value',
+        [None, '', '   ', {}, [], False],
+        ids=['null', 'empty', 'blank', 'object', 'list', 'boolean'],
+    )
+    def test_exchange_rejects_invalid_fields(self, field: str, value: object) -> None:
+        """Keep the previous credentials if the exchange result is malformed."""
+        self.manager.set_credentials(OLD_TOKEN, 'previous_id', 'CA', 'US')
+        previous = self.manager.output_credentials_dict()
+        invalid = login_success()
+        invalid['result'][field] = value
+        self.respond(LOGIN_RESPONSES.GET_TOKEN_RESPONSE_SUCCESS, invalid)
+        with pytest.raises(VeSyncAPIResponseError):
+            self.run_in_loop(self.manager.auth.reauthenticate)
+        assert self.manager.output_credentials_dict() == previous
+
+    def test_incomplete_exchange_after_region_change(self) -> None:
+        """A failed retry keeps the old credentials in their original region."""
+        previous = self.manager.output_credentials_dict()
+        invalid = login_success()
+        invalid['result']['token'] = None
+        self.respond(LOGIN_RESPONSES.GET_TOKEN_RESPONSE_SUCCESS, cross_region(), invalid)
+        with pytest.raises(VeSyncAPIResponseError):
+            self.run_in_loop(self.manager.auth.reauthenticate)
+        assert self.paths() == [AUTH_PATH, LOGIN_PATH, LOGIN_PATH]
+        assert self.manager.output_credentials_dict() == previous
 
     def test_failed_reauthenticate_keeps_the_old_credentials(self):
         """If the login fails, the old token stays so requests can still be built."""

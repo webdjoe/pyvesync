@@ -343,7 +343,7 @@ An `aiohttp.ClientResponseError` is re-raised unchanged. A response with any oth
 
 Login exceptions:
 
-- [`VeSyncLoginError`][pyvesync.utils.errors.VeSyncLoginError] - The login failed. `login()` returns `True` or raises; it does not return `False`.
+- [`VeSyncLoginError`][pyvesync.utils.errors.VeSyncLoginError] - The login failed. `login()` returns `True` or raises; it does not return `False`. `VeSyncLoginError.code` holds the original numeric API error code, or `None` if unavailable.
 - [`VeSyncInvalidCredentialsError`][pyvesync.utils.errors.VeSyncInvalidCredentialsError] - A subclass of `VeSyncLoginError`, raised when the username or password is incorrect.
 - [`VeSyncTwoFactorRequiredError`][pyvesync.utils.errors.VeSyncTwoFactorRequiredError] - A `VeSyncLoginError` raised when login or automatic re-login requires a second factor. Automatic re-login pauses. Complete the challenge on the same manager or call `login()` to start over.
 - [`VeSyncTwoFactorError`][pyvesync.utils.errors.VeSyncTwoFactorError] - A `VeSyncLoginError` raised when VeSync rejects a two-factor verification request or challenge token. The `.reason` attribute holds a [`TwoFactorErrorReason`][pyvesync.utils.errors.TwoFactorErrorReason], and `.code` preserves the original API error code.
