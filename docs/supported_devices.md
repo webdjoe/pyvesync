@@ -50,6 +50,7 @@ The VeSync API supports a variety of devices. The following is a list of devices
 6. Fans
       - [42" Tower Fan][pyvesync.devices.vesyncfan.VeSyncTowerFan]
       - [Pedestal Fan][pyvesync.devices.vesyncfan.VeSyncPedestalFan]
+      - [CoreBreeze 382S Pedestal Fan][pyvesync.devices.vesyncfan.VeSyncPedestalFan]
 7. Air Fryers
       - [CS137-AF][pyvesync.devices.vesynckitchen.VeSyncAirFryer158] - 3.7qt Air Fryer
       - [CS158-AF][pyvesync.devices.vesynckitchen.VeSyncAirFryer158] - 5.8qt Air Fryer
@@ -186,10 +187,14 @@ It has been verified on the OasisMist 4.5L (`LUH-O451S-WEU`) and the Dual 200S
 | ------ | ----- | ----- | ----- | ----- |
 | 42" Tower Fan | ✔ | | | ✔ |
 | Pedestal Fan | | ✔ | ✔ | |
+| CoreBreeze 382S Pedestal Fan | | ✔ (horizontal only) | ✔ | |
 
 The Pedestal Fan oscillates on two axes, each turned on and off separately
 with `toggle_horizontal_oscillation()` and `toggle_vertical_oscillation()`. Its
-`toggle_oscillation()` returns `False` without a request.
+`toggle_oscillation()` returns `False` without a request. The CoreBreeze 382S
+has only the horizontal axis: `supports_vertical_oscillation` is `False`, the
+fan rejects vertical commands, and `oscillation_status` follows the horizontal
+state.
 
 ### Air Fryers
 
