@@ -36,6 +36,7 @@ from pyvesync.models.purifier_models import (
     PurifierElevaResult,
     PurifierRH131Result,
     PurifierSproutResult,
+    PurifierV2AutoPreferenceData,
     PurifierV2EventTiming,
     PurifierV2TimerActionItems,
     PurifierV2TimerPayloadData,
@@ -632,8 +633,10 @@ class VeSyncAirBaseV2(VeSyncAirBypass):
                 preference,
             )
             return False
-        payload_data = {'autoPreference': preference, 'roomSize': room_size}
-        r_dict = await self.call_bypassv2_api('setAutoPreference', payload_data)
+        payload_data = PurifierV2AutoPreferenceData(
+            autoPreferenceType=preference, roomSize=room_size
+        )
+        r_dict = await self.call_bypassv2_api('setAutoPreference', payload_data.to_dict())
         r = Helpers.process_dev_response(_LOGGER, 'set_auto_preference', self, r_dict)
         if r is None:
             return False
