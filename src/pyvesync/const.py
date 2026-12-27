@@ -496,6 +496,18 @@ class ColorMode(StrEnum):
     COLOR = 'color'
 
 
+class RGBNightlightMode(StrEnum):
+    """Color modes of the humidifier RGB night light.
+
+    Attributes:
+        COLOR: One solid color.
+        MARQUEE: Cycles through the colors.
+    """
+
+    COLOR = 'color'
+    MARQUEE = 'marquee'
+
+
 # Purifier Constants
 
 
