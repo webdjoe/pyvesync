@@ -330,6 +330,14 @@ class PurifierV2EventTiming(RequestBaseModel):
     clkSec: int
 
 
+@dataclass
+class PurifierV2AutoPreferenceData(RequestBaseModel):
+    """Payload data of the camel-case `setAutoPreference` request."""
+
+    autoPreferenceType: str
+    roomSize: int
+
+
 # Internal Purifier Details Models
 
 

@@ -1263,8 +1263,8 @@ purifier_modules: list[PurifierMap] = [
         fan_levels=_ELEVA_FAN_LEVELS,
         features=_ELEVA_FEATURES,
         # Auto preference is not supported: the app's setAutoPreference request
-        # (autoPreferenceType) is not captured, and the Vital 200S body tried
-        # in issue #545 got inner code -1.
+        # is not captured for this model. The -1 in issue #545 was for a body with
+        # the wrong key (autoPreference, not autoPreferenceType; issue #685).
         auto_preferences=[],
         device_alias='Eleva 300X',
         model_display='LAP-C341S Series',
