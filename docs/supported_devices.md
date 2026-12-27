@@ -165,6 +165,7 @@ Health Protect includes turning the Quiet Period on and off. Only the Eleva
 | Classic 200S | | | | |
 | Classic 300S | ✔ | | | |
 | Dual 200S | | | | |
+| Dual 200S (LUH-D301S-WUSR) | | ✔ | | |
 | LV600S | | | ✔ | |
 | OasisMist 4.5L (LUH-O451S-WEU) | | ✔ | ✔ | |
 | OasisMist 4.5L (LUH-O451S-WUS / LUH-O451S-WUSR) | | | ✔ | |

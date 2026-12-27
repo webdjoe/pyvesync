@@ -31,7 +31,8 @@ from copy import deepcopy
 from dataclasses import asdict
 import pytest
 import pyvesync.const as const
-from pyvesync.const import HumidifierModes
+from pyvesync.const import HumidifierFeatures, HumidifierModes
+from pyvesync.device_map import get_humidifier
 from pyvesync.base_devices.humidifier_base import VeSyncHumidifier
 from base_test_cases import TestBase
 from utils import assert_test, parse_args
@@ -129,6 +130,9 @@ class TestHumidifiers(TestBase):
             ["set_nightlight_brightness", {"brightness": 50}],
         ],
         "LUH-O451S-WEU": [
+            ["set_rgb_nightlight", {"power": True, "brightness": 100, "red": 252, "green": 50, "blue": 0}],
+        ],
+        "LUH-D301S-WUSR": [
             ["set_rgb_nightlight", {"power": True, "brightness": 100, "red": 252, "green": 50, "blue": 0}],
         ],
     }
@@ -381,6 +385,42 @@ class TestHumidifiers(TestBase):
         assert obj.state.rgb_nightlight_red == 0
         assert obj.state.rgb_nightlight_green == 0
         assert obj.state.rgb_nightlight_blue == 0
+
+    @pytest.mark.parametrize(
+        ("device_type", "has_rgb"),
+        [
+            ("LUH-D301S-WUSR", True),
+            ("Dual200S", False),
+            ("LUH-D301S-WEU", False),
+            ("LUH-D301S-WJP", False),
+            ("LUH-D301S-KEUR", False),
+        ],
+    )
+    def test_dual_200s_rgb_nightlight_is_wusr_only(self, device_type, has_rgb):
+        """Only the Dual 200S type tested on a device claims the RGB night light."""
+        config = get_humidifier(device_type)
+        assert config is not None
+        assert config.model_name == "Dual 200S"
+        assert (HumidifierFeatures.RGB_NIGHTLIGHT in config.features) is has_rgb
+
+    def test_dual_200s_wusr_reads_rgb_nightlight(self):
+        """The night light in a real LUH-D301S-WUSR status response is parsed."""
+        obj = self.get_device("humidifiers", "LUH-D301S-WUSR")
+        self.mock_api.return_value = (
+            call_json_humidifiers.DETAILS_RESPONSES["LUH-D301S-WUSR"],
+            200,
+        )
+        self.run_in_loop(obj.update)
+        assert obj.supports_rgb_nightlight is True
+        assert obj.state.rgb_nightlight_status == "on"
+        assert obj.state.rgb_nightlight_color_mode == "color"
+        assert obj.state.rgb_nightlight_brightness == 78
+        # Stored at full brightness, so the largest channel is 255.
+        assert (
+            obj.state.rgb_nightlight_red,
+            obj.state.rgb_nightlight_green,
+            obj.state.rgb_nightlight_blue,
+        ) == (22, 255, 200)
 
     def _details_reporting_mode(self, setup_entry, raw_mode):
         """Return the device's details response with its mode field set to `raw_mode`."""
