@@ -519,3 +519,17 @@ class TestHumidifiers(TestBase):
             self.run_in_loop(obj.update)
         assert obj.state.mode is None
         assert "Unknown mist mode received: bogus" in self.caplog.text
+
+    def test_set_warm_level_zero_disables_warm_mist(self):
+        """Warm level 0 turns warm mist off, so warm_mist_enabled is False."""
+        self.mock_api.return_value = (build_bypass_v2_response(inner_result={}), 200)
+        obj = self.get_device("humidifiers", "LUH-A602S-WUS")
+        assert 0 in obj.warm_mist_levels
+        assert self.run_in_loop(obj.set_warm_level, 2) is True
+        assert obj.state.warm_mist_level == 2
+        assert obj.state.warm_mist_enabled is True
+        assert self.run_in_loop(obj.set_warm_level, 0) is True
+        sent = parse_args(self.mock_api)["json_object"]["payload"]["data"]
+        assert sent == {"type": "warm", "level": 0, "id": 0}
+        assert obj.state.warm_mist_level == 0
+        assert obj.state.warm_mist_enabled is False

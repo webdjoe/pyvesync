@@ -485,7 +485,7 @@ class VeSyncHumid200300S(BypassV2Mixin, VeSyncHumidifier):
             return False
 
         self.state.warm_mist_level = warm_level
-        self.state.warm_mist_enabled = True
+        self.state.warm_mist_enabled = warm_level > 0
         self.state.connection_status = ConnectionStatus.ONLINE
         return True
 
