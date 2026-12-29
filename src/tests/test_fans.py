@@ -32,7 +32,7 @@ import pyvesync.const as const
 from pyvesync.base_devices.fan_base import VeSyncFanBase
 from base_test_cases import TestBase
 from utils import assert_test, parse_args
-from defaults import TestDefaults
+from defaults import TestDefaults, build_bypass_v2_response
 import call_json_fans
 
 
@@ -232,3 +232,20 @@ class TestFans(TestBase):
         assert assert_test(
             method_call, all_kwargs, setup_entry, self.write_api, self.overwrite
         )
+
+    def test_tower_fan_toggle_display_sets_display_set_status(self):
+        """toggle_display() sends screenSwitch, so it updates display_set_status."""
+        self.mock_api.return_value = (build_bypass_v2_response(inner_result={}), 200)
+        fan_obj = self.get_device("fans", "LTF-F422S")
+        for toggle, expected in (
+            (False, const.DeviceStatus.OFF),
+            (True, const.DeviceStatus.ON),
+        ):
+            fan_obj.state.display_set_status = (
+                const.DeviceStatus.OFF if toggle else const.DeviceStatus.ON
+            )
+            assert self.run_in_loop(fan_obj.toggle_display, toggle) is True
+            sent = parse_args(self.mock_api)["json_object"]["payload"]["data"]
+            assert sent == {"screenSwitch": int(toggle)}
+            assert fan_obj.state.display_set_status == expected
+            assert fan_obj.state.display_status == expected
