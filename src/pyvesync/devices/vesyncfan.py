@@ -88,14 +88,14 @@ class VeSyncTowerFan(BypassV2Mixin, VeSyncFanBase):
             logger.warning('Invalid fan speed level used - %s', speed)
             return False
 
-        payload_data = {'manualSpeedLevel': speed, 'levelType': 'wind', 'levelIdx': 0}
+        payload_data = {'manualSpeedLevel': new_speed, 'levelType': 'wind', 'levelIdx': 0}
         r_dict = await self.call_bypassv2_api('setLevel', payload_data)
         r = Helpers.process_dev_response(logger, 'set_fan_speed', self, r_dict)
         if r is None:
             return False
 
-        self.state.fan_level = speed
-        self.state.fan_set_level = speed
+        self.state.fan_level = new_speed
+        self.state.fan_set_level = new_speed
         self.state.connection_status = ConnectionStatus.ONLINE
         return True
 
@@ -302,12 +302,12 @@ class VeSyncPedestalFan(BypassV2Mixin, VeSyncFanBase):
         if new_speed not in self.fan_levels:
             logger.warning('Invalid fan speed level used - %s', speed)
             return False
-        data = {'levelIdx': 0, 'levelType': 'wind', 'manualSpeedLevel': speed}
+        data = {'levelIdx': 0, 'levelType': 'wind', 'manualSpeedLevel': new_speed}
         r_dict = await self.call_bypassv2_api('setLevel', data)
         r = Helpers.process_dev_response(logger, 'set_fan_speed', self, r_dict)
         if r is None:
             return False
-        self.state.fan_level = speed
+        self.state.fan_level = new_speed
         self.state.connection_status = ConnectionStatus.ONLINE
         return True
 
