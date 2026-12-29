@@ -32,7 +32,7 @@ import pyvesync.const as const
 from pyvesync.base_devices.fan_base import VeSyncFanBase
 from base_test_cases import TestBase
 from utils import assert_test, parse_args
-from defaults import TestDefaults
+from defaults import TestDefaults, build_bypass_v2_response
 import call_json_fans
 
 
@@ -232,3 +232,15 @@ class TestFans(TestBase):
         assert assert_test(
             method_call, all_kwargs, setup_entry, self.write_api, self.overwrite
         )
+
+    def test_set_fan_speed_without_speed_steps_up(self):
+        """set_fan_speed() with no speed sends and stores the next level."""
+        self.mock_api.return_value = (build_bypass_v2_response(inner_result={}), 200)
+        for setup_entry in ("LTF-F422S", "LPF-R423S"):
+            fan_obj = self.get_device("fans", setup_entry)
+            levels = fan_obj.fan_levels
+            fan_obj.state.fan_level = levels[0]
+            assert self.run_in_loop(fan_obj.set_fan_speed) is True
+            sent = parse_args(self.mock_api)["json_object"]["payload"]["data"]
+            assert sent["manualSpeedLevel"] == levels[1]
+            assert fan_obj.state.fan_level == levels[1]
