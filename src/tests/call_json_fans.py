@@ -79,7 +79,7 @@ FAN_DETAILS: dict[str, dict] = {
         "muteSwitch": int(FanDefaults.mute_status),
         "muteState": int(FanDefaults.mute_status),
         "timerRemain": 0,
-        "temperature": FanDefaults.temperature_fan,
+        "temperature": int(FanDefaults.temperature_fan * 10),
         "sleepPreference": {
             "sleepPreferenceType": "default",
             "oscillationSwitch": int(FanDefaults.oscillation_status),

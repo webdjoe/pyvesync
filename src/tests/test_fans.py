@@ -146,6 +146,7 @@ class TestFans(TestBase):
         # Assert state is set correctly
         assert fan_obj.state.device_status == call_json_fans.FanDefaults.fan_status
         assert fan_obj.state.display_set_status == call_json_fans.FanDefaults.screen_status
+        assert fan_obj.state.temperature == call_json_fans.FanDefaults.temperature_fan
         if fan_obj.supports_oscillation:
             assert fan_obj.state.oscillation_status == call_json_fans.FanDefaults.oscillation_status
 
