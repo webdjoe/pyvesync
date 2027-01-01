@@ -24,9 +24,13 @@ from pyvesync.const import (
     TemperatureUnits,
     TimeUnits,
 )
+from pyvesync.models.base_models import numeric_info, setting, status
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from pyvesync import VeSync
+    from pyvesync.base_devices.vesyncbasedevice import Reading, StateField
     from pyvesync.device_map import AirFryerMap
     from pyvesync.models.vesync_models import ResponseDeviceDetailsModel
 
@@ -43,7 +47,8 @@ class FryerState(DeviceState):
 
     Times are in SECONDS, whatever the device's API uses; ``set_state()``
     converts API values with the device's ``convert_time_for_state()``.
-    Temperatures are in the device's ``temp_unit``.
+    State temperatures use the device's ``temp_unit`` at the time of the
+    update or command. For discovery, use each reading's optional ``unit``.
 
     Args:
         device (VeSyncFryer): The device object.
@@ -59,8 +64,8 @@ class FryerState(DeviceState):
         cook_mode (str | None): The API mode string of the current cook (for
             example ``'AirFry'`` or ``'poultry'``), not an ``AirFryerCookModes``
             key.
-        temp_unit (TemperatureUnits): Unit for all temperatures in this state
-            (read-through to the device's ``temp_unit``).
+        temp_unit (TemperatureUnits): The device's current temperature unit,
+            shared by both chambers.
         current_temp (int | None): The current temperature in ``temp_unit`` units.
         cook_set_temp (int | None): The set cooking temperature in ``temp_unit``
             units.
@@ -109,6 +114,8 @@ class FryerState(DeviceState):
 
     __slots__ = (
         '_cook_status',
+        '_cook_temp_unit',
+        '_current_temp_reading',
         'cook_last_time',
         'cook_mode',
         'cook_set_temp',
@@ -140,6 +147,8 @@ class FryerState(DeviceState):
         self.work_chamber: AirFryerChamber | None = None
         # Cooking state attributes
         self._cook_status: AirFryerCookStatus | None = None
+        self._current_temp_reading: tuple[int, TemperatureUnits | None] | None = None
+        self._cook_temp_unit: TemperatureUnits | None = feature_map.temp_unit
         self.current_temp: int | None = None
         self.cook_mode: str | None = None
         self.cook_set_temp: int | None = None
@@ -152,12 +161,78 @@ class FryerState(DeviceState):
         self.recipe: str | None = None
         self.ready_start: bool = False
 
+    def _state_fields(self) -> Iterator[StateField]:
+        yield from super()._state_fields()
+        yield (
+            'cook_mode',
+            setting(
+                [mode.api_mode for mode in self.device.cook_modes.values()],
+                writable=False,
+            ),
+        )
+        if self.device.is_dual_chamber and self.cook_status is not None:
+            yield 'sync_chambers', status()
+
+    def record_sensor_reading(self, celsius: int) -> None:
+        """Record the converted sensor reading for discovery."""
+        if self.current_temp is None:
+            return
+        # With missing or invalid tempUnit, expose the original Celsius reading
+        # while current_temp keeps using the device's unit.
+        unit = self.device.measurement_temp_unit
+        self._current_temp_reading = (
+            (celsius, TemperatureUnits.CELSIUS)
+            if unit is None
+            else (self.current_temp, unit)
+        )
+
+    def omit_current_temperature(self) -> None:
+        """Omit a missing sensor reading while retaining the legacy current_temp."""
+        self._current_temp_reading = None
+
+    def _readings(self) -> Iterator[Reading]:
+        current, current_unit = self._current_temp_reading or (None, None)
+        if self.current_temp is not None:
+            unit = f'°{current_unit.code.upper()}' if current_unit is not None else None
+            yield 'current_temp', current, numeric_info(unit)
+        target = self._cook_temp_unit
+        unit = f'°{target.code.upper()}' if target is not None else None
+        yield 'cook_set_temp', self.cook_set_temp, setting(unit=unit, writable=False)
+        yield 'cook_set_time', self.cook_set_time, setting(unit='s', writable=False)
+        if AirFryerFeatures.PREHEAT in self.features:
+            yield (
+                'preheat_set_time',
+                self.preheat_set_time,
+                setting(unit='s', writable=False),
+            )
+        if self.cook_status in RUNNING_STATUSES and self.last_timestamp is not None:
+            yield 'total_time_remaining', self.total_time_remaining, status(unit='s')
+
+    def _categories(self) -> Iterator[tuple[str, str | int, list[str | int]]]:
+        if self.cook_status is not None:
+            yield (
+                'cook_status',
+                self.cook_status,
+                list(
+                    dict.fromkeys(
+                        (*self.device.status_map.values(), AirFryerCookStatus.STANDBY)
+                    )
+                ),
+            )
+        if (
+            self.device.is_dual_chamber
+            and self is self.device.state_chamber_1
+            and self.work_chamber is not None
+        ):
+            yield 'work_chamber', self.work_chamber, list(self.device.supported_chambers)
+
     @property
     def temp_unit(self) -> TemperatureUnits:
-        """Return the unit for all temperatures in this state.
+        """Return the device-level temperature unit.
 
-        This is the device-level unit; all state temperatures
-        (``current_temp``, ``cook_set_temp``) are expressed in this unit.
+        ``current_temp`` and ``cook_set_temp`` use the device unit when set.
+        Changing it does not convert stored values. For discovered temperatures,
+        use the ``unit`` in each entry of ``readings`` when available.
         """
         return self.device.temp_unit
 
@@ -316,6 +391,8 @@ class FryerState(DeviceState):
         do not include all keys in every response depending on the status.
         """
         self.cook_status = AirFryerCookStatus.STANDBY
+        self._current_temp_reading = None
+        self._cook_temp_unit = None
         self.current_temp = None
         self.cook_set_temp = None
         self.cook_set_time = None
@@ -423,6 +500,7 @@ class FryerState(DeviceState):
         cook_time: int | None = None,
         cook_last_time: int | None = None,
         cook_temp: int | None = None,
+        command_unit: TemperatureUnits | None = None,
         cook_mode: str | None = None,
         preheat_set_time: int | None = None,
         preheat_last_time: int | None = None,
@@ -446,6 +524,8 @@ class FryerState(DeviceState):
             cook_last_time (int | None): The remaining cooking time in device units.
             cook_temp (int | None): The cooking temperature in the device's
                 ``temp_unit``.
+            command_unit (TemperatureUnits | None): Unit sent with a local cook
+                target. Status updates use the reported measurement unit.
             cook_mode (str | None): The cooking mode.
             preheat_set_time (int | None): The preheating time in device units.
             preheat_last_time (int | None): The remaining preheat time in device units.
@@ -460,6 +540,9 @@ class FryerState(DeviceState):
         if cook_status == AirFryerCookStatus.STANDBY:
             self.set_standby()
             return
+
+        if cook_temp is not None:
+            self._cook_temp_unit = command_unit or self.device.measurement_temp_unit
 
         if cook_status == AirFryerCookStatus.COOK_STOP:
             self.set_cook_stop_state(
@@ -524,6 +607,7 @@ class FryerState(DeviceState):
             self.cook_mode = cook_mode
         if current_temp is not None:
             self.current_temp = current_temp
+            self._current_temp_reading = current_temp, self.device.measurement_temp_unit
         if recipe is not None:
             self.recipe = recipe
 
@@ -587,6 +671,7 @@ class VeSyncFryer(VeSyncBaseDevice[FryerState]):
             ``update()``; a successful ``WHOLE`` start sets it to ``WHOLE``,
             any other start clears a ``WHOLE`` value, and ending ``WHOLE`` or
             ``BOTH`` clears it. Read from ``state_chamber_1``.
+        measurement_temp_unit (TemperatureUnits | None): Known unit for readings.
         temp_unit (TemperatureUnits): The device's current temperature unit
             (seeded from the device map, updated from the API on update()).
         temperature_step (int): The default mode's temperature step in the
@@ -600,6 +685,7 @@ class VeSyncFryer(VeSyncBaseDevice[FryerState]):
         '_temp_unit',
         'cook_modes',
         'default_preset',
+        'measurement_temp_unit',
         'state_chamber_1',
         'state_chamber_2',
         'status_map',
@@ -626,6 +712,7 @@ class VeSyncFryer(VeSyncBaseDevice[FryerState]):
         # Device map declares the model's unit; get_details() updates it
         # from the API response if the device reports a different unit.
         self._temp_unit: TemperatureUnits = feature_map.temp_unit
+        self.measurement_temp_unit: TemperatureUnits | None = feature_map.temp_unit
 
         # Set state to primary chamber (chamber 1) for base class compatibility
         self.state: FryerState = self.state_chamber_1
@@ -646,8 +733,13 @@ class VeSyncFryer(VeSyncBaseDevice[FryerState]):
             value (TemperatureUnits | str): The temperature unit
                 ('f'/'c'/'fahrenheit'/'celsius' or a TemperatureUnits member).
         """
+        # Commands retain the previous unit on error. Do not label new readings
+        # with that fallback or infer a unit from the first letter alone.
+        self.measurement_temp_unit = None
         try:
             self._temp_unit = TemperatureUnits.from_string(value)
+            if value.strip().lower() in (self._temp_unit.code, self._temp_unit.label):
+                self.measurement_temp_unit = self._temp_unit
         except ValueError:
             logger.warning(
                 'Invalid temperature unit %s for %s, keeping %s',
@@ -655,6 +747,13 @@ class VeSyncFryer(VeSyncBaseDevice[FryerState]):
                 self.device_name,
                 self._temp_unit.label,
             )
+
+    def _set_reported_temp_unit(self, value: str | None) -> None:
+        """Keep the command unit when a status omits the reading unit."""
+        if value:
+            self.temp_unit = value
+        else:
+            self.measurement_temp_unit = None
 
     @property
     def sync_chambers(self) -> bool:

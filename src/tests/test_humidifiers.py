@@ -137,6 +137,99 @@ class TestHumidifiers(TestBase):
         ],
     }
 
+    @pytest.mark.parametrize("entry", ["LEH-S601S", "LEH-B381S"])
+    def test_omitted_drying_mode(self, entry):
+        humidifier = self.get_device("humidifiers", entry)
+        details = deepcopy(call_json_humidifiers.HUMIDIFIER_DETAILS[entry])
+        details["dryingMode"]["dryingState"] = int(const.DryingModes.RUNNING)
+        self.mock_api.return_value = build_bypass_v2_response(inner_result=details), 200
+        self.run_in_loop(humidifier.update)
+        key = "drying_mode_time_remain"
+        assert humidifier.state.readings[key]["value"] == details["dryingMode"]["dryingRemain"]
+        del details["dryingMode"]
+        self.mock_api.return_value = build_bypass_v2_response(inner_result=details), 200
+        self.run_in_loop(humidifier.update)
+        assert key not in humidifier.state.readings
+        assert "drying_mode_auto_switch" not in humidifier.state.readings
+        if entry == "LEH-B381S":
+            assert humidifier.state.readings["water_lacks_drying_switch"]["value"] == (
+                const.DeviceStatus.from_int(details["waterShortageDryingSwitch"])
+            )
+
+    @pytest.mark.parametrize(
+        "entry, display_key",
+        [("Classic300S", "display"), ("Classic200S", "indicator_light_switch")],
+    )
+    def test_classic_configuration_fields(self, entry, display_key):
+        humidifier = self.get_device("humidifiers", entry)
+        details = dict(call_json_humidifiers.HUMIDIFIER_DETAILS[entry])
+        keys = {"display_set_status", "auto_target_humidity", "automatic_stop_config"}
+        for config, expected in (
+            ({display_key: False}, {"display_set_status": const.DeviceStatus.OFF}),
+            ({"auto_target_humidity": 0}, {"auto_target_humidity": 0}),
+            ({"automatic_stop": False}, {"automatic_stop_config": False}),
+            ({}, {}),
+        ):
+            details["configuration"] = config
+            self.mock_api.return_value = build_bypass_v2_response(inner_result=details), 200
+            self.run_in_loop(humidifier.update)
+            readings = humidifier.state.readings
+            assert {key: readings[key]["value"] for key in keys & readings.keys()} == expected
+
+    @pytest.mark.parametrize("entry", ["LUH-M101S-WEUR", "LEH-B381S"])
+    def test_status_countdown(self, entry):
+        device = self.get_device("humidifiers", entry)
+        details = dict(call_json_humidifiers.HUMIDIFIER_DETAILS[entry])
+        # Synthetic extra field for Sprout, whose model has no timerRemain.
+        for seconds in (120, 0):
+            details["timerRemain"] = seconds
+            self.mock_api.return_value = build_bypass_v2_response(inner_result=details), 200
+            self.run_in_loop(device.update)
+            assert device.state.timer is None
+            if seconds:
+                reading = device.state.readings["timer_remaining"]
+                assert 0 < reading["value"] <= seconds
+                assert reading["unit"] == "s"
+            else:
+                assert "timer_remaining" not in device.state.readings
+
+    @pytest.mark.parametrize(
+        "entry, level, switch",
+        [("LUH-O451S-WUS", "warm_level", "warm_enabled"),
+         ("LUH-A603S-WUS", "warmLevel", "warmPower")],
+    )
+    def test_optional_warm_mist(self, entry, level, switch):
+        device = self.get_device("humidifiers", entry)
+        details = dict(call_json_humidifiers.HUMIDIFIER_DETAILS[entry])
+        del details[level], details[switch]
+        for fields in ({level: 0, switch: False}, {level: 0}, {switch: False}, {}):
+            response = build_bypass_v2_response(inner_result=details | fields)
+            self.mock_api.return_value = response, 200
+            self.run_in_loop(device.update)
+            readings = device.state.readings
+            assert ("warm_mist_level" in readings) == (level in fields)
+            enabled = switch in fields and (level in fields or entry == "LUH-A603S-WUS")
+            assert ("warm_mist_enabled" in readings) == enabled
+            if enabled:
+                assert readings["warm_mist_enabled"]["value"] is False
+
+    def test_classic_optional_status(self):
+        humidifier = self.get_device("humidifiers", "Classic300S")
+        details = dict(call_json_humidifiers.HUMIDIFIER_DETAILS["Classic300S"])
+        for present in (True, False):
+            for key in ("humidity_high", "water_tank_lifted", "automatic_stop_reach_target"):
+                if present:
+                    details[key] = False
+                else:
+                    del details[key]
+            self.mock_api.return_value = build_bypass_v2_response(inner_result=details), 200
+            self.run_in_loop(humidifier.update)
+            readings = humidifier.state.readings
+            for key in ("humidity_high", "water_tank_lifted", "auto_stop_target_reached"):
+                assert (key in readings) is present
+                if present:
+                    assert readings[key]["value"] is False
+
     def test_details(self, setup_entry, method):
         """Test the device details API request and response.
 
@@ -169,6 +262,40 @@ class TestHumidifiers(TestBase):
 
         method_call = getattr(fan_obj, method)
         self.run_in_loop(method_call)
+
+        state = fan_obj.state
+        readings = state.readings
+        assert readings["humidity"]["value"] == state.humidity
+        assert readings["humidity"]["unit"] == "%"
+        assert readings["humidity"]["kind"] == "measurement"
+        assert readings["humidity"]["aggregation"] == "measurement"
+        assert readings["auto_target_humidity"]["kind"] == "setting"
+        assert readings["mist_level"]["kind"] == "status"
+        for key in ("display_status", "display_set_status"):
+            assert readings[key]["options"] == ["on", "off"]
+        if fan_obj.supports_rgb_nightlight:
+            assert readings["rgb_nightlight_color_mode"]["options"] == ["color", "marquee"]
+        assert readings["display_status"]["value"] == state.display_status
+        assert readings["mode"]["options"] == list(fan_obj.mist_modes)
+        assert readings["mist_virtual_level"]["kind"] == "setting"
+        assert readings["mist_virtual_level"]["options"] == fan_obj.mist_levels
+        for key in ("auto_target_humidity", "display_set_status", "automatic_stop_config"):
+            assert readings[key]["value"] == getattr(state, key)
+        if setup_entry in ("LEH-B381S", "LEH-S601S"):
+            assert readings["temperature"]["value"] == state.temperature
+        if setup_entry == "LEH-S601S":
+            assert readings["temperature"]["unit"] == "°F"
+        if setup_entry == "LEH-B381S":
+            assert "unit" not in readings["temperature"]
+            assert readings["hepa_filter_life"]["value"] == state.hepa_filter_life
+            assert readings["hepa_filter_life"]["unit"] == "%"
+        if fan_obj.supports_drying_mode:
+            assert "drying_mode_time_remain" not in readings
+            state.drying_mode_status = const.DryingModes.RUNNING
+            remaining = state.readings["drying_mode_time_remain"]
+            assert remaining["value"] == state.drying_mode_time_remain
+            assert remaining["unit"] == "s"
+            state.drying_mode_status = const.DryingModes.DONE
 
         # Test common purifier attributes
         assert fan_obj.state.device_status == const.DeviceStatus.ON

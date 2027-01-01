@@ -6,13 +6,14 @@ These models inherit from `ResponseBaseModel` and `RequestBaseModel` from the
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import orjson
 from mashumaro.config import BaseConfig
 
-from pyvesync.models.base_models import ResponseBaseModel, ResponseCodeModel
+from pyvesync.const import ON_OFF
+from pyvesync.models.base_models import ResponseBaseModel, ResponseCodeModel, setting
 from pyvesync.models.bypass_models import RequestBypassV1
 
 
@@ -37,9 +38,17 @@ class InternalDimmerDetailsResult(ResponseBaseModel):
     """Dimmer Details Result Dict."""
 
     devicename: str
-    brightness: int
-    indicatorlightStatus: str
-    rgbStatus: str
+    brightness: int = field(metadata=setting(unit='%', requires='supports_dimmable'))
+    indicatorlightStatus: str = field(
+        metadata=setting(
+            ON_OFF, name='indicator_status', requires='supports_indicator_light'
+        )
+    )
+    rgbStatus: str = field(
+        metadata=setting(
+            ON_OFF, name='backlight_status', requires='supports_backlight_color'
+        )
+    )
     rgbValue: DimmerRGB
     deviceStatus: str
     connectionStatus: str

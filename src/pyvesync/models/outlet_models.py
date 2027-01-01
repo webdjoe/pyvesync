@@ -9,11 +9,15 @@ from mashumaro.config import BaseConfig
 from mashumaro.mixins.orjson import DataClassORJSONMixin
 from mashumaro.types import Alias
 
+from pyvesync.const import ON_OFF
 from pyvesync.models.base_models import (
     DefaultValues,
     RequestBaseModel,
     ResponseBaseModel,
     ResponseCodeModel,
+    measurement,
+    setting,
+    status,
 )
 from pyvesync.models.bypass_models import (
     BypassV1Result,
@@ -27,10 +31,12 @@ class Response7AOutlet(ResponseBaseModel):
     """Response model for 7A outlet."""
 
     activeTime: int
-    energy: float
+    energy: float = field(
+        metadata=measurement(unit='kWh', aggregation='total_increasing')
+    )
     deviceStatus: str
-    power: float | str
-    voltage: float | str
+    power: float | str = field(metadata=measurement(unit='W'))
+    voltage: float | str = field(metadata=measurement(unit='V'))
 
 
 @dataclass
@@ -96,9 +102,11 @@ class ResponseESW03Details(BypassV1Result):
     activeTime: int
     deviceStatus: str
     connectionStatus: str
-    power: float | None = None
-    voltage: float | None = None
-    energy: float | None = None
+    power: float | None = field(default=None, metadata=measurement(unit='W'))
+    voltage: float | None = field(default=None, metadata=measurement(unit='V'))
+    energy: float | None = field(
+        default=None, metadata=measurement(unit='kWh', aggregation='total_increasing')
+    )
 
 
 @dataclass
@@ -126,12 +134,27 @@ class Response15AOutletResult(ResponseBaseModel):
     deviceStatus: str
     connectionStatus: str
     activeTime: int
-    power: float
-    voltage: float
-    energy: float | None = None
-    nightLightStatus: str | None = None
-    nightLightAutoMode: str | None = None
-    nightLightBrightness: int | None = None
+    power: float = field(metadata=measurement(unit='W'))
+    voltage: float = field(metadata=measurement(unit='V'))
+    energy: float | None = field(
+        default=None, metadata=measurement(unit='kWh', aggregation='total_increasing')
+    )
+    nightLightStatus: str | None = field(
+        default=None,
+        metadata=setting(
+            name='nightlight_status',
+            options_from='nightlight_modes',
+            requires='supports_nightlight',
+        ),
+    )
+    nightLightAutoMode: str | None = field(
+        default=None,
+        metadata=status(name='nightlight_automode', requires='supports_nightlight'),
+    )
+    nightLightBrightness: int | None = field(
+        default=None,
+        metadata=status(name='nightlight_brightness', requires='supports_nightlight'),
+    )
 
 
 @dataclass
@@ -200,9 +223,11 @@ class ResponseOutdoorOutletResult(ResponseBaseModel):
     deviceStatus: str
     connectionStatus: str
     activeTime: int
-    power: float
-    voltage: float
-    energy: float
+    power: float = field(metadata=measurement(unit='W'))
+    voltage: float = field(metadata=measurement(unit='V'))
+    energy: float = field(
+        metadata=measurement(unit='kWh', aggregation='total_increasing')
+    )
     subDevices: list[ResponseOutdoorSubDevices]
 
 
@@ -228,12 +253,18 @@ class ResponseWHOGResult(BypassV2InnerResult):
     """Response model for WHOG outlet."""
 
     enabled: bool
-    voltage: float | None = None
-    power: float | None = None
-    energy: float | None = None
-    current: float | None = None
-    highestVoltage: float | None = None
-    voltagePtStatus: bool | None = None
+    voltage: float | None = field(default=None, metadata=measurement(unit='V'))
+    power: float | None = field(default=None, metadata=measurement(unit='W'))
+    energy: float | None = field(
+        default=None, metadata=measurement(unit='kWh', aggregation='total_increasing')
+    )
+    current: float | None = field(default=None, metadata=measurement(unit='A'))
+    highestVoltage: float | None = field(
+        default=None, metadata=status(name='voltageUpperThreshold')
+    )
+    voltagePtStatus: bool | None = field(
+        default=None, metadata=status(ON_OFF, name='protectionStatus')
+    )
 
 
 @dataclass
@@ -241,12 +272,25 @@ class ResponseBSDGO1OutletResult(BypassV2InnerResult):
     """Response model for BSDGO1 outlet."""
 
     powerSwitch_1: int
-    realTimeVoltage: float | None = None
-    realTimePower: float | None = None
-    electricalEnergy: float | None = None
-    voltageUpperThreshold: float | None = None
-    protectionStatus: str | None = None
-    currentUpperThreshold: float | None = None
+    realTimeVoltage: float | None = field(
+        default=None, metadata=measurement('voltage', unit='V')
+    )
+    realTimePower: float | None = field(
+        default=None, metadata=measurement('power', unit='W')
+    )
+    electricalEnergy: float | None = field(
+        default=None,
+        metadata=measurement('energy', unit='kWh', aggregation='total_increasing'),
+    )
+    voltageUpperThreshold: float | None = field(
+        default=None, metadata=status(name='voltageUpperThreshold')
+    )
+    protectionStatus: str | None = field(
+        default=None, metadata=status(name='protectionStatus')
+    )
+    currentUpperThreshold: float | None = field(
+        default=None, metadata=status(name='currentUpperThreshold')
+    )
 
 
 @dataclass

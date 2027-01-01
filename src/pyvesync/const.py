@@ -331,6 +331,9 @@ class DeviceStatus(StrEnum):
         return cls.ON if value == 'true' else cls.OFF
 
 
+ON_OFF = (DeviceStatus.ON, DeviceStatus.OFF)
+
+
 class ConnectionStatus(StrEnum):
     """VeSync device connection status enum.
 

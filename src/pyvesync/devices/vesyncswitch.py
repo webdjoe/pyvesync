@@ -74,8 +74,9 @@ class VeSyncWallSwitch(BypassV1Mixin, VeSyncSwitch):
         if not isinstance(result, switch_models.InternalSwitchResult):
             _LOGGER.warning('Invalid response model for switch details')
             return
+        self.state.set_measurement_sources(result, raw=r['result'])
         self.state.device_status = result.deviceStatus
-        self.state.active_time = result.activeTime
+        self.state.set_active_time(result.activeTime)
         self.state.connection_status = result.connectionStatus
 
     async def toggle_switch(self, toggle: bool | None = None) -> bool:
@@ -202,6 +203,7 @@ class VeSyncDimmerSwitch(BypassV1Mixin, VeSyncSwitch):
             feature_map (SwitchMap): The feature map for the device.
         """
         super().__init__(details, manager, feature_map)
+        self.state.set_measurement_sources(switch_models.InternalDimmerDetailsResult)
 
     async def get_details(self) -> None:
         r_bytes = await self.call_bypassv1_api(
@@ -223,7 +225,10 @@ class VeSyncDimmerSwitch(BypassV1Mixin, VeSyncSwitch):
         if not isinstance(result, switch_models.InternalDimmerDetailsResult):
             _LOGGER.warning('Invalid response model for dimmer details')
             return
-        self.state.active_time = result.activeTime
+        self.state.set_measurement_sources(result, raw=r['result'])
+        self.state.set_active_time(
+            result.activeTime if 'activeTime' in r['result'] else None
+        )
         self.state.connection_status = result.connectionStatus
         self.state.brightness = result.brightness
         self.state.backlight_status = result.rgbStatus

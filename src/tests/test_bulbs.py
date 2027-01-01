@@ -28,7 +28,10 @@ See Also
 
 import logging
 import math
+from copy import deepcopy
 from dataclasses import asdict
+
+import pytest
 import pyvesync.const as const
 from pyvesync.utils.helpers import Converters
 from pyvesync.base_devices.bulb_base import VeSyncBulb
@@ -119,6 +122,58 @@ class TestBulbs(TestBase):
                     ]
     }
 
+    @pytest.mark.parametrize(
+        "entry, field, name",
+        [
+            ("ESL100", "brightNess", "brightness"),
+            ("ESL100MC", "brightness", "brightness"),
+            ("ESL100CW", "colorTempe", "color_temp"),
+            ("XYD0001", "brightness", "brightness"),
+            ("XYD0001", "colorTemp", "color_temp"),
+            ("XYD0001", "colorMode", "color_mode"),
+        ],
+    )
+    def test_unreported_setting(self, entry, field, name):
+        """Only reported values and successful writes become readings."""
+        bulb = self.get_device("bulbs", entry)
+        response = deepcopy(call_json_bulbs.DETAILS_RESPONSES[entry])
+        result = response["result"]
+        if entry == "ESL100CW":
+            result = result["light"]
+        elif entry != "ESL100":
+            result = result["result"]
+        self.mock_api.return_value = response, 200
+        if name != "color_mode":
+            result[field] = 0
+        self.run_in_loop(bulb.get_details)
+        assert bulb.state.readings[name]["value"] == result[field]
+
+        if entry == "ESL100":
+            result[field] = None
+        else:
+            del result[field]
+        self.run_in_loop(bulb.get_details)
+        assert getattr(bulb.state, name) == ("" if name == "color_mode" else 0)
+        assert name not in bulb.state.readings
+
+        if entry == "XYD0001":
+            return
+        method = "set_color_temp" if name == "color_temp" else "set_brightness"
+        self.mock_api.return_value = call_json_bulbs.METHOD_RESPONSES[entry][method], 200
+        self.run_in_loop(getattr(bulb, method), 42)
+        assert bulb.state.readings[name]["value"] == 42
+
+    def test_multicolor_action_updates_power(self):
+        """Use the reported action even when the previous state disagrees."""
+        bulb = self.get_device("bulbs", "ESL100MC")
+        response = deepcopy(call_json_bulbs.DETAILS_RESPONSES["ESL100MC"])
+        self.mock_api.return_value = response, 200
+        for action in ("off", "on"):
+            response["result"]["result"]["action"] = action
+            self.run_in_loop(bulb.get_details)
+            assert bulb.state.device_status is const.DeviceStatus(action)
+            assert bulb.state.readings["device_status"]["value"] == action
+
     def test_details(self, setup_entry, method):
         """Test the device details API request and response.
 
@@ -162,10 +217,16 @@ class TestBulbs(TestBase):
 
         # Assert device details match expected values
         assert bulb_obj.state.brightness == TestDefaults.brightness
+        assert bulb_obj.state.readings["brightness"]["writable"]
+        assert bulb_obj.state.readings["brightness"]["unit"] == "%"
         if bulb_obj.supports_multicolor:
             assert self._assert_color(bulb_obj)
+            mode = bulb_obj.state.readings["color_mode"]
+            assert mode["writable"] == (setup_entry != "ESL100MC")
+            assert mode["options"] == bulb_obj.state.color_modes
         if bulb_obj.supports_color_temp:
             assert bulb_obj.state.color_temp == TestDefaults.color_temp
+            assert bulb_obj.state.readings["color_temp"]["value"] == TestDefaults.color_temp
             assert bulb_obj.state.color_temp_kelvin == Converters.color_temp_pct_to_kelvin(TestDefaults.color_temp)
 
     def test_methods(self, setup_entry, method):
@@ -232,6 +293,9 @@ class TestBulbs(TestBase):
             self.run_in_loop(method_call, **method_kwargs)
         else:
             self.run_in_loop(method_call)
+
+        if method[0] == "set_brightness":
+            assert bulb_obj.state.readings["brightness"]["value"] == bulb_obj.state.brightness
 
         # Parse arguments from mock_api call into a dictionary
         all_kwargs = parse_args(self.mock_api)

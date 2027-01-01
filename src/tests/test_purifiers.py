@@ -227,6 +227,12 @@ class TestAirPurifiers(TestBase):
         assert fan_obj.state.device_status == const.DeviceStatus.ON
         assert fan_obj.state.mode == call_json_purifiers.PurifierDefaults.purifier_mode
         assert fan_obj.state.fan_level == call_json_purifiers.PurifierDefaults.fan_level
+        readings = fan_obj.state.readings
+        assert readings["fan_level"]["value"] == fan_obj.state.fan_level
+        assert readings["mode"]["options"] == list(fan_obj.modes)
+        if setup_entry in ("LV-PUR131S", "LV-RH131S"):
+            assert readings["fan_set_level"]["value"] == fan_obj.state.fan_set_level
+            assert readings["display_set_status"]["value"] == fan_obj.state.display_set_status
 
         # Parse mock_api args tuple from arg, kwargs to kwargs
         all_kwargs = parse_args(self.mock_api)
@@ -449,6 +455,37 @@ class TestCoreDetails(PurifierTestHelpers, TestBase):
 
     setup_entry = "Core200S"
 
+    @pytest.mark.parametrize("entry", ["Core300S", "LAP-V201S"])
+    def test_omitted_auto_preferences_and_command(self, entry):
+        device = self._update(setup_entry=entry)
+        assert device.state.readings["auto_room_size"]["value"] == 0
+        details = dict(call_json_purifiers.PURIFIER_DETAILS[entry])
+        if entry == "Core300S":
+            details["configuration"] = dict(details["configuration"])
+            del details["configuration"]["auto_preference"]
+        else:
+            del details["autoPreference"]
+        response = call_json_purifiers.build_bypass_v2_response(inner_result=details)
+        self.mock_api.return_value = response, 200
+        self.run_in_loop(device.update)
+        readings = device.state.readings
+        assert "auto_preference_type" not in readings
+        assert "auto_room_size" not in readings
+        assert "display_set_status" in readings
+        self._ok()
+        assert self.run_in_loop(device.set_auto_preference, "quiet", 600)
+        updated = device.state.readings
+        assert updated["auto_preference_type"]["value"] == "quiet"
+        assert updated["auto_room_size"]["value"] == 600
+        assert updated["fan_level"] == readings["fan_level"]
+
+    def test_unreported_set_level(self):
+        """The fallback zero for an absent levelNew is not a reported setting."""
+        state = self._update(call_json_purifiers.CORE200S_STATUS_NO_ERROR_CODE).state
+        assert state.fan_set_level == 0
+        assert "fan_set_level" not in state.readings
+        assert state.readings["fan_level"]["value"] == 1
+
     def test_status_without_device_error_code(self):
         """A Core200S status without `device_error_code` (issue #632) parses."""
         device = self._update(call_json_purifiers.CORE200S_STATUS_NO_ERROR_CODE)
@@ -487,6 +524,24 @@ class TestVitalPetPro(PurifierTestHelpers, TestBase):
     """
 
     setup_entry = "LAP-P501S"
+
+    def test_cached_child_lock_preference(self):
+        details = dict(call_json_purifiers.PURIFIER_DETAILS[self.setup_entry])
+        del details["childLockPreference"]
+        omitted = call_json_purifiers.build_bypass_v2_response(inner_result=details)
+        device = self._update(details)
+        assert not device.state.readings["child_lock"]["writable"]
+        assert not self.run_in_loop(device.toggle_child_lock, True)
+        self.mock_api.assert_not_called()
+        self.mock_api.return_value = self._status_response(), 200
+        self.run_in_loop(device.update)
+        self.mock_api.return_value = omitted, 200
+        self.run_in_loop(device.update)
+        assert device.state.readings["child_lock"]["writable"]
+        self._ok()
+        assert self.run_in_loop(device.toggle_child_lock, True)
+        assert self._sent_data()["childLockAutoSwitch"] == 0
+        assert self._sent_data()["childLockAutoSwitchTime"] == 60
 
     def test_details_state(self):
         """getPurifierStatus fields map to state."""
@@ -1379,6 +1434,132 @@ class TestEleva(PurifierTestHelpers, TestBase):
         assert state.timer is None
         assert state.buzzer_status is None
 
+    def test_measurement_updates(self):
+        """Missing optional readings disappear on the next successful update."""
+        device = self._device()
+        assert not any(
+            reading["kind"] in ("measurement", "category")
+            for reading in device.state.readings.values()
+        )
+        self.mock_api.return_value = (self._status_response(), 200)
+        self.run_in_loop(device.update)
+        first = device.state.readings
+        response = self._status_response(PM1=None, PM25=0, supportTrendType=5)
+        self.mock_api.return_value = (response, 200)
+        self.run_in_loop(device.update)
+        assert first["pm1"]["value"] == 1
+        updated = device.state.readings
+        assert "pm1" not in updated
+        assert updated["pm25"]["value"] == 0
+
+    @pytest.mark.filterwarnings("ignore::DeprecationWarning:inspect")
+    def test_measurements(self):
+        """Expose normalized readings from HAR #264 without duplicating diagnostics."""
+        state = self._update().state
+        readings = state.readings
+        assert {
+            name: (reading["value"], reading.get("unit"))
+            for name, reading in readings.items()
+            if reading["kind"] == "measurement"
+        } == {
+            "filter_life": (96, "%"),
+            "pm25": (2, "μg/m³"),
+            "pm1": (1, "μg/m³"),
+            "pm10": (3, "μg/m³"),
+            "aqi": (20, None),
+            "filter_remain_day": (686, "d"),
+            "carbon_filter_life": (86, "%"),
+            "pre_filter_life": (0, "%"),
+        }
+        assert state.aq_percent == readings["aqi"]["value"]
+        for key in ("display_status", "display_set_status", "light_detection_switch", "light_detection_status"):
+            assert readings[key]["options"] == ["on", "off"]
+        assert readings["display_status"]["kind"] == "status"
+        assert readings["display_set_status"]["writable"]
+        readings["display_status"]["options"].clear()
+        assert state.readings["display_status"]["options"] == ["on", "off"]
+        assert readings["pre_filter_life"] == {
+            "value": 0, "kind": "measurement", "unit": "%",
+            "aggregation": "measurement", "diagnostic": True,
+        }
+        assert readings["air_quality_string"]["kind"] == "category"
+        assert readings["air_quality_string"]["value"] == "excellent"
+        assert "excellent" in readings["air_quality_string"]["options"]
+        assert readings["fan_level"]["kind"] == "status"
+        assert readings["fan_set_level"]["writable"]
+        assert readings["mode"]["value"] in readings["mode"]["options"]
+        assert readings["child_lock"]["value"] is False
+        assert readings["child_lock"]["writable"]
+        assert readings["quiet_period_switch"]["writable"]
+        assert not readings["quiet_period_mode"]["writable"]
+        readings["air_quality_string"]["options"].clear()
+        readings["mode"]["options"].clear()
+        assert state.readings["mode"]["options"]
+        assert state.readings["air_quality_string"]["options"]
+        assert "readings" not in state.to_dict()
+        for name in ("measurements", "measurement_units", "categorical_readings"):
+            assert not hasattr(state, name)
+
+    def test_eleva_500_controls(self):
+        readings = self._update(setup_entry="LAP-C511S").state.readings
+        for name in ("quiet_period_mode", "quiet_period_start", "quiet_period_end"):
+            assert readings[name]["writable"]
+            assert readings[name]["kind"] == "setting"
+
+    def test_sprout_status_countdown(self):
+        entry = "LAP-B851S-WUS"
+        device = self._device(entry)
+        for seconds in (120, 0):
+            self.mock_api.return_value = self._status_response(entry, timerRemain=seconds), 200
+            self.run_in_loop(device.update)
+            assert device.state.timer is None
+            if seconds:
+                reading = device.state.readings["timer_remaining"]
+                assert 0 < reading["value"] <= seconds
+                assert reading["unit"] == "s"
+            else:
+                assert "timer_remaining" not in device.state.readings
+
+    def test_sprout_nightlight_model(self):
+        from pyvesync.models.purifier_models import PurifierNightlight, PurifierSproutResult
+
+        entry = "LAP-B851S-WUS"
+        details = call_json_purifiers.PURIFIER_DETAILS[entry]
+        model = PurifierSproutResult.from_dict(details)
+        model.nightlight = PurifierNightlight.from_dict(details["nightLight"])
+        device = self._device(entry)
+        device._set_state(model)
+        assert device.state.readings["nightlight_status"]["value"] == device.state.nightlight_status
+        assert device.state.readings["nightlight_brightness"]["value"] == model.nightlight.brightness
+        model.nightlight = None
+        device._set_state(model)
+        assert "nightlight_status" not in device.state.readings
+
+    def test_sprout_measurements(self):
+        """Sprout reports CO2 and humidity. Its temperature scale is unconfirmed."""
+        state = self._update(setup_entry="LAP-B851S-WUS").state
+        readings = state.readings
+        assert readings["co2"]["value"] == state.co2
+        assert readings["co2"]["unit"] == "ppm"
+        assert readings["humidity"]["value"] == state.humidity
+        assert readings["humidity"]["unit"] == "%"
+        assert "temperature" not in readings
+
+    def test_missing_air_quality_category(self):
+        entry = "LAP-B851S-WUS"
+        device = self._update(setup_entry=entry)
+        first = device.state.readings
+        self.mock_api.return_value = self._status_response(entry, AQLevel=None), 200
+        self.run_in_loop(device.update)
+        assert "air_quality_string" not in device.state.readings
+        assert "air_quality_string" in first
+
+    def test_percentage_is_not_aqi(self):
+        """Everest air quality percentages must never appear as numeric AQI."""
+        state = self._update(setup_entry="EL551S").state
+        assert state.aq_percent is not None
+        assert "aqi" not in state.readings
+
     def test_details_eu_state(self):
         """The EU status (issue #545): no group, Dynamic Sleep off, Quiet Period on."""
         state = self._update(call_json_purifiers.ELEVA_EU_STATUS).state
@@ -1561,6 +1742,15 @@ class TestEleva(PurifierTestHelpers, TestBase):
         assert self._sent_method() == "setAqiLight"
         assert self._sent_data() == {"mode": sent}
         assert device.state.aqi_light_mode == state
+
+    def test_set_unreported_aqi_light_mode(self):
+        details = dict(call_json_purifiers.PURIFIER_DETAILS[self.setup_entry])
+        del details["aqiLightMode"]
+        device = self._update(details)
+        assert "aqi_light_mode" not in device.state.readings
+        self._ok()
+        assert self.run_in_loop(device.set_aqi_light_mode, "dim") is True
+        assert device.state.readings["aqi_light_mode"]["value"] == "dim"
 
     def test_set_aqi_light_mode_invalid(self):
         """An unknown light ring mode sends nothing."""
@@ -1896,8 +2086,16 @@ class TestEleva500(PurifierTestHelpers, TestBase):
     def test_details_state(self):
         """The DERIVED 500X status maps to state, VOC and NO2 included."""
         state = self._update().state
-        assert state.voc == 400
-        assert state.no2 == 6
+        readings = state.readings
+        for name, reading in readings.items():
+            if reading["kind"] == "measurement":
+                assert type(reading["value"]) in (int, float), name
+        assert readings["air_quality_string"]["kind"] == "category"
+        assert readings["air_quality_string"]["value"] == state.air_quality_string
+        assert readings["voc"]["value"] == state.voc == 400
+        assert readings["no2"]["value"] == state.no2 == 6
+        assert "unit" not in readings["voc"]
+        assert "unit" not in readings["no2"]
         assert state.aq_percent == 150
         assert state.pm25 == 1
         assert state.mode == const.PurifierModes.MANUAL

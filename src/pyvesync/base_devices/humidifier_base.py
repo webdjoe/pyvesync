@@ -7,12 +7,25 @@ from abc import abstractmethod
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from pyvesync.base_devices.vesyncbasedevice import DeviceState, VeSyncBaseToggleDevice
-from pyvesync.const import DeviceStatus, DryingModes, HumidifierFeatures, HumidifierModes
+from pyvesync.base_devices.vesyncbasedevice import (
+    DeviceState,
+    VeSyncBaseToggleDevice,
+)
+from pyvesync.const import (
+    ON_OFF,
+    DeviceStatus,
+    DryingModes,
+    HumidifierFeatures,
+    HumidifierModes,
+)
+from pyvesync.models.base_models import setting, status
 from pyvesync.models.bypass_models import ResponseBaseModel
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from pyvesync import VeSync
+    from pyvesync.base_devices.vesyncbasedevice import Reading, StateField
     from pyvesync.device_map import HumidifierMap
     from pyvesync.models.humidifier_models import SproutBreathinglamp
     from pyvesync.models.vesync_models import ResponseDeviceDetailsModel
@@ -131,6 +144,7 @@ class HumidifierState(DeviceState):
             feature_map (HumidifierMap): The feature map for the device.
         """
         super().__init__(device, details, feature_map)
+        self.device: VeSyncHumidifier = device
         self.auto_stop_target_reached: bool = False
         self.auto_target_humidity: int | None = None
         self.automatic_stop_config: bool = False
@@ -167,6 +181,27 @@ class HumidifierState(DeviceState):
         self.water_lacks_drying_switch: str | None = None
         self.hepa_filter_life: int | None = None
         self.breathing_lamp: BreathingLampState | None = None
+
+    def _state_fields(self) -> Iterator[StateField]:
+        yield from super()._state_fields()
+        # Classic only updates the warm switch when the level is present.
+        if (
+            self.device.supports_warm_mist
+            and {'warm_level', 'warm_enabled'} <= self._reported
+        ):
+            yield 'warm_mist_enabled', status()
+        # Classic derives the switch from the reported brightness.
+        if self.device.supports_nightlight and 'night_light_brightness' in self._reported:
+            yield 'nightlight_status', setting(ON_OFF)
+
+    def _readings(self) -> Iterator[Reading]:
+        for reading in super()._readings():
+            if reading[0] == 'drying_mode_time_remain' and not (
+                HumidifierFeatures.DRYING_MODE in self.features
+                and self.drying_mode_running
+            ):
+                continue
+            yield reading
 
     @property
     def automatic_stop(self) -> bool:

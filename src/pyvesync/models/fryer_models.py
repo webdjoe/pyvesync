@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Annotated
+from typing import Annotated, Any
 
 from mashumaro.exceptions import MissingField
 from mashumaro.types import Discriminator
@@ -194,6 +194,11 @@ class FryerTurboBlazeDetailResult(BypassV2InnerResult):
     totalTimeRemaining: int
     currentTemp: int
     shakeStatus: int
+
+    @classmethod
+    def __pre_deserialize__(cls, d: dict[str, Any]) -> dict[str, Any]:
+        """Treat an omitted unit like a null unit without changing constructor order."""
+        return {'tempUnit': None, **d}
 
 
 @dataclass

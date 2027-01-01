@@ -52,6 +52,7 @@ class VeSyncAuraThermostat(BypassV2Mixin, VeSyncThermostat):
         self.state.fan_mode = ThermostatConst.FanMode(details.fanMode)
         self.state.temperature_unit = details.tempUnit
         self.state.temperature = details.temperature
+        self.state.set_measurement_sources(details)
         self.state.humidity = details.humidity
         self.state.heat_to_temp = details.heatToTemp
         self.state.cool_to_temp = details.coolToTemp

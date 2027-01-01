@@ -156,8 +156,14 @@ class TestSwitches(TestBase):
         # Assert device details match expected values
         if switch_obj.supports_dimmable:
             assert switch_obj.state.brightness == TestDefaults.brightness
+            assert switch_obj.state.readings["brightness"]["writable"]
+            assert switch_obj.state.readings["brightness"]["unit"] == "%"
             assert switch_obj.state.indicator_status == 'on'
             assert switch_obj.state.backlight_status == 'on'
+            for key in ("indicator_status", "backlight_status"):
+                assert switch_obj.state.readings[key]["options"] == ["on", "off"]
+                assert switch_obj.state.readings[key]["value"] == "on"
+                assert switch_obj.state.readings[key]["writable"]
             assert switch_obj.state.backlight_color is not None
             assert switch_obj.state.backlight_color.rgb.to_dict() == COLOR_DICT
         self.mock_api.reset_mock()

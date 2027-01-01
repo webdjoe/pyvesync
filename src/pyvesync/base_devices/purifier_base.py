@@ -8,8 +8,12 @@ from typing import TYPE_CHECKING
 
 from typing_extensions import deprecated
 
-from pyvesync.base_devices.vesyncbasedevice import DeviceState, VeSyncBaseToggleDevice
+from pyvesync.base_devices.vesyncbasedevice import (
+    DeviceState,
+    VeSyncBaseToggleDevice,
+)
 from pyvesync.const import (
+    ON_OFF,
     AirQualityLevel,
     DeviceStatus,
     NightlightModes,
@@ -19,9 +23,13 @@ from pyvesync.const import (
     PurifierModes,
     PurifierQuietPeriodMode,
 )
+from pyvesync.models.base_models import setting, status
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from pyvesync import VeSync
+    from pyvesync.base_devices.vesyncbasedevice import StateField
     from pyvesync.device_map import PurifierMap
     from pyvesync.models.vesync_models import ResponseDeviceDetailsModel
 
@@ -114,6 +122,8 @@ class PurifierState(DeviceState):
     Note:
         Not all attributes are supported by all models.
     """
+
+    device: VeSyncPurifier
 
     __slots__ = (
         '_air_quality_level',
@@ -223,6 +233,65 @@ class PurifierState(DeviceState):
         self.quiet_period_mode: str | None = None
         self.quiet_period_start: int | None = None
         self.quiet_period_end: int | None = None
+
+    @property
+    def _can_set_child_lock(self) -> bool:
+        """Vital Pet needs the child lock preference to send a change."""
+        return (
+            self.child_lock_auto_switch is not None
+            and self.child_lock_auto_time is not None
+        )
+
+    def _state_fields(self) -> Iterator[StateField]:
+        yield from super()._state_fields()
+        if not self._reported:
+            return
+        device = self.device
+        # Core and 131 report the running level here. On 131 it also sets manual speed.
+        if 'level' in self._reported:
+            yield 'fan_level', status()
+        # Both 131s use the same field for the display setting and actual status.
+        if self._reported & {'display', 'screenStatus'}:
+            yield 'display_status', status(ON_OFF)
+        if device.auto_mode_types:
+            yield 'auto_mode_type', setting(device.auto_mode_types)
+        # A successful command can set a mode omitted by the last poll.
+        if device.supports_aqi_light:
+            yield (
+                'aqi_light_mode',
+                setting([m.name.lower() for m in PurifierAqiLightMode]),
+            )
+        if device.supports_health_protect:
+            yield from self._health_fields()
+
+    def _health_fields(self) -> Iterator[StateField]:
+        switches = ('adaptive_start', 'dynamic_manual', 'dynamic_sleep')
+        ready = all(getattr(self, name) is not None for name in switches)
+        for name in switches:
+            yield name, setting(writable=ready)
+        yield (
+            'health_protect_profile',
+            setting(
+                [m.name.lower() for m in PurifierHealthProtectProfile], writable=ready
+            ),
+        )
+        has_mode = self.quiet_period_mode is not None
+        yield 'quiet_period_switch', setting(writable=has_mode)
+        can_edit = (
+            self.device.supports_quiet_period_mode
+            and self.quiet_period_switch is not None
+        )
+        yield (
+            'quiet_period_mode',
+            setting(
+                [m.name.lower() for m in PurifierQuietPeriodMode],
+                writable=can_edit
+                and self.quiet_period_start is not None
+                and self.quiet_period_end is not None,
+            ),
+        )
+        for name in ('quiet_period_start', 'quiet_period_end'):
+            yield name, setting(writable=can_edit and has_mode, unit='s')
 
     @property
     def air_quality_level(self) -> int | None:
