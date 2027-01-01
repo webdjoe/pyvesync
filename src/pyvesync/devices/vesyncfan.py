@@ -41,7 +41,7 @@ class VeSyncTowerFan(BypassV2Mixin, VeSyncFanBase):
         self.state.mode = self._reverse_modes.get(res.workMode)
         self.state.fan_level = res.fanSpeedLevel
         self.state.fan_set_level = res.manualSpeedLevel
-        self.state.temperature = res.temperature
+        self.state.temperature = res.temperature / 10
 
         self.state.mute_status = DeviceStatus.from_int(res.muteState)
         self.state.mute_set_status = DeviceStatus.from_int(res.muteSwitch)
