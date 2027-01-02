@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 from typing_extensions import deprecated
 
-from pyvesync.base_devices.purifier_base import VeSyncPurifier
+from pyvesync.base_devices.purifier_base import ElevaPurifierState, VeSyncPurifier
 from pyvesync.const import (
     DEFAULT_TIMER_ID,
     SECONDS_PER_DAY,
@@ -1316,9 +1316,15 @@ class VeSyncAirEleva(VeSyncAirTimerV2):  # pylint: disable=too-many-ancestors
         details (ResponseDeviceDetailsModel): Device details from the API.
         manager (VeSync): Instantiated VeSync object.
         feature_map (PurifierMap): Device map template.
+
+    Attributes:
+        state (ElevaPurifierState): State of the device.
     """
 
     __slots__ = ()
+
+    _state_class = ElevaPurifierState
+    state: ElevaPurifierState
 
     @staticmethod
     def _enum_name(enum_cls: type[IntEnum], value: int | None) -> str | None:
@@ -1360,6 +1366,13 @@ class VeSyncAirEleva(VeSyncAirTimerV2):  # pylint: disable=too-many-ancestors
         self.state.filter_remain_day = details.filterRemainDay
         self.state.carbon_filter_life = details.carbonFilterLifePercent
         self.state.pre_filter_life = details.preFilterLifePercent
+        self.state.pre_filter_last_clean_date = details.preFilterLastCleanDate
+        self.state.reset_filter_date = details.resetFilterDate
+        self.state.carbon_filter_reset_date = details.carbonFilterResetDate
+        self.state.total_clean_air = details.totalCleanAir
+        self.state.error_code = details.errorCode
+        self.state.error_codes = details.errorCodes
+        self.state.schedule_count = details.scheduleCount
         self.state.display_set_status = DeviceStatus.from_int(details.screenSwitch)
         self.state.display_status = DeviceStatus.from_int(details.screenState)
         self.state.child_lock = bool(details.childLockSwitch)

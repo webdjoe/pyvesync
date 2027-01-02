@@ -250,6 +250,19 @@ applies to both unless it says otherwise.
   does not send them. Filters: `state.filter_life`
   (HEPA), `state.carbon_filter_life`, `state.pre_filter_life` and
   `state.filter_remain_day`.
+- The US 300X status capture includes the following readings. Their
+  availability on the 500X is unverified.
+    - `state.pre_filter_last_clean_date` and `state.reset_filter_date` report
+      Unix seconds and preserve a reported zero. `state.carbon_filter_reset_date`
+      holds the raw value, which appears as zero in the capture. Its unit is
+      unverified. `state.total_clean_air` holds the raw value in unknown units.
+    - `state.error_code`, `state.error_codes` and `state.schedule_count` hold the
+      code, code list and schedule count from the last successful status response.
+    - Omitted optional fields read as `None`. The reported EU 300X status omits
+      `state.reset_filter_date` and `state.total_clean_air`.
+    - A nonzero integer `errorCode` causes the library to reject the status
+      response and keep the cached purifier readings. Check
+      `purifier.last_response.code` for the response error code.
 - `set_aqi_light_mode('bright')` or `set_aqi_light_mode('dim')` sets the light
   ring; `state.aqi_light_mode` holds the reported brightness.
 - Timers can only turn the purifier off. They use the shared

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from abc import abstractmethod
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from typing_extensions import deprecated
 
@@ -302,6 +302,49 @@ class PurifierState(DeviceState):
         return self.display_set_status
 
 
+class ElevaPurifierState(PurifierState):
+    """State readings reported by the Eleva family.
+
+    Attributes:
+        pre_filter_last_clean_date (int | None): Reported pre-filter cleaning time.
+        reset_filter_date (int | None): Reported filter reset time.
+        carbon_filter_reset_date (int | None): Raw carbon-filter reset value.
+            Captures show only zero, so the unit is unverified.
+        total_clean_air (int | None): Raw total clean air reading. Units are unknown.
+        error_code (int | None): Error code in the last successful status response.
+        error_codes (list[int] | None): Reported list of error codes.
+        schedule_count (int | None): Reported number of schedules.
+
+    The pre-filter cleaning and filter reset times are Unix seconds or zero.
+    """
+
+    __slots__ = (
+        'carbon_filter_reset_date',
+        'error_code',
+        'error_codes',
+        'pre_filter_last_clean_date',
+        'reset_filter_date',
+        'schedule_count',
+        'total_clean_air',
+    )
+
+    def __init__(
+        self,
+        device: VeSyncPurifier,
+        details: ResponseDeviceDetailsModel,
+        feature_map: PurifierMap,
+    ) -> None:
+        """Initialize Eleva status readings."""
+        super().__init__(device, details, feature_map)
+        self.pre_filter_last_clean_date: int | None = None
+        self.reset_filter_date: int | None = None
+        self.carbon_filter_reset_date: int | None = None
+        self.total_clean_air: int | None = None
+        self.error_code: int | None = None
+        self.error_codes: list[int] | None = None
+        self.schedule_count: int | None = None
+
+
 class VeSyncPurifier(VeSyncBaseToggleDevice):
     """Base device for vesync air purifiers.
 
@@ -327,6 +370,8 @@ class VeSyncPurifier(VeSyncBaseToggleDevice):
         'nightlight_modes',
     )
 
+    _state_class: ClassVar[type[PurifierState]] = PurifierState
+
     def __init__(
         self,
         details: ResponseDeviceDetailsModel,
@@ -336,7 +381,7 @@ class VeSyncPurifier(VeSyncBaseToggleDevice):
         """Initialize VeSync Purifier Base Class."""
         super().__init__(details, manager, feature_map)
         self.features: list[str] = feature_map.features
-        self.state: PurifierState = PurifierState(self, details, feature_map)
+        self.state: PurifierState = self._state_class(self, details, feature_map)
         self.modes: list[str] = feature_map.modes
         self.fan_levels: list[int] = feature_map.fan_levels
         self.nightlight_modes: list[str] = feature_map.nightlight_modes
