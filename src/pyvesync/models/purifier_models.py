@@ -176,10 +176,8 @@ class PurifierElevaResult(InnerPurifierBaseResult):
     also has every field `PurifierVitalPetProResult` requires, so parsing
     through `InnerPurifierBaseResult` returns that model instead.
 
-    `carbonFilterResetDate`, `preFilterLastCleanDate`, `curFilterCert`,
-    `authenticatedTsInSec`, `resetFilterDate`, `totalCleanAir`,
-    `dataScheduleRules`, `sensorInfos`, `supportTrendType` and `buzzerSwitch`
-    are not modelled; they are ignored because `forbid_extra_keys` is False.
+    Unmodelled fields such as `curFilterCert` and `sensorInfos` are ignored
+    because `forbid_extra_keys` is False.
     """
 
     powerSwitch: int
@@ -213,6 +211,10 @@ class PurifierElevaResult(InnerPurifierBaseResult):
     autoPreference: PurifierElevaAutoPreference | None = None
     quietPeriod: PurifierQuietPeriod | None = None
     errorCodes: list[int] | None = None
+    carbonFilterResetDate: int | None = None
+    preFilterLastCleanDate: int | None = None
+    resetFilterDate: int | None = None
+    totalCleanAir: int | None = None
 
 
 @dataclass

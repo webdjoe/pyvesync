@@ -1361,6 +1361,13 @@ class TestEleva(PurifierTestHelpers, TestBase):
         assert state.filter_remain_day == 686
         assert state.carbon_filter_life == 86
         assert state.pre_filter_life == 0
+        assert state.pre_filter_last_clean_date == 1784246150
+        assert state.reset_filter_date == 1783624293
+        assert state.carbon_filter_reset_date == 0
+        assert state.total_clean_air == 166616
+        assert state.error_code == 0
+        assert state.error_codes == []
+        assert state.schedule_count == 0
         assert state.display_status == const.DeviceStatus.ON
         assert state.display_set_status == const.DeviceStatus.ON
         assert state.child_lock is False
@@ -1386,12 +1393,60 @@ class TestEleva(PurifierTestHelpers, TestBase):
         assert state.fan_level == 0
         assert state.fan_set_level == 2
         assert state.pre_filter_life == 96
+        assert state.pre_filter_last_clean_date == 1793283660
+        assert state.reset_filter_date is None
+        assert state.carbon_filter_reset_date == 0
+        assert state.total_clean_air is None
         assert state.health_protect_profile is None
         assert state.adaptive_start is True
         assert state.dynamic_manual is True
         assert state.dynamic_sleep is False
         assert state.quiet_period_switch is True
         assert state.buzzer_status is None
+
+    def test_details_missing_status_fields_clear_state(self):
+        """A successful update clears omitted optional status fields."""
+        device = self._update()
+        status = {
+            key: value
+            for key, value in call_json_purifiers.PURIFIER_DETAILS["LAP-C341S"].items()
+            if key not in {
+                "preFilterLastCleanDate",
+                "resetFilterDate",
+                "carbonFilterResetDate",
+                "totalCleanAir",
+                "errorCodes",
+            }
+        }
+        self.mock_api.return_value = (
+            call_json_purifiers.build_bypass_v2_response(inner_result=status),
+            200,
+        )
+        self.run_in_loop(device.update)
+
+        assert device.state.pre_filter_last_clean_date is None
+        assert device.state.reset_filter_date is None
+        assert device.state.carbon_filter_reset_date is None
+        assert device.state.total_clean_air is None
+        assert device.state.error_codes is None
+        assert device.state.error_code == 0
+        assert device.state.schedule_count == 0
+
+    @pytest.mark.filterwarnings("ignore::DeprecationWarning:inspect")
+    def test_details_serialization_keeps_legacy_state_shape(self):
+        """The additional status readings serialize only for Eleva devices."""
+        eleva_state = self._update().state.to_dict()
+        core_state = self._update(setup_entry="Core300S").state.to_dict()
+        assert eleva_state.keys() - core_state.keys() == {
+            "pre_filter_last_clean_date",
+            "reset_filter_date",
+            "carbon_filter_reset_date",
+            "total_clean_air",
+            "error_code",
+            "error_codes",
+            "schedule_count",
+        }
+        assert not (core_state.keys() - eleva_state.keys())
 
     @pytest.mark.parametrize("which", ["us_capture", "eu_status"])
     def test_details_voc_no2_absent(self, which):
@@ -1453,6 +1508,8 @@ class TestEleva(PurifierTestHelpers, TestBase):
         assert device.state.fan_set_level == 1
         assert device.state.display_set_status == const.DeviceStatus.ON
         assert device.state.health_protect_profile == "daily_comfort"
+        assert device.state.reset_filter_date == 1783624293
+        assert device.state.error_code == 0
         assert device.state.device_status == const.DeviceStatus.ON
         assert device.state.connection_status == const.ConnectionStatus.OFFLINE
         assert device.last_response is not None
