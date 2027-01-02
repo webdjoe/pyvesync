@@ -6,6 +6,7 @@
 
 - Guides
     - [Core 200S, 300S, 400S and 600S](#core-200s-300s-400s-and-600s)
+    - [Sprout Air](#sprout-air)
     - [Vital Pet and Vital Pet Pro](#vital-pet-and-vital-pet-pro)
     - [Core 300S MaxAQ / Eleva 300X and Eleva 500X](#core-300s-maxaq--eleva-300x-and-eleva-500x)
         - [Health Protect](#health-protect)
@@ -98,6 +99,13 @@ print(purifier.state.nightlight_status)  # dim
         docstring_options:
             ignore_init_summary: true
         merge_init_into_class: false
+
+## Sprout Air
+
+The Sprout Air exposes read-only night light state. When the status response
+includes the night light, `update()` fills `state.nightlight_status` with
+`DeviceStatus.ON` or `DeviceStatus.OFF` and `state.nightlight_brightness` with
+the brightness reported by the purifier.
 
 ::: pyvesync.devices.vesyncpurifier.VeSyncAirSprout
     options:

@@ -478,6 +478,24 @@ class TestCoreDetails(PurifierTestHelpers, TestBase):
         assert device.state.nightlight_status == night_light
 
 
+class TestSproutDetails(PurifierTestHelpers, TestBase):
+    """Sprout Air status parsing not covered by the YAML tests."""
+
+    setup_entry = "LAP-B851S-WUS"
+
+    @pytest.mark.parametrize("night_light_key", ["nightLight", "nightlight"])
+    def test_status_night_light(self, night_light_key):
+        """Read the night light from the captured key or the legacy spelling."""
+        details = dict(call_json_purifiers.PURIFIER_DETAILS[self.setup_entry])
+        night_light = details.pop("nightLight")
+        details[night_light_key] = night_light
+
+        device = self._update(details)
+
+        assert device.state.nightlight_status is const.DeviceStatus.ON
+        assert device.state.nightlight_brightness == night_light["brightness"]
+
+
 class TestVitalPetPro(PurifierTestHelpers, TestBase):
     """Vital Pet Pro (LAP-P501S) behavior not covered by the YAML tests.
 

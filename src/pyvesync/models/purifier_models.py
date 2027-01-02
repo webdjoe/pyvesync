@@ -12,8 +12,9 @@ MaxAQ status parses as `PurifierVitalPetProResult`).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
+from mashumaro import field_options
 from mashumaro.config import BaseConfig
 from mashumaro.types import Discriminator
 
@@ -97,8 +98,15 @@ class PurifierSproutResult(InnerPurifierBaseResult):
     VOC: int | None
     CO2: int | None
     errorCode: int
-    nightlight: PurifierNightlight | None = None
+    nightlight: PurifierNightlight | None = field(
+        default=None, metadata=field_options(alias='nightLight')
+    )
     autoPreference: V2AutoPreferences | None = None
+
+    class Config(BaseConfig):  # type: ignore[override]
+        """Allow the legacy lowercase nightlight key as a fallback."""
+
+        allow_deserialization_not_by_alias = True
 
 
 @dataclass
