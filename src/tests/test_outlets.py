@@ -209,6 +209,78 @@ class TestOutlets(TestBase):
         ]
     }
 
+    def test_nightlight_command_after_missing_status(self):
+        """A missing status clears the previous value until a command succeeds."""
+        entry = "ESW15-USA"
+        outlet = self.get_device("outlets", entry)
+        self.mock_api.return_value = call_json_outlets.DETAILS_RESPONSES[entry], 200
+        self.run_in_loop(outlet.update)
+        assert "nightlight_status" in outlet.state.readings
+
+        details = dict(call_json_outlets.OUTLET_DETAILS[entry])
+        del details["nightLightStatus"]
+        del details["energy"]
+        self.mock_api.return_value = build_bypass_v1_response(result_dict=details), 200
+        self.run_in_loop(outlet.update)
+        assert "nightlight_status" not in outlet.state.readings
+
+        self.mock_api.return_value = call_json_outlets.METHOD_RESPONSES[entry]["turn_on_nightlight"], 200
+        self.run_in_loop(outlet.turn_on_nightlight)
+        assert outlet.state.readings["nightlight_status"]["value"] == "on"
+        assert "energy" not in outlet.state.readings
+
+    @pytest.mark.parametrize(
+        "entry, optional", [("ESW03", ("power", "voltage", "energy")), ("ESW15-USA", ("energy",))]
+    )
+    def test_optional_outlet_readings(self, entry, optional):
+        outlet = self.get_device("outlets", entry)
+        details = dict(call_json_outlets.OUTLET_DETAILS[entry])
+        for value in (0, None, 0):
+            for key in optional:
+                if value is None:
+                    del details[key]
+                else:
+                    details[key] = value
+            self.mock_api.return_value = build_bypass_v1_response(result_dict=details), 200
+            self.run_in_loop(outlet.update)
+            readings = outlet.state.readings
+            for key in optional:
+                assert getattr(outlet.state, key) == 0
+                if value is None:
+                    assert key not in readings
+                else:
+                    assert readings[key]["value"] == value
+                    assert "unit" in readings[key]
+
+    @pytest.mark.parametrize("bad", ["invalid", "xy:1000", "1000:", "1000:1000:bad", "nan", "inf"])
+    def test_7a_invalid_readings(self, bad):
+        entry = "wifi-switch-1.3"
+        outlet = self.get_device("outlets", entry)
+        details = call_json_outlets.OUTLET_DETAILS[entry]
+        for key in ("power", "voltage"):
+            self.mock_api.return_value = (details | {key: bad}, 200)
+            self.run_in_loop(outlet.update)
+            assert str(getattr(outlet.state, key)) == str(outlet.parse_energy_detail(bad))
+            readings = outlet.state.readings
+            assert key not in readings
+            expected = {"power": "W", "voltage": "V", "energy": "kWh"}
+            del expected[key]
+            assert {
+                name: r["unit"] for name, r in readings.items() if r["kind"] == "measurement"
+            } == expected
+
+            self.mock_api.return_value = (details | {"power": "0:0", "voltage": 0}, 200)
+            self.run_in_loop(outlet.update)
+            readings = outlet.state.readings
+            assert readings["power"]["value"] == readings["voltage"]["value"] == 0
+            assert readings["power"]["unit"] == "W"
+            assert readings["voltage"]["unit"] == "V"
+
+        self.mock_api.return_value = (details, 200)
+        self.run_in_loop(outlet.update)
+        assert outlet.state.readings["power"]["value"] == 1
+        assert outlet.state.readings["voltage"]["value"] == 120
+
     def test_details(self, setup_entry, method):
         """Test the device details API request and response.
 
@@ -255,6 +327,15 @@ class TestOutlets(TestBase):
             write_api=self.write_api,
             overwrite=self.overwrite,
         )
+
+        if setup_entry == "ESW15-USA":
+            readings = outlet_obj.state.readings
+            assert readings["nightlight_status"]["options"] == outlet_obj.nightlight_modes
+            assert readings["nightlight_brightness"]["value"] == 50
+        if setup_entry == "BSDOG01":
+            assert outlet_obj.state.readings["protectionStatus"]["value"] == "normal"
+            assert "options" not in outlet_obj.state.readings["protectionStatus"]
+            assert outlet_obj.state.readings["power"]["value"] == outlet_obj.state.power
 
         # Test bad responses
         self.mock_api.reset_mock()
@@ -334,6 +415,11 @@ class TestOutlets(TestBase):
             else:
                 self.run_in_loop(method_call)
 
+        if method[0] in ("turn_on_nightlight", "turn_off_nightlight"):
+            reading = outlet_obj.state.readings["nightlight_status"]
+            assert reading["value"] == outlet_obj.state.nightlight_status
+            assert reading["writable"]
+
         # Parse arguments from mock_api call into dictionary
         all_kwargs = parse_args(self.mock_api)
 
@@ -399,6 +485,29 @@ class TestOutlets(TestBase):
         self.manager.time_zone = 'Europe/Berlin'
         assert outlet_obj._energy_time_zone() == ZoneInfo('Europe/Berlin')
 
+    def test_whog_current_and_nonfinite_readings(self):
+        outlet = self.get_device('outlets', 'WHOGPLUG')
+        details = dict(call_json_outlets.OUTLET_DETAILS['WHOGPLUG'])
+        for value in ('nan', 'inf', '-inf', 0):
+            details.update(current=value, energy=value)
+            self.mock_api.return_value = build_bypass_v2_response(inner_result=details), 200
+            self.run_in_loop(outlet.get_details)
+            readings = outlet.state.readings
+            assert readings["protectionStatus"]["options"] == ["on", "off"]
+            for key, unit in [('current', 'A'), ('energy', 'kWh')]:
+                if value == 0:
+                    aggregation = "measurement" if key == "current" else "total_increasing"
+                    assert readings[key]["aggregation"] == aggregation
+                    assert readings[key]["value"] == 0
+                    assert readings[key]["unit"] == unit
+                else:
+                    assert key not in readings
+            assert readings['voltage']['value'] == details['voltage']
+        del details['current']
+        self.mock_api.return_value = build_bypass_v2_response(inner_result=details), 200
+        self.run_in_loop(outlet.get_details)
+        assert 'current' not in outlet.state.readings
+
     def test_wyzyogminiplug_uses_whog_requests(self):
         """A WYZYOGMINIPLUG is a WHOG plug and reads `getOutletStatus` (issue #633)."""
         item = DeviceList.device_list_item(ALL_DEVICE_MAP_DICT['WHOGPLUG'])
@@ -426,6 +535,8 @@ class TestOutlets(TestBase):
         assert outlet.state.voltage == 241.32
         assert outlet.state.power == 347.0
         assert outlet.state.current == 1.4373
+        assert outlet.state.readings['current']['value'] == 1.4373
+        assert outlet.state.readings['current']['unit'] == 'A'
         assert outlet.state.energy == 1.1707
 
     def test_wyzyog_hwplug16a_uses_whog_requests(self):
@@ -699,6 +810,15 @@ class TestOutlets(TestBase):
         yearly = outlet.state.yearly_history
         assert [i.energyKWH for i in yearly.energyInfos] == [m['ELECConsume'] for m in months]
         assert yearly.totalEnergy == 0.0281
+        readings = outlet.state.readings
+        assert {
+            key: r["value"] for key, r in readings.items() if r["kind"] == "measurement"
+        } == {
+            "energy_weekly": 0.0982, "energy_monthly": 0.0982, "energy_yearly": 0.0281,
+        }
+        for key in ("energy_weekly", "energy_monthly", "energy_yearly"):
+            assert readings[key]["unit"] == "kWh"
+            assert readings[key]["aggregation"] == "none"
 
     def test_bsdog_yearly_total_is_plain_sum(self):
         """The thing-model year total is the sum of the months the API returns (#549)."""

@@ -39,6 +39,7 @@ from pyvesync.models.outlet_models import (
     RequestWHOGYearlyEnergy,
     Response7AOutlet,
     Response15ADetails,
+    Response15AOutletResult,
     ResponseBSDGO1OutletResult,
     ResponseELECConsumeByPeriod,
     ResponseEnergyResult,
@@ -222,23 +223,30 @@ class VeSyncOutlet7A(VeSyncOutlet):
         resp_model = Response7AOutlet.from_dict(r_dict)
         self.state.connection_status = ConnectionStatus.ONLINE
         self.state.device_status = resp_model.deviceStatus
-        self.state.active_time = resp_model.activeTime
+        self.state.set_active_time(resp_model.activeTime)
+        self.state.set_measurement_sources(resp_model)
         self.state.energy = resp_model.energy
-        self.state.power = self.parse_energy_detail(resp_model.power)
-        self.state.voltage = self.parse_energy_detail(resp_model.voltage)
+        self.state.set_7a_readings(
+            self._parse_energy_detail(resp_model.power),
+            self._parse_energy_detail(resp_model.voltage),
+        )
 
     @staticmethod
     def parse_energy_detail(energy: str | float) -> float:
         """Parse energy details to be compatible with new and old firmware."""
+        return VeSyncOutlet7A._parse_energy_detail(energy)[0]
+
+    @staticmethod
+    def _parse_energy_detail(energy: str | float) -> tuple[float, bool]:
+        """Return the legacy value and whether the input parsed successfully."""
         try:
             if isinstance(energy, str) and ':' in energy:
-                power = round(float(Helpers.calculate_hex(energy)), 2)
-            else:
-                power = float(energy)
-        except ValueError:
+                # The legacy converter ignores any extra components.
+                return round(Helpers.calculate_hex(energy), 2), energy.count(':') == 1
+            return float(energy), True
+        except (ValueError, OverflowError):
             logger.warning('Error parsing power response - %s', energy)
-            power = 0
-        return power
+            return 0, False
 
     async def toggle_switch(self, toggle: bool | None = None) -> bool:
         if toggle is None:
@@ -388,9 +396,8 @@ class VeSyncOutlet10A(BypassV1Mixin, VeSyncOutlet):
 
         self.state.device_status = DeviceStatus(r.deviceStatus)
         self.state.connection_status = ConnectionStatus(r.connectionStatus)
-        self.state.energy = r.energy or 0
-        self.state.power = r.power or 0
-        self.state.voltage = r.voltage or 0
+        self.state.set_measurement_sources(r)
+        self.state.set_electrical_readings(r.power, r.voltage, r.energy)
 
     async def toggle_switch(self, toggle: bool | None = None) -> bool:
         if toggle is None:
@@ -428,6 +435,7 @@ class VeSyncOutlet15A(BypassV1Mixin, VeSyncOutlet):
     ) -> None:
         """Initialize 15A rectangular outlets."""
         super().__init__(details, manager, feature_map)
+        self.state.set_measurement_sources(Response15AOutletResult)
 
     async def get_details(self) -> None:
         r_dict = await self.call_bypassv1_api(
@@ -445,10 +453,9 @@ class VeSyncOutlet15A(BypassV1Mixin, VeSyncOutlet):
         self.state.nightlight_status = result.nightLightStatus
         self.state.nightlight_brightness = result.nightLightBrightness
         self.state.nightlight_automode = result.nightLightAutoMode
-        self.state.active_time = result.activeTime
-        self.state.power = result.power or 0
-        self.state.voltage = result.voltage or 0
-        self.state.energy = result.energy or 0
+        self.state.set_active_time(result.activeTime)
+        self.state.set_measurement_sources(result)
+        self.state.set_electrical_readings(result.power, result.voltage, result.energy)
 
     async def toggle_switch(self, toggle: bool | None = None) -> bool:
         if toggle is None:
@@ -597,10 +604,11 @@ class VeSyncOutdoorPlug(BypassV1Mixin, VeSyncOutlet):
 
         resp_model = ResponseOutdoorDetails.from_dict(r)
         self.state.connection_status = resp_model.result.connectionStatus
+        self.state.set_measurement_sources(resp_model.result)
         self.state.energy = resp_model.result.energy
         self.state.power = resp_model.result.power
         self.state.voltage = resp_model.result.voltage
-        self.state.active_time = resp_model.result.activeTime
+        self.state.set_active_time(resp_model.result.activeTime)
         for outlet in resp_model.result.subDevices:
             if not isinstance(self.sub_device_no, float):
                 continue
@@ -795,6 +803,7 @@ class VeSyncOutletWHOGPlug(BypassV2Mixin, VeSyncOutlet):
         self.state.voltage = resp_model.voltage
         self.state.power = resp_model.power
         self.state.energy = resp_model.energy
+        self.state.set_measurement_sources(resp_model)
         self.state.current = resp_model.current
         self.state.voltageUpperThreshold = resp_model.highestVoltage
         self.state.protectionStatus = 'on' if resp_model.voltagePtStatus else 'off'
@@ -992,6 +1001,7 @@ class VeSyncBSDOGPlug(VeSyncOutletWHOGPlug):
         self.state.power = resp_model.realTimePower
         self.state.energy = resp_model.electricalEnergy
         self.state.voltageUpperThreshold = resp_model.voltageUpperThreshold
+        self.state.set_measurement_sources(resp_model)
         self.state.protectionStatus = resp_model.protectionStatus
         self.state.currentUpperThreshold = resp_model.currentUpperThreshold
 

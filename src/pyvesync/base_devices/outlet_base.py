@@ -5,18 +5,25 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from pyvesync.base_devices.vesyncbasedevice import DeviceState, VeSyncBaseToggleDevice
+from pyvesync.base_devices.vesyncbasedevice import (
+    DeviceState,
+    VeSyncBaseToggleDevice,
+)
 from pyvesync.const import (
     ENERGY_HISTORY_MAP,
     EnergyIntervals,
     NightlightModes,
     OutletFeatures,
 )
+from pyvesync.models.base_models import numeric_info
 from pyvesync.models.outlet_models import RequestEnergyHistory, ResponseEnergyHistory
 from pyvesync.utils.helpers import Helpers
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from pyvesync import VeSync
+    from pyvesync.base_devices.vesyncbasedevice import Reading
     from pyvesync.device_map import OutletMap
     from pyvesync.models.outlet_models import ResponseEnergyResult
     from pyvesync.models.vesync_models import ResponseDeviceDetailsModel
@@ -64,6 +71,7 @@ class OutletState(DeviceState):
     """
 
     __slots__ = (
+        '_missing_readings',
         'current',
         'currentUpperThreshold',
         'energy',
@@ -95,6 +103,7 @@ class OutletState(DeviceState):
         self.device: VeSyncOutlet = device
         self.features: list[str] = feature_map.features
         self.active_time: int | None = 0
+        self._missing_readings: set[str] = set()
         self.power: float | None = None
         self.energy: float | None = None
         self.voltage: float | None = None
@@ -108,6 +117,35 @@ class OutletState(DeviceState):
         self.voltageUpperThreshold: float | None = None
         self.protectionStatus: str | None = None
         self.currentUpperThreshold: float | None = None
+
+    def set_7a_readings(
+        self, power: tuple[float, bool], voltage: tuple[float, bool]
+    ) -> None:
+        """Keep legacy parser values but omit failed conversions from measurements."""
+        self.power, power_valid = power
+        self.voltage, voltage_valid = voltage
+        valid = {'power': power_valid, 'voltage': voltage_valid}
+        self._missing_readings = {name for name, present in valid.items() if not present}
+
+    def set_electrical_readings(
+        self, power: float | None, voltage: float | None, energy: float | None
+    ) -> None:
+        """Keep legacy ESW03/15 zero defaults for missing readings."""
+        self.power = power or 0
+        self.voltage = voltage or 0
+        self.energy = energy or 0
+
+    def _readings(self) -> Iterator[Reading]:
+        for reading in super()._readings():
+            if reading[0] not in self._missing_readings:
+                yield reading
+        for period, history in (
+            ('weekly', self.weekly_history),
+            ('monthly', self.monthly_history),
+            ('yearly', self.yearly_history),
+        ):
+            if history is not None:
+                yield f'energy_{period}', history.totalEnergy, numeric_info('kWh', 'none')
 
     def annual_history_to_json(self) -> None | str:
         """Dump annual history."""

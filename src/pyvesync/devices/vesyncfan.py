@@ -40,6 +40,7 @@ class VeSyncTowerFan(BypassV2Mixin, VeSyncFanBase):
         self.state.device_status = DeviceStatus.from_int(res.powerSwitch)
         self.state.mode = self._reverse_modes.get(res.workMode)
         self.state.fan_level = res.fanSpeedLevel
+        self.state.set_measurement_sources(res)
         self.state.fan_set_level = res.manualSpeedLevel
         self.state.temperature = res.temperature
 
@@ -277,8 +278,10 @@ class VeSyncPedestalFan(BypassV2Mixin, VeSyncFanBase):
         result = process_bypassv2_result(
             self, logger, 'get_details', r_dict, PedestalFanResult
         )
-        if result is None:
+        if result is None or r_dict is None:
             return
+        # The pedestal status can include timerRemain outside the parsed model.
+        self.state.set_measurement_sources(result, raw=r_dict['result']['result'])
         self._set_fan_state(result)
 
     async def set_mode(self, mode: str) -> bool:

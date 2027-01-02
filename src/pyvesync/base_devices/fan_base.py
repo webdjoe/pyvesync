@@ -8,7 +8,10 @@ from typing import TYPE_CHECKING
 
 from typing_extensions import deprecated
 
-from pyvesync.base_devices.vesyncbasedevice import DeviceState, VeSyncBaseToggleDevice
+from pyvesync.base_devices.vesyncbasedevice import (
+    DeviceState,
+    VeSyncBaseToggleDevice,
+)
 from pyvesync.const import FanFeatures, FanModes
 from pyvesync.utils.helpers import OscillationCoordinates, OscillationRange
 
@@ -94,6 +97,7 @@ class FanState(DeviceState):
             feature_map (FanMap): Feature map.
         """
         super().__init__(device, details, feature_map)
+        self.device: VeSyncFanBase = device
         self.mode: str | None = None
         self.fan_level: int | None = None
         self.fan_set_level: int | None = None
@@ -121,6 +125,11 @@ class FanState(DeviceState):
             )
         else:
             self.oscillation_range = None
+
+    @property
+    def _pedestal_temperature(self) -> float:
+        """A reported pedestal zero maps to None in the legacy temperature field."""
+        return self.temperature if self.temperature is not None else 0
 
     @property
     def oscillation_status(self) -> str | None:

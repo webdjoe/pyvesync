@@ -72,6 +72,7 @@ class VeSyncBulbESL100MC(BypassV2Mixin, VeSyncBulb):
     ) -> None:
         """Instantiate ESL100MC Multicolor Bulb."""
         super().__init__(details, manager, feature_map)
+        self.state.set_measurement_sources(bulb_models.ResponseESL100MCResult)
 
     async def get_details(self) -> None:
         r_dict = await self.call_bypassv2_api('getLightStatus')
@@ -79,13 +80,18 @@ class VeSyncBulbESL100MC(BypassV2Mixin, VeSyncBulb):
         result_model = process_bypassv2_result(
             self, logger, 'get_details', r_dict, bulb_models.ResponseESL100MCResult
         )
-        if result_model is None:
+        if result_model is None or r_dict is None:
             return
-        self._set_state(result_model)
-        return
+        self._set_state(result_model, r_dict['result']['result'])
 
-    def _set_state(self, response: bulb_models.ResponseESL100MCResult) -> None:
+    def _set_state(self, response: bulb_models.ResponseESL100MCResult, raw: dict) -> None:
         """Build detail dictionary from response."""
+        self.state.set_measurement_sources(response, raw=raw)
+        self.state.device_status = (
+            DeviceStatus(response.action)
+            if response.action in (DeviceStatus.ON, DeviceStatus.OFF)
+            else DeviceStatus.UNKNOWN
+        )
         self.state.brightness = response.brightness
         self.state.color_mode = response.colorMode
         self.state.color = Color.from_rgb(
@@ -181,6 +187,7 @@ class VeSyncBulbESL100MC(BypassV2Mixin, VeSyncBulb):
             self.state.color = new_color
         elif brightness is not None:
             self.state.brightness = int(brightness_update)
+            self.state.mark_setting_updated('brightness')
             self.state.color_mode = 'white'
 
         self.state.device_status = DeviceStatus.ON
@@ -234,6 +241,7 @@ class VeSyncBulbESL100(BypassV1Mixin, VeSyncBulb):
     ) -> None:
         """Initialize Etekcity ESL100 Dimmable Bulb."""
         super().__init__(details, manager, feature_map)
+        self.state.set_measurement_sources(bulb_models.ResponseESL100DetailResult)
 
     async def get_details(self) -> None:
         method_dict = {
@@ -247,9 +255,10 @@ class VeSyncBulbESL100(BypassV1Mixin, VeSyncBulb):
             self, logger, 'get_details', r_dict, bulb_models.ResponseESL100DetailResult
         )
 
-        if model is None:
+        if model is None or r_dict is None:
             self.state.connection_status = ConnectionStatus.OFFLINE
             return
+        self.state.set_measurement_sources(model, raw=r_dict['result'])
         self.state.brightness = model.brightness
         self.state.device_status = model.deviceStatus
         self.state.connection_status = model.connectionStatus
@@ -326,6 +335,7 @@ class VeSyncBulbESL100(BypassV1Mixin, VeSyncBulb):
             return False
 
         self.state.brightness = brightness_update
+        self.state.mark_setting_updated('brightness')
         self.state.device_status = DeviceStatus.ON
         self.state.connection_status = ConnectionStatus.ONLINE
         return True
@@ -421,6 +431,7 @@ class VeSyncBulbESL100CW(BypassV1Mixin, VeSyncBulb):
     ) -> None:
         """Initialize Etekcity Tunable white bulb."""
         super().__init__(details, manager, feature_map)
+        self.state.set_measurement_sources(bulb_models.ResponseESL100CWLight)
 
     async def get_details(self) -> None:
         r_dict = await self.call_bypassv1_api(
@@ -431,17 +442,18 @@ class VeSyncBulbESL100CW(BypassV1Mixin, VeSyncBulb):
         light_resp = process_bypassv1_result(
             self, logger, 'get_details', r_dict, bulb_models.ResponseESL100CWDetailResult
         )
-        if light_resp is None:
+        if light_resp is None or r_dict is None:
             self.state.connection_status = ConnectionStatus.OFFLINE
             return
-        self._interpret_apicall_result(light_resp)
+        self._interpret_apicall_result(light_resp, r_dict['result']['light'])
 
     def _interpret_apicall_result(
-        self, response: bulb_models.ResponseESL100CWDetailResult
+        self, response: bulb_models.ResponseESL100CWDetailResult, raw: dict
     ) -> None:
         self.state.connection_status = ConnectionStatus.ONLINE
         result = response.light
         self.state.device_status = result.action
+        self.state.set_measurement_sources(result, raw=raw)
         self.state.brightness = result.brightness
         self.state.color_temp = result.colorTempe
 
@@ -526,6 +538,7 @@ class VeSyncBulbESL100CW(BypassV1Mixin, VeSyncBulb):
 
         self.state.brightness = brightness_update
         self.state.color_temp = color_temp_update
+        self.state.mark_setting_updated('brightness', 'color_temp')
         self.state.device_status = DeviceStatus.ON
         self.state.connection_status = ConnectionStatus.ONLINE
         return True
@@ -748,22 +761,14 @@ class VeSyncBulbValcenoA19MC(VeSyncBulb):
         if r_dict is None:
             return
 
-        status = bulb_models.ResponseValcenoStatus.from_dict(r_dict)
-        self._interpret_apicall_result(status)
+        self._interpret_apicall_result(r_dict)
 
-    def _interpret_apicall_result(
-        self, response: bulb_models.ResponseValcenoStatus
-    ) -> None:
-        """Process API response with device status.
-
-        Assigns the values to the state attributes of the device.
-
-        Args:
-            response (bulb_models.ResponseValcenoStatus): The response from the API call.
-        """
-        result = response.result.result
+    def _interpret_apicall_result(self, response: dict) -> None:
+        """Apply reported Valceno values from a status poll or command response."""
+        result = bulb_models.ResponseValcenoStatus.from_dict(response).result.result
         self.state.connection_status = ConnectionStatus.ONLINE
         self.state.device_status = result.enabled
+        self.state.set_measurement_sources(result, raw=response['result']['result'])
         self.state.brightness = result.brightness
         self.state.color_temp = result.colorTemp
         self.state.color_mode = result.colorMode
@@ -862,8 +867,7 @@ class VeSyncBulbValcenoA19MC(VeSyncBulb):
         if r_dict is None:
             return False
 
-        status = bulb_models.ResponseValcenoStatus.from_dict(r_dict)
-        self._interpret_apicall_result(status)
+        self._interpret_apicall_result(r_dict)
         return True
 
     async def set_white_mode(self) -> bool:
@@ -919,8 +923,7 @@ class VeSyncBulbValcenoA19MC(VeSyncBulb):
         if r_dict is None:
             return False
 
-        r_model = bulb_models.ResponseValcenoStatus.from_dict(r_dict)
-        self._interpret_apicall_result(r_model)
+        self._interpret_apicall_result(r_dict)
         return True
 
     def _build_color_payload(

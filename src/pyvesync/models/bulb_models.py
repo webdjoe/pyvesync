@@ -14,7 +14,7 @@ from mashumaro import field_options
 from mashumaro.config import BaseConfig
 from mashumaro.mixins.orjson import DataClassORJSONMixin
 
-from pyvesync.models.base_models import ResponseBaseModel, ResponseCodeModel
+from pyvesync.models.base_models import ResponseBaseModel, ResponseCodeModel, setting
 from pyvesync.models.bypass_models import BypassV2InnerResult, RequestBypassV1
 
 
@@ -88,7 +88,9 @@ class ResponseESL100DetailResult(ResponseBaseModel):
 
     deviceName: str | None
     name: str | None
-    brightness: int | None = field(metadata=field_options(alias='brightNess'))
+    brightness: int | None = field(
+        metadata={**field_options(alias='brightNess'), **setting(unit='%')}
+    )
     activeTime: int | None
     deviceStatus: str = 'off'
     connectionStatus: str = 'offline'
@@ -116,9 +118,9 @@ class ResponseESL100CWDetail(ResponseCodeModel):
 class ResponseESL100CWLight(ResponseBaseModel):
     """Model for the `light` field of the ESL100CW tunable bulb details result."""
 
-    brightness: int | None
+    brightness: int | None = field(metadata=setting(unit='%'))
     action: str = 'on'
-    colorTempe: int = 0
+    colorTempe: int = field(default=0, metadata=setting(name='color_temp', unit='%'))
 
 
 @dataclass
@@ -148,9 +150,9 @@ class ResponseESL100MCOuterResult:
 class ResponseESL100MCResult(BypassV2InnerResult):
     """Inner result model for ESL100MC multicolor bulb status."""
 
-    colorMode: str
+    colorMode: str = field(metadata=setting(options_from='color_modes', writable=False))
     action: str
-    brightness: int = 0
+    brightness: int = field(default=0, metadata=setting(unit='%'))
     red: int = 0
     green: int = 0
     blue: int = 0
@@ -176,9 +178,9 @@ class ResponseValcenoOuterResult(ResponseBaseModel):
 class ResponseValcenoStatusResult(ResponseBaseModel):
     """Inner result model for Valceno bulb status."""
 
-    colorMode: str = ''
-    colorTemp: int = 0
-    brightness: int = 0
+    colorMode: str = field(default='', metadata=setting(options_from='color_modes'))
+    colorTemp: int = field(default=0, metadata=setting(unit='%'))
+    brightness: int = field(default=0, metadata=setting(unit='%'))
     hue: int = 0
     saturation: int = 0
     value: int = 0

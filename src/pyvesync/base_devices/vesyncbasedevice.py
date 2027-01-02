@@ -4,23 +4,33 @@ from __future__ import annotations
 
 import inspect
 import logging
+import math
+import re
+import time
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
+from dataclasses import fields, is_dataclass
 from datetime import UTC
 from datetime import datetime as dt
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import orjson
 
 from pyvesync.const import (
     DEVICE_JSON_REDACT_KEYS,
     DEVICE_JSON_REDACTED_VALUE,
+    ON_OFF,
     ConnectionStatus,
     DeviceStatus,
+    TemperatureUnits,
 )
+from pyvesync.models.base_models import ReadingDescriptor, ReadingInfo, setting, status
 
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping
+
     from pyvesync import VeSync
     from pyvesync.device_map import DeviceMapTemplate
     from pyvesync.models.vesync_models import ResponseDeviceDetailsModel
@@ -409,6 +419,31 @@ class VeSyncBaseToggleDevice[VS_STATE_T: 'DeviceState'](VeSyncBaseDevice[VS_STAT
         return await self.toggle_switch(False)
 
 
+type StateField = tuple[str, ReadingInfo]
+type Reading = tuple[str, int | float | None, ReadingInfo]
+
+
+def _status_field(data: object, name: str) -> object:
+    """Read a status field from the raw response or its parsed model."""
+    return data.get(name) if isinstance(data, dict) else getattr(data, name, None)
+
+
+def _reading_name(field_name: str) -> str:
+    """Convert workMode to work_mode while keeping PM25 and CO2 together."""
+    return re.sub(
+        r'(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])', '_', field_name
+    ).lower()
+
+
+def _temperature_unit(value: object) -> str | None:
+    """Only label recognized temperature codes and names."""
+    if isinstance(value, str):
+        for scale in TemperatureUnits:
+            if value.strip().lower() in (scale.code, scale.label):
+                return f'°{scale.code.upper()}'
+    return None
+
+
 class DeviceState:
     """Base dataclass to hold device state.
 
@@ -434,14 +469,22 @@ class DeviceState:
 
     __slots__ = (
         '__base_exclusions',
+        '_active_time_reported',
+        '_categorical_sources',
+        '_discovery_values',
         '_exclude_serialization',
+        '_measurement_sources',
+        '_registered_model',
+        '_reported',
+        '_state_sources',
+        '_timer',
+        '_timer_deadline',
         'active_time',
         'connection_status',
         'device',
         'device_status',
         'features',
         'last_update_ts',
-        'timer',
     )
 
     def __init__(
@@ -451,15 +494,214 @@ class DeviceState:
         feature_map: DeviceMapTemplate,
     ) -> None:
         """Initialize device state."""
-        self.__base_exclusions: list[str] = ['manager', 'device', 'state']
+        self.__base_exclusions: list[str] = [
+            'manager',
+            'device',
+            'state',
+            'readings',
+        ]
         self._exclude_serialization: list[str] = []
         self.device = device
         self.device_status: str = details.deviceStatus or DeviceStatus.UNKNOWN
         self.connection_status: str = details.connectionStatus or ConnectionStatus.UNKNOWN
         self.features = feature_map.features
         self.last_update_ts: int | None = None
+        self._active_time_reported = False
         self.active_time: int | None = None
-        self.timer: Timer | None = None
+        self._timer: Timer | None = None
+        self._timer_deadline: float | None = None
+        self._registered_model: type | None = None
+        self._reported: set[str] = set()
+        self._state_sources: dict[str, Mapping[str, Any]] = {}
+        self._measurement_sources: dict[str, tuple[str, ReadingInfo]] = {}
+        self._categorical_sources: dict[str, tuple[str, ...]] = {}
+        self._discovery_values: dict[str, int | float | str] = {}
+
+    @property
+    def timer(self) -> Timer | None:
+        """Return the timer available for device commands."""
+        return self._timer
+
+    @timer.setter
+    def timer(self, timer: Timer | None) -> None:
+        self._timer = timer
+        self._timer_deadline = None
+
+    def _bind_timer(self, data: object) -> None:
+        """Count down a reported duration without creating a commandable timer."""
+        remaining = _status_field(data, 'timerRemain')
+        if remaining is None:
+            remaining = _status_field(_status_field(data, 'extension'), 'timer_remain')
+        if isinstance(remaining, str) and remaining.isdecimal():
+            remaining = int(remaining)
+        if isinstance(remaining, int) and not isinstance(remaining, bool):
+            self._timer_deadline = time.monotonic() + remaining
+        elif self._timer_deadline is not None:
+            # An omitted countdown must not revive an older command timer.
+            self._timer_deadline = 0
+
+    def _timer_remaining(self) -> int:
+        if self._timer_deadline is not None:
+            return math.ceil(self._timer_deadline - time.monotonic())
+        if self.timer is not None and self.timer.running:
+            return self.timer.time_remaining
+        return 0
+
+    def set_active_time(self, value: int | None) -> None:
+        """Keep legacy zero defaults separate from a reported active time."""
+        self._active_time_reported = value is not None
+        self.active_time = value or 0
+
+    def set_measurement_sources(self, result: object, *, raw: dict | None = None) -> None:
+        """Bind marked fields from a status response or a model backed by live state."""
+        if not is_dataclass(result):
+            raise TypeError('Expected a status dataclass')
+        self._bind_timer(raw if raw is not None else result)
+        self._reported.clear()
+        self._state_sources.clear()
+        self._measurement_sources.clear()
+        self._categorical_sources.clear()
+        self._discovery_values.clear()
+        if isinstance(result, type):
+            self._registered_model = result
+            for item in fields(result):
+                self._bind_field(item.name, item.metadata, None, result)
+        else:
+            self._bind_response(result, raw, root=True)
+
+    def mark_setting_updated(self, *names: str) -> None:
+        """Rebind live settings after a successful command updates their values."""
+        if self._registered_model is None:
+            return
+        for item in fields(self._registered_model):
+            meta = item.metadata
+            name = meta.get('name') or _reading_name(item.name)
+            if meta.get('kind') == 'setting' and name in names:
+                self._state_sources[name] = meta
+
+    def bind_nested_readings(self, result: object) -> None:
+        """Refresh a nested group after a command without resetting other readings."""
+        self._bind_response(result, None, root=False)
+
+    def _bind_response(self, result: object, raw: dict | None, *, root: bool) -> None:
+        if not is_dataclass(result) or isinstance(result, type):
+            return
+        for item in fields(result):
+            meta = item.metadata
+            value = getattr(result, item.name)
+            child = None
+            if value is None:
+                if (
+                    type(result) is not self._registered_model
+                    or meta.get('kind') != 'setting'
+                ):
+                    continue
+                name = meta.get('name') or _reading_name(item.name)
+                if raw is not None and getattr(self, name, None) is not None:
+                    continue
+            else:
+                if raw is not None:
+                    child = raw.get(meta.get('alias', item.name), raw.get(item.name))
+                    if child is None:
+                        continue
+                if root:
+                    self._reported.add(item.name)
+            self._bind_field(item.name, meta, value, result)
+            if meta.get('nested') and (raw is None or isinstance(child, dict)):
+                self._bind_response(value, child, root=False)
+
+    def _bind_field(
+        self, field_name: str, meta: Mapping[str, Any], value: object, result: object
+    ) -> None:
+        if not ('categorical' in meta or 'measurement' in meta or 'kind' in meta):
+            return
+        name = (
+            meta.get('categorical')
+            or meta.get('measurement')
+            or meta.get('name')
+            or _reading_name(field_name)
+        )
+        if (
+            not meta.get('source')
+            and isinstance(value, (int, float, str))
+            and inspect.getattr_static(self, name, None) is None
+        ):
+            self._discovery_values[name] = value
+        if 'categorical' in meta:
+            self._categorical_sources[name] = meta['options']
+            return
+        if meta.get('unit_from'):
+            unit = _temperature_unit(getattr(result, meta['unit_from'], None))
+            if unit:
+                if 'measurement' in meta:
+                    meta = {**meta, 'info': {**meta['info'], 'unit': unit}}
+                else:
+                    meta = {**meta, 'unit': unit}
+        if 'measurement' in meta:
+            self._measurement_sources[name] = (meta.get('source') or name, meta['info'])
+        else:
+            self._state_sources[name] = meta
+
+    def _capability(self, name: str) -> object:
+        """Read current device options, including options defined by the state."""
+        try:
+            return getattr(self.device, name)
+        except AttributeError:
+            return getattr(self, name, None)
+
+    def _state_fields(self) -> Iterator[StateField]:
+        for name, meta in self._state_sources.items():
+            if (
+                'requires_feature' in meta
+                and meta['requires_feature'] not in self.features
+            ):
+                continue
+            if 'requires' in meta and not self._capability(meta['requires']):
+                continue
+            info = cast(
+                'ReadingInfo',
+                {key: meta[key] for key in ReadingInfo.__annotations__ if key in meta},
+            )
+            if 'writable_feature' in meta:
+                info['writable'] = meta['writable_feature'] in self.features
+            if 'writable_from' in meta:
+                info['writable'] = bool(self._capability(meta['writable_from']))
+            options = (
+                self._capability(meta['options_from'])
+                if 'options_from' in meta
+                else meta.get('options')
+            )
+            if options and isinstance(options, Iterable):
+                info['options'] = list(options)
+            yield name, info
+        if self._active_time_reported:
+            yield 'active_time', status()
+        if isinstance(self.device, VeSyncBaseToggleDevice) and self.device_status in (
+            DeviceStatus.ON,
+            DeviceStatus.OFF,
+        ):
+            yield 'device_status', setting(ON_OFF)
+
+    @property
+    def readings(self) -> dict[str, ReadingDescriptor]:
+        """Return fresh descriptors for available readings and controls."""
+        result: dict[str, ReadingDescriptor] = {}
+        for name, info in self._state_fields():
+            value = getattr(self, name, self._discovery_values.get(name))
+            if value is None or (isinstance(value, float) and not math.isfinite(value)):
+                continue
+            result[name] = ReadingDescriptor(value=value, **info)
+        remaining = self._timer_remaining()
+        if remaining > 0:
+            timer_info: ReadingInfo = status(unit='s')
+            result['timer_remaining'] = ReadingDescriptor(value=remaining, **timer_info)
+        for name, value, info in self._readings():
+            if value is None or (isinstance(value, float) and not math.isfinite(value)):
+                continue
+            result[name] = ReadingDescriptor(value=value, **info)
+        for name, category, options in self._categories():
+            result[name] = {'value': category, 'kind': 'category', 'options': options}
+        return result
 
     def __str__(self) -> str:
         """Return device state as string."""
@@ -495,15 +737,16 @@ class DeviceState:
     def _serialize(self) -> dict[str, Any]:
         """Get dictionary of state attributes."""
         state_dict: dict[str, Any] = {}
-        for attr_name, attr_value in inspect.getmembers(
-            self, lambda a: not self.__predicate(a)
-        ):
-            if attr_name.startswith('_') or attr_name in [
-                *self.__base_exclusions,
-                *self._exclude_serialization,
-            ]:
+        excluded = {*self.__base_exclusions, *self._exclude_serialization}
+        for attr_name in dir(self):
+            if attr_name.startswith('_') or attr_name in excluded:
                 continue
-            state_dict[attr_name] = attr_value
+            try:
+                attr_value = getattr(self, attr_name)
+            except AttributeError:
+                continue
+            if not self.__predicate(attr_value):
+                state_dict[attr_name] = attr_value
         return state_dict
 
     def to_json(self, indent: bool = False) -> str:
@@ -537,3 +780,15 @@ class DeviceState:
         """Print formatted state to stdout."""
         for name, val in self._serialize().items():
             print(f'{name:.<30} {val}')  # noqa: T201
+
+    def _readings(self) -> Iterator[Reading]:
+        for name, (source, info) in self._measurement_sources.items():
+            value = getattr(self, source, self._discovery_values.get(name))
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                yield name, value, info
+
+    def _categories(self) -> Iterator[tuple[str, str | int, list[str | int]]]:
+        for name, options in self._categorical_sources.items():
+            value = getattr(self, name, self._discovery_values.get(name))
+            if isinstance(value, (str, int)):
+                yield name, value, list(options)

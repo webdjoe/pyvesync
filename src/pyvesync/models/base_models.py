@@ -24,9 +24,10 @@ default values.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from time import time
-from typing import ClassVar
+from typing import ClassVar, Literal, NotRequired, TypedDict, Unpack
 
 import orjson
 from mashumaro.config import BaseConfig
@@ -45,12 +46,121 @@ from pyvesync.const import (
     PHONE_OS,
     TERMINAL_ID,
     USER_TYPE,
+    Features,
 )
 
 RequestHeaders = {
     'User-Agent': BYPASS_HEADER_UA,
     'Content-Type': 'application/json; charset=UTF-8',
 }
+
+
+type Aggregation = Literal['measurement', 'total', 'total_increasing', 'none']
+
+
+class ReadingInfo(TypedDict):
+    """Metadata describing how to interpret a state value."""
+
+    kind: Literal['measurement', 'category', 'setting', 'status']
+    aggregation: NotRequired[Aggregation]
+    unit: NotRequired[str]
+    diagnostic: NotRequired[bool]
+    writable: NotRequired[bool]
+    options: NotRequired[list[str | int]]
+
+
+class ReadingDescriptor(ReadingInfo):
+    """One available value and its metadata."""
+
+    value: int | float | str | bool
+
+
+class FieldOptions(TypedDict, total=False):
+    """Model-only names and device capabilities used to resolve a reading."""
+
+    name: str
+    options_from: str
+    writable_from: str
+    requires: str
+    requires_feature: Features
+    writable_feature: Features
+    unit_from: str
+
+
+class ReadingField(ReadingInfo, FieldOptions):
+    """Reading metadata on a status dataclass field."""
+
+
+def setting(
+    options: Iterable[str | int] = (),
+    *,
+    writable: bool = True,
+    unit: str | None = None,
+    **metadata: Unpack[FieldOptions],
+) -> ReadingField:
+    """Describe a setting and any known choices in the library's public API."""
+    info: ReadingField = {'kind': 'setting', 'writable': writable, **metadata}
+    if options:
+        info['options'] = list(options)
+    if unit is not None:
+        info['unit'] = unit
+    return info
+
+
+def status(
+    options: Iterable[str | int] = (),
+    *,
+    unit: str | None = None,
+    **metadata: Unpack[FieldOptions],
+) -> ReadingField:
+    """Describe a discrete state or countdown."""
+    info: ReadingField = {'kind': 'status', **metadata}
+    if options:
+        info['options'] = list(options)
+    if unit is not None:
+        info['unit'] = unit
+    return info
+
+
+def numeric_info(
+    unit: str | None = None, aggregation: Aggregation = 'measurement'
+) -> ReadingInfo:
+    """Describe a numeric measurement, omitting unverified units."""
+    info: ReadingInfo = {'kind': 'measurement', 'aggregation': aggregation}
+    if unit is not None:
+        info['unit'] = unit
+    return info
+
+
+def nested() -> dict[str, bool]:
+    """Expose marked fields of a nested response dataclass."""
+    return {'nested': True}
+
+
+def categorical(name: str, options: Iterable[str]) -> dict[str, object]:
+    """Mark a response field as a categorical reading on device.state."""
+    return {'categorical': name, 'options': tuple(options)}
+
+
+def countdown(name: str) -> dict[str, object]:
+    """Mark a status field reporting remaining seconds."""
+    return {'measurement': name, 'source': name, 'info': status(unit='s')}
+
+
+def measurement(
+    name: str | None = None,
+    unit: str | None = None,
+    *,
+    source: str | None = None,
+    diagnostic: bool = False,
+    unit_from: str | None = None,
+    aggregation: Aggregation = 'measurement',
+) -> dict[str, object]:
+    """Mark a numeric response field with its normalized state source and metadata."""
+    info = numeric_info(unit, aggregation)
+    if diagnostic:
+        info['diagnostic'] = True
+    return {'measurement': name, 'source': source, 'info': info, 'unit_from': unit_from}
 
 
 class BaseModelConfig(BaseConfig):

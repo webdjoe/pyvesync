@@ -136,6 +136,9 @@ class VeSyncHumid200300S(BypassV2Mixin, VeSyncHumidifier):
         )
         if r_model is None:
             return
+        self.state.set_measurement_sources(
+            r_model, raw=r_dict['result']['result'] if r_dict else {}
+        )
         self._set_state(r_model)
 
     async def toggle_switch(self, toggle: bool | None = None) -> bool:
@@ -579,6 +582,7 @@ class VeSyncSuperior6000S(BypassV2Mixin, VeSyncHumidifier):
             logger.warning('Unknown mist mode received: %s', resp_model.workMode)
 
         self.state.auto_target_humidity = resp_model.targetHumidity
+        self.state.set_measurement_sources(resp_model)
         self.state.humidity = resp_model.humidity
         self.state.mist_level = resp_model.mistLevel
         self.state.mist_virtual_level = resp_model.virtualLevel
@@ -773,6 +777,7 @@ class VeSyncHumid1000S(VeSyncHumid200300S):
         self.state.mode = self._reverse_mist_modes.get(resp_model.workMode)
         if self.state.mode is None:
             logger.warning('Unknown mist mode received: %s', resp_model.workMode)
+        self.state.set_measurement_sources(resp_model)
         self.state.humidity = resp_model.humidity
         self.state.auto_target_humidity = resp_model.targetHumidity
         self.state.mist_level = resp_model.mistLevel
@@ -1039,6 +1044,9 @@ class VeSyncSproutHumid(BypassV2Mixin, VeSyncHumidifier):
         )
         if r_model is None:
             return
+        self.state.set_measurement_sources(
+            r_model, raw=r_dict['result']['result'] if r_dict else {}
+        )
         self._set_state(r_model)
 
     async def toggle_switch(self, toggle: bool | None = None) -> bool:
@@ -1292,6 +1300,9 @@ class VeSyncLV600S(BypassV2Mixin, VeSyncHumidifier):
         if r_model is None:
             return
 
+        self.state.set_measurement_sources(
+            r_model, raw=r_dict['result']['result'] if r_dict else {}
+        )
         self._set_state(r_model)
 
     async def toggle_switch(self, toggle: bool | None = None) -> bool:

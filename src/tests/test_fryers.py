@@ -232,6 +232,11 @@ class TestFryers(TestBase):
         # Parse mock_api args tuple from arg, kwargs to kwargs
         all_kwargs = parse_args(self.mock_api)
 
+        reading = fryer_obj.state_chamber_1.readings["cook_status"]
+        assert reading["value"] == cook_status
+        assert cook_status in reading["options"]
+        assert reading["options"].count(const.AirFryerCookStatus.STANDBY) == 1
+
         if cook_status == const.AirFryerCookStatus.STANDBY:
             assert fryer_obj.state_chamber_1.cook_status == cook_status
             assert fryer_obj.state_chamber_1.cook_set_temp is None

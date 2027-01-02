@@ -192,6 +192,172 @@ if __name__ == "__main__":
 
 For more information on the device methods and properties, see the [device pages](./devices/index.md).
 
+### Discovering readings
+
+After updating any supported device, use `state.readings` to inspect the current
+values and controls. Each access returns a fresh dictionary without making
+network requests. Missing values and non-finite numbers are omitted. Zero and
+`False` are valid readings.
+
+```python
+await device.update()
+for name, reading in device.state.readings.items():
+    print(name, reading["kind"], reading["value"], reading.get("unit", ""))
+    if reading.get("writable") and "options" in reading:
+        print("Available choices", reading["options"])
+```
+
+Every entry includes a `value` and a `kind`. Optional fields describe how
+to use that value.
+
+- `measurement` covers sensor values and counters. For example, an Eleva
+  purifier can report `pre_filter_life` with value `0`, unit `%`,
+  aggregation `measurement` and `diagnostic=True`.
+- `category` covers labels such as `air_quality_string` and `cook_status`,
+  and enums such as `work_chamber` even though its values are integers.
+- `setting` covers targets, modes and switches such as `child_lock`.
+  When `writable` is true, use the device's control methods to make changes.
+  Some operations depend on the device's current mode or other settings.
+  Automatic operation can report a level outside the manual choices.
+- `status` covers read-only state such as the current fan level, water tank
+  alerts and remaining timer seconds.
+
+`options` lists known values when available. For example, both `display_status`
+and `display_set_status` have `["on", "off"]` on an Eleva purifier. The first
+reports whether the display is lit. The second controls whether the display
+is enabled. Check `writable` before offering a control.
+
+Only measurements include `aggregation`. Settings, statuses and categories
+omit it, even when they have numeric values and units.
+
+- `measurement` means the values can be averaged.
+- `total` describes a total that can rise or fall.
+- `total_increasing` describes a counter that can reset, such as today's energy use.
+- `none` means to skip aggregation, for example for rolling energy totals.
+
+For example, to select measurements with their optional units, filter by `kind`:
+
+```python
+for name, reading in device.state.readings.items():
+    if reading["kind"] == "measurement":
+        print(name, reading["value"], reading.get("unit", ""))
+```
+
+Discovery covers selected readings. A missing key can mean the latest update
+omitted a value or the library excludes it from discovery. The device may still
+support it. For example, discovery excludes tower fan and Sprout purifier
+temperatures and the Everest purifier's air quality percentage.
+
+Units are optional. For example, `pm25` uses μg/m³, `humidity` uses % and
+outlet `current` uses A.
+An Eleva's `aqi` comes from `state.aq_percent`. Other models that use the
+same attribute for a percentage do not advertise it as AQI.
+
+Outlet history keys (`energy_weekly`, `energy_monthly`, `energy_yearly`) appear
+after the corresponding history is loaded. Drying and cooking countdowns
+(`drying_mode_time_remain` and `total_time_remaining`) are seconds remaining
+while counting down. Read fryer chambers independently through
+`state_chamber_1` and `state_chamber_2`. The first reports `work_chamber` for
+dual-chamber devices. These properties perform no network requests.
+
+`state.temp_unit` tracks the device's current unit across both chambers.
+Changing it does not convert stored temperatures. Use each reading's optional
+`unit` to interpret discovered temperatures.
+
+When a successful CS137 or CS158 status update omits the current temperature,
+`state.current_temp` retains the last value. `state.readings` omits `current_temp`
+until the fryer reports it again.
+
+When a single-chamber V2 fryer reports a sensor reading without a recognizable
+temperature unit, `state.readings["current_temp"]["value"]` shows the raw Celsius reading.
+`state.current_temp` still uses the device unit. A reported cook target has
+a unit label only when the response identifies its unit. A successful local
+command uses the unit sent with its target.
+
+A running device timer appears as `timer_remaining` in seconds. If a status
+update reports zero seconds, discovery hides the expired timer even on devices
+whose `state.timer` retains the previous object. A newly set or fetched running
+timer appears immediately. Some devices report a remaining duration without
+creating a `state.timer`. Discovery counts down those seconds locally until
+the next update, without enabling timer commands.
+
+#### Adding readings to a device model
+
+For a device that already passes its parsed response to
+`state.set_measurement_sources()`, annotate simple fields on the response
+dataclass. For example, these fields come from the thermostat status model.
+
+```python
+from dataclasses import dataclass, field
+
+from pyvesync.const import ThermostatWorkStatusCodes
+from pyvesync.models.base_models import measurement, setting, status
+
+
+@dataclass
+class ThermostatStatus:
+    workMode: int = field(metadata=setting(options_from="supported_work_modes"))
+    workStatus: int = field(metadata=status(ThermostatWorkStatusCodes))
+    tempUnit: str
+    temperature: float = field(metadata=measurement(unit_from="tempUnit"))
+    humidity: int = field(metadata=measurement(unit="%"))
+    heatToTemp: int = field(metadata=setting(unit_from="tempUnit"))
+```
+
+Names default to snake case. For example, `workMode` becomes `work_mode`,
+`PM25` becomes `pm25` and `CO2` becomes `co2`. Override the key with `name`,
+as in `status(name="fan_level")`. If a corresponding state attribute exists,
+discovery uses its current normalized value, including changes made by device
+commands. A `None` value stays absent. For a measurement stored under a
+different attribute, use `source`, as in `measurement(source="aq_percent")`
+on an `AQI` field.
+
+If no matching attribute exists, a marked scalar can appear directly from the
+parsed response without adding a public attribute or changing serialized state.
+The next successful response replaces these values. Unmarked fields stay out
+of discovery unless the device handles them explicitly. Devices that register
+a model class instead of a response instance use live state attributes only.
+For defaulted fields, pass the raw response to `set_measurement_sources` via
+`raw=` to distinguish an omitted field from a reported default. After a
+successful command updates a registered setting, call
+`state.mark_setting_updated("brightness")` with its state name to restore
+discovery even if the latest response omitted it.
+
+Pass a fixed list or enum to `setting()` or `status()` for known choices.
+`options_from` looks up choices on the device, then on its state. Likewise,
+`requires` gates a field on a capability and `writable_from` controls whether
+a setting can be changed. Use `writable=False` for a read-only setting.
+`unit_from="tempUnit"` recognizes Celsius and Fahrenheit names or their
+single-letter codes. An unknown unit leaves the value unlabeled.
+
+When a capability corresponds directly to a device feature, use
+`requires_feature` to gate a setting or status, or
+`setting(writable_feature=HumidifierFeatures.AUTO_STOP)` to control writability.
+
+Mark a nested dataclass with `nested()` to expose its annotated fields in
+the same dictionary. For example, this extracts a sleep preference on a fan.
+
+```python
+from pyvesync.models.base_models import nested
+
+
+@dataclass
+class SleepPreference:
+    sleepPreferenceType: str = field(metadata=status(options_from="sleep_preferences"))
+
+
+@dataclass
+class FanStatus:
+    sleepPreference: SleepPreference | None = field(default=None, metadata=nested())
+```
+
+Only explicitly marked dataclasses are traversed. Lists and dictionaries are
+skipped. Use distinct names for nested fields that would otherwise collide.
+To refresh a nested group after a successful command, call
+`state.bind_nested_readings(group)` with the updated dataclass instance.
+Use device-specific code for values combined from multiple fields and readings
+that depend on operating state, such as a drying countdown.
+
 ### Timers
 
 Devices with a countdown timer have `set_timer()`, `get_timer()` and `clear_timer()`. The timer is held in `device.state.timer`, which is `None` when no timer is known. Most devices hold one timer at a time.

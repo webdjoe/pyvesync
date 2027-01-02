@@ -7,7 +7,13 @@ from dataclasses import dataclass, field
 from mashumaro import field_options
 from mashumaro.mixins.orjson import DataClassORJSONMixin
 
-from pyvesync.const import ThermostatConst
+from pyvesync.const import (
+    ThermostatConst,
+    ThermostatFanStatus,
+    ThermostatScheduleOrHoldOptions,
+    ThermostatWorkStatusCodes,
+)
+from pyvesync.models.base_models import measurement, setting, status
 from pyvesync.models.bypass_models import BypassV2InnerResult
 
 
@@ -16,22 +22,22 @@ class ResultThermostatDetails(BypassV2InnerResult):
     """Result model for thermostat details."""
 
     supportMode: list[int]
-    workMode: int
-    workStatus: int
-    fanMode: int
-    fanStatus: int
+    workMode: int = field(metadata=setting(options_from='supported_work_modes'))
+    workStatus: int = field(metadata=status(ThermostatWorkStatusCodes))
+    fanMode: int = field(metadata=setting(options_from='fan_modes'))
+    fanStatus: int = field(metadata=status(ThermostatFanStatus))
     tempUnit: str
-    temperature: float
-    humidity: int
-    heatToTemp: int
-    coolToTemp: int
-    lockStatus: bool
-    scheduleOrHold: int
+    temperature: float = field(metadata=measurement(unit_from='tempUnit'))
+    humidity: int = field(metadata=measurement(unit='%'))
+    heatToTemp: int = field(metadata=setting(unit_from='tempUnit'))
+    coolToTemp: int = field(metadata=setting(unit_from='tempUnit'))
+    lockStatus: bool = field(metadata=setting())
+    scheduleOrHold: int = field(metadata=status(ThermostatScheduleOrHoldOptions))
     holdEndTime: int
-    holdOption: int
-    deadband: int
-    ecoType: int
-    alertStatus: int
+    holdOption: int = field(metadata=status(options_from='hold_options'))
+    deadband: int = field(metadata=status())
+    ecoType: int = field(metadata=setting(options_from='eco_types'))
+    alertStatus: int = field(metadata=status())
     routines: list[ThermostatSimpleRoutine]
     routineRunningId: int | None = None
 

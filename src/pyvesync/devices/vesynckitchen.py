@@ -303,8 +303,11 @@ class VeSyncAirFryer158(VeSyncFryer):
                 self.device_name,
             )
             return None
-        if return_status.tempUnit is not None:
-            self.temp_unit = return_status.tempUnit
+        self._set_reported_temp_unit(return_status.tempUnit)
+        # A pullOut response can contain only cookStatus. set_state keeps the
+        # last temperature, but discovery should show no fresh reading.
+        if return_status.current_temp is None:
+            self.state.omit_current_temperature()
         if (
             return_status.preheatSetTime is not None
             and return_status.cookSetTime is None
@@ -463,6 +466,7 @@ class VeSyncAirFryer158(VeSyncFryer):
             cook_time=cook_time,
             cook_last_time=cook_time,
             cook_temp=recipe.target_temp,
+            command_unit=TemperatureUnits(recipe.temp_unit),
             cook_mode=recipe.cook_mode,
             preheat_set_time=preheat_time,
             preheat_last_time=preheat_time,
@@ -609,8 +613,7 @@ class VeSyncTurboBlazeFryer(BypassV2Mixin, VeSyncFryer):
             return
 
         # Standby responses report the unit too (P583S-KUS capture).
-        if resp_model.tempUnit:
-            self.temp_unit = resp_model.tempUnit
+        self._set_reported_temp_unit(resp_model.tempUnit)
 
         if (
             resp_model.cookStatus == AirFryerCookStatus.STANDBY.value
@@ -651,6 +654,7 @@ class VeSyncTurboBlazeFryer(BypassV2Mixin, VeSyncFryer):
             recipe=cook_step.recipeName or None,
             total_last_time=resp_model.totalTimeRemaining,
         )
+        self.state.record_sensor_reading(resp_model.currentTemp)
 
     async def end(
         self, chamber: AirFryerChamber | int = AirFryerChamber.CHAMBER_1
@@ -710,6 +714,7 @@ class VeSyncTurboBlazeFryer(BypassV2Mixin, VeSyncFryer):
             cook_time=cook_time,
             cook_last_time=cook_time,
             cook_temp=recipe.target_temp,
+            command_unit=TemperatureUnits(recipe.temp_unit),
             cook_mode=recipe.cook_mode,
             preheat_set_time=preheat_time,
             preheat_last_time=preheat_time,
@@ -765,6 +770,7 @@ class VeSyncDualBlazeFryer(VeSyncTurboBlazeFryer):
         """
         self.state.set_standby()
         self.state.current_temp = self._current_temp_from_api(resp_model.currentTemp)
+        self.state.record_sensor_reading(resp_model.currentTemp)
 
     def _build_cook_request(
         self, recipe: AirFryerPresetRecipe, *, ready_start: bool
@@ -977,8 +983,7 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
         if resp_model is None:
             return
 
-        if resp_model.tempUnit is not None:
-            self.temp_unit = resp_model.tempUnit
+        self._set_reported_temp_unit(resp_model.tempUnit)
 
         # Update sync state and active chamber from API response
         self._set_reported_sync(resp_model.syncType == AirFryerSyncType.SYNC)
@@ -1343,6 +1348,7 @@ class VeSyncDualAirFryer(BypassV2Mixin, VeSyncFryer):
                 else config.cookSetTime,
                 total_last_time=longest if separate_times else None,
                 cook_temp=config.cookTemp,
+                command_unit=TemperatureUnits(start_data.tempUnit),
                 cook_mode=config.mode,
                 recipe=config.recipeName,
             )

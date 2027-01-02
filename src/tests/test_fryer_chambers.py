@@ -216,6 +216,7 @@ class TestChamberInterface(TestBase):
         held = fryer.state_chamber_2
         assert held.cook_status == AirFryerCookStatus.HOLD
         assert held.last_timestamp is None
+        assert "total_time_remaining" not in held.readings
         assert held.cook_time_remaining == 279
         assert held.total_time_remaining == 579
         assert held.is_in_cook_mode is True
@@ -404,6 +405,29 @@ class TestChamberInterface(TestBase):
         self.mock_api.return_value = (_tf101s_status([_tf101s_chamber(1, 'cooking')], work_chamber=reported), 200)
         self.run_in_loop(fryer.update)
         assert fryer.work_chamber is expected
+        readings = fryer.state.readings
+        if expected is None:
+            assert "work_chamber" not in readings
+        else:
+            assert readings["work_chamber"]["value"] is expected
+            assert expected in readings["work_chamber"]["options"]
+            assert readings["work_chamber"]["kind"] == "category"
+        assert "work_chamber" not in fryer.state_chamber_2.readings
+        categories = {"cook_status"} if expected is None else {"cook_status", "work_chamber"}
+        assert {key for key, r in readings.items() if r["kind"] == "category"} == categories
+        assert readings["cook_status"]["value"] == fryer.state.cook_status
+        assert fryer.state.cook_status in readings["cook_status"]["options"]
+        for state in (fryer.state, fryer.state_chamber_2):
+            for reading in state.readings.values():
+                assert ("aggregation" in reading) == (reading["kind"] == "measurement")
+                if reading["kind"] == "measurement" or "unit" in reading:
+                    assert type(reading["value"]) in (int, float)
+        assert readings["cook_set_temp"]["kind"] == "setting"
+        assert readings["total_time_remaining"]["kind"] == "status"
+        assert readings["cook_set_temp"]["value"] == 200
+        assert readings["cook_set_temp"]["unit"] == "°C"
+        assert readings["cook_set_time"]["unit"] == "s"
+        assert readings["total_time_remaining"]["unit"] == "s"
 
     @pytest.mark.parametrize('attr', ['sync_chambers', 'work_chamber'])
     def test_reported_chamber_status_is_read_only(self, attr):

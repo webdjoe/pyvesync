@@ -32,6 +32,7 @@ from pyvesync.models.bypass_models import (
 from pyvesync.models.purifier_models import (
     InnerPurifierBaseResult,
     Purifier131Result,
+    PurifierCoreAutoConfig,
     PurifierCoreDetailsResult,
     PurifierElevaResult,
     PurifierRH131Result,
@@ -45,6 +46,7 @@ from pyvesync.models.purifier_models import (
     RequestPurifier131,
     RequestPurifier131Level,
     RequestPurifier131Mode,
+    V2AutoPreferences,
 )
 from pyvesync.utils.device_mixins import (
     BypassV1Mixin,
@@ -101,6 +103,7 @@ class VeSyncAirBypass(BypassV2Mixin, VeSyncPurifier):
             result (PurifierCoreDetailsResult): Data model for inner result in
                 purifier details response.
         """
+        self.state.set_measurement_sources(result)
         self.state.connection_status = ConnectionStatus.ONLINE
         self.state.device_status = DeviceStatus.ON if result.enabled else DeviceStatus.OFF
         self.state.filter_life = result.filter_life or 0
@@ -199,6 +202,7 @@ class VeSyncAirBypass(BypassV2Mixin, VeSyncPurifier):
         self.state.connection_status = ConnectionStatus.ONLINE
         self.state.auto_preference_type = preference
         self.state.auto_room_size = room_size
+        self.state.bind_nested_readings(PurifierCoreAutoConfig(preference, room_size))
         return True
 
     async def set_fan_speed(self, speed: None | int = None) -> bool:
@@ -415,6 +419,7 @@ class VeSyncAirBaseV2(VeSyncAirBypass):
         if not isinstance(details, PurifierVitalDetailsResult):
             _LOGGER.warning('Invalid details model passed to _set_state')
             return
+        self.state.set_measurement_sources(details)
         self.state.connection_status = ConnectionStatus.ONLINE
         self.state.device_status = DeviceStatus.from_int(details.powerSwitch)
         self.state.mode = details.workMode
@@ -643,6 +648,7 @@ class VeSyncAirBaseV2(VeSyncAirBypass):
 
         self.state.auto_preference_type = preference
         self.state.auto_room_size = room_size
+        self.state.bind_nested_readings(V2AutoPreferences(preference, room_size))
         self.state.connection_status = ConnectionStatus.ONLINE
         return True
 
@@ -741,6 +747,7 @@ class VeSyncAirSprout(VeSyncAirBaseV2):  # pylint: disable=too-many-ancestors
         if not isinstance(details, PurifierSproutResult):
             _LOGGER.warning('Invalid details model passed to _set_state')
             return
+        self.state.set_measurement_sources(details)
         self.state.connection_status = ConnectionStatus.ONLINE
         self.state.device_status = DeviceStatus.from_int(details.powerSwitch)
         self.state.mode = details.workMode
@@ -973,6 +980,7 @@ class VeSyncAirVitalPet(VeSyncAirTimerV2):  # pylint: disable=too-many-ancestors
         if not isinstance(details, PurifierVitalPetProResult):
             _LOGGER.warning('Invalid details model passed to _set_state')
             return
+        self.state.set_measurement_sources(details)
         self.state.connection_status = ConnectionStatus.ONLINE
         self.state.device_status = DeviceStatus.from_int(details.powerSwitch)
         self._set_mode_from_status(details.workMode)
@@ -1154,10 +1162,7 @@ class VeSyncAirVitalPet(VeSyncAirTimerV2):  # pylint: disable=too-many-ancestors
         Returns:
             bool: True if successful, False otherwise.
         """
-        if (
-            self.state.child_lock_auto_switch is None
-            or self.state.child_lock_auto_time is None
-        ):
+        if not self.state._can_set_child_lock:  # noqa: SLF001
             _LOGGER.warning('Child lock settings unknown, run update() first')
             return False
         if toggle is None:
@@ -1341,6 +1346,7 @@ class VeSyncAirEleva(VeSyncAirTimerV2):  # pylint: disable=too-many-ancestors
         if not isinstance(details, PurifierElevaResult):
             _LOGGER.warning('Invalid details model passed to _set_state')
             return
+        self.state.set_measurement_sources(details)
         self.state.connection_status = ConnectionStatus.ONLINE
         self.state.device_status = DeviceStatus.from_int(details.powerSwitch)
         self.state.mode = details.workMode
@@ -1865,9 +1871,10 @@ class VeSyncAir131(BypassV1Mixin, VeSyncPurifier):
 
     def _set_state(self, details: Purifier131Result) -> None:
         """Set state from purifier API get_details() response."""
+        self.state.set_measurement_sources(details)
         self.state.device_status = details.deviceStatus
         self.state.connection_status = details.connectionStatus
-        self.state.active_time = details.activeTime
+        self.state.set_active_time(details.activeTime)
         if details.filterLife is not None:
             self.state.filter_life = details.filterLife.percent
         self.state.display_status = DeviceStatus(details.screenStatus)
@@ -2002,6 +2009,7 @@ class VeSyncAirRH131(BypassV2Mixin, VeSyncPurifier):
 
     def _set_state(self, details: PurifierRH131Result) -> None:
         """Set state from purifier API get_details() response."""
+        self.state.set_measurement_sources(details)
         self.state.device_status = DeviceStatus.from_bool(details.enabled)
         self.state.connection_status = ConnectionStatus.ONLINE
         if details.filter_life is not None:

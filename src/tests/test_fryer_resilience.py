@@ -82,19 +82,111 @@ class TestFryerResilience(TestBase):
 
     # Temperature units
 
+    def test_turboblaze_positional_status(self):
+        from pyvesync.models.fryer_models import FryerTurboBlazeDetailResult
+
+        status = _dc601s_status('cooking')['result']['result']
+        result = FryerTurboBlazeDetailResult.from_dict(status)
+        positional = FryerTurboBlazeDetailResult(
+            result.stepArray, result.cookMode, result.tempUnit, result.stepIndex,
+            result.cookStatus, result.preheatSetTime, result.preheatLastTime,
+            result.preheatEndTime, result.preheatTemp, result.startTime,
+            result.totalTimeRemaining, result.currentTemp, result.shakeStatus,
+        )
+        assert positional == result
+        del status['tempUnit']
+        assert FryerTurboBlazeDetailResult.from_dict(status).tempUnit is None
+        assert 'tempUnit' not in status
+
+    @pytest.mark.parametrize('override', [False, True])
+    @pytest.mark.parametrize('entry', ['CS158-AF', 'CAF-DC601S', 'CAF-TF101S'])
+    def test_command_keeps_sent_unit(self, entry, override):
+        fryer = self.get_device('air_fryers', entry)
+        kwargs = {}
+        if entry == 'CS158-AF':
+            status = _158_status(currentTemp=108)
+            status['result']['returnStatus']['tempUnit'] = None
+        else:
+            if entry == 'CAF-TF101S':
+                status = _tf101s_status([_tf101s_chamber(1, 'cooking')], work_chamber=1)
+                kwargs['chamber'] = AirFryerChamber.BOTH
+            else:
+                status = _dc601s_status('cooking')
+            status['result']['result']['tempUnit'] = None
+        self._send(fryer.update, ok=(status, 200))
+        assert 'unit' not in fryer.state.readings['cook_set_temp']
+        previous_sensor = fryer.state.readings.get('current_temp')
+
+        def acknowledge(*args, **kwargs):
+            if override:
+                fryer.temp_unit = 'f' if fryer.is_dual_chamber else 'c'
+            return V1_OK if entry == 'CS158-AF' else V2_OK
+
+        self.mock_api.side_effect = acknowledge
+        assert self.run_in_loop(
+            fryer.set_mode, cook_time=600, cook_temp=350, temp_unit='f', **kwargs
+        )
+        body = self._sent()
+        if entry == 'CS158-AF':
+            assert body['jsonCmd']['cookMode']['tempUnit'] == 'fahrenheit'
+        else:
+            assert body['payload']['data']['tempUnit'] == ('c' if fryer.is_dual_chamber else 'f')
+        assert fryer.state.readings.get('current_temp') == previous_sensor
+        states = [fryer.state, fryer.state_chamber_2] if fryer.is_dual_chamber else [fryer.state]
+        for state in states:
+            assert state.readings['cook_set_temp']['unit'] == ('°C' if fryer.is_dual_chamber else '°F')
+            assert state.readings['cook_set_temp']['value'] == (175 if fryer.is_dual_chamber else 350)
+        self.mock_api.side_effect = None
+        self._send(fryer.update, ok=(status, 200))
+        assert 'unit' not in fryer.state.readings['cook_set_temp']
+
     def test_bad_temp_unit_setter_keeps_unit_and_warns(self):
         fryer = self.get_device('air_fryers', 'CS158-AF')
         fryer.temp_unit = 'kelvin'
         assert fryer.temp_unit == TemperatureUnits.FAHRENHEIT
         assert 'kelvin' in self.caplog.text
 
-    def test_158_poll_with_bad_unit_still_updates_state(self):
+    @pytest.mark.parametrize('unit', ['x', 'foo', None])
+    def test_158_poll_with_bad_unit_still_updates_state(self, unit):
         fryer = self.get_device('air_fryers', 'CS158-AF')
         status = _158_status(currentTemp=108)
-        status['result']['returnStatus']['tempUnit'] = 'x'
+        status['result']['returnStatus']['tempUnit'] = unit
         self._send(fryer.update, ok=(status, 200))
         assert fryer.state.cook_status == AirFryerCookStatus.COOKING
         assert fryer.temp_unit == TemperatureUnits.FAHRENHEIT
+        assert fryer.state.readings["current_temp"]["value"] == 108
+        assert 'unit' not in fryer.state.readings["current_temp"]
+        assert 'unit' not in fryer.state.readings["cook_set_temp"]
+        for override in ('fahrenheit', 'c'):
+            fryer.temp_unit = override
+            assert 'unit' not in fryer.state.readings['current_temp']
+            assert 'unit' not in fryer.state.readings['cook_set_temp']
+
+    def test_unit_override_keeps_stored_temperature_units(self):
+        fryer = self.get_device('air_fryers', 'CAF-DC601S')
+        status = _dc601s_status('cooking')
+        self._send(fryer.update, ok=(status, 200))
+        fryer.temp_unit = 'c'
+        assert fryer.temp_unit == TemperatureUnits.CELSIUS
+        assert fryer.state.readings['current_temp']['value'] == 234
+        assert fryer.state.readings['current_temp']['unit'] == '°F'
+        assert fryer.state.readings['cook_set_temp']['unit'] == '°F'
+        status['result']['result']['tempUnit'] = 'c'
+        self._send(fryer.update, ok=(status, 200))
+        assert fryer.state.readings['current_temp']['value'] == 112
+        assert fryer.state.readings['current_temp']['unit'] == '°C'
+        assert fryer.state.readings['cook_set_temp']['unit'] == '°C'
+
+    def test_invalid_step_keeps_temperature_units(self):
+        fryer = self.get_device('air_fryers', 'CAF-DC601S')
+        self._send(fryer.update, ok=(_dc601s_status('cooking'), 200))
+        status = _dc601s_status('cooking', step_index=3)
+        status['result']['result']['tempUnit'] = 'c'
+        self._send(fryer.update, ok=(status, 200))
+        assert fryer.state.readings['current_temp']['value'] == 234
+        assert fryer.state.readings['cook_set_temp']['value'] == 330
+        assert fryer.state.readings['current_temp']['unit'] == '°F'
+        assert fryer.state.readings['cook_set_temp']['unit'] == '°F'
 
     def test_turboblaze_poll_with_null_unit_still_updates_state(self):
         fryer = self.get_device('air_fryers', 'CAF-DC601S')
@@ -421,6 +513,8 @@ class TestFryerResilience(TestBase):
         self._send(fryer.update, ok=response)
         assert fryer.state.cook_status == AirFryerCookStatus.COOKING
         assert fryer.state.cook_set_temp == 350
+        assert fryer.state.readings['current_temp']['value'] == 108
+        assert fryer.state.readings['current_temp']['unit'] == '°F'
 
     def test_158_unknown_status_keeps_state(self):
         fryer = self.get_device('air_fryers', 'CS158-AF')
@@ -428,6 +522,8 @@ class TestFryerResilience(TestBase):
         unknown = _158_status()
         unknown['result']['returnStatus']['cookStatus'] = 'bogus'
         self._send(fryer.update, ok=(unknown, 200))
+        assert fryer.state.readings['current_temp']['value'] == 108
+        assert fryer.state.readings['current_temp']['unit'] == '°F'
         assert fryer.state.cook_status == AirFryerCookStatus.COOKING
         assert 'bogus' in self.caplog.text
 
@@ -490,8 +586,12 @@ class TestFryerResilience(TestBase):
         items = [_tf101s_chamber(1, 'cooking'), _tf101s_chamber(2, 'cooking')]
         self._poll_dual(fryer, items, work_chamber=4)
         items = [_tf101s_chamber(1, 'bogus'), _tf101s_chamber(2, 'cooking')]
-        self._poll_dual(fryer, items, work_chamber=4)
+        status = _tf101s_status(items, work_chamber=4)
+        status['result']['result']['tempUnit'] = 'f'
+        self._send(fryer.update, ok=(status, 200))
         assert fryer.state_chamber_1.cook_status == AirFryerCookStatus.COOKING
+        assert fryer.state_chamber_1.readings['cook_set_temp']['unit'] == '°C'
+        assert fryer.state_chamber_2.readings['cook_set_temp']['unit'] == '°F'
         assert 'bogus' in self.caplog.text
 
     def test_dual_offline_poll_marks_both_chambers(self):

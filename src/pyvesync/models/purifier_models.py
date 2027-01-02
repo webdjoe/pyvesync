@@ -12,20 +12,30 @@ MaxAQ status parses as `PurifierVitalPetProResult`).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from mashumaro.config import BaseConfig
 from mashumaro.types import Discriminator
 
+from pyvesync.const import ON_OFF, AirQualityLevel, PurifierFeatures
 from pyvesync.models.base_models import (
     RequestBaseModel,
     ResponseBaseModel,
+    categorical,
+    measurement,
+    nested,
+    setting,
+    status,
 )
 from pyvesync.models.bypass_models import (
     BypassV1Result,
     BypassV2InnerResult,
     RequestBypassV1,
 )
+
+
+def _air_quality() -> dict[str, object]:
+    return categorical('air_quality_string', (str(level) for level in AirQualityLevel))
 
 
 @dataclass
@@ -43,26 +53,38 @@ class PurifierVitalDetailsResult(InnerPurifierBaseResult):
     """Vital 100S/200S and Everest Purifier Result Model."""
 
     powerSwitch: int
-    filterLifePercent: int
-    workMode: str
-    manualSpeedLevel: int
-    fanSpeedLevel: int
-    AQLevel: int
-    PM25: int
-    screenState: int
-    childLockSwitch: int
-    screenSwitch: int
-    lightDetectionSwitch: int
-    environmentLightState: int
+    filterLifePercent: int = field(
+        metadata=measurement('filter_life', '%', diagnostic=True)
+    )
+    workMode: str = field(metadata=setting(name='mode', options_from='modes'))
+    manualSpeedLevel: int = field(
+        metadata=setting(name='fan_set_level', options_from='fan_levels')
+    )
+    fanSpeedLevel: int = field(metadata=status(name='fan_level'))
+    AQLevel: int = field(metadata=_air_quality())
+    PM25: int = field(metadata=measurement(unit='μg/m³'))
+    screenState: int = field(metadata=status(ON_OFF, name='display_status'))
+    childLockSwitch: int = field(metadata=setting(name='child_lock'))
+    screenSwitch: int = field(metadata=setting(ON_OFF, name='display_set_status'))
+    lightDetectionSwitch: int = field(
+        metadata=setting(ON_OFF, requires_feature=PurifierFeatures.LIGHT_DETECT)
+    )
+    environmentLightState: int = field(
+        metadata=status(
+            ON_OFF,
+            name='light_detection_status',
+            requires_feature=PurifierFeatures.LIGHT_DETECT,
+        )
+    )
     scheduleCount: int
     timerRemain: int
     efficientModeTimeRemain: int
     errorCode: int
-    autoPreference: V2AutoPreferences | None = None
+    autoPreference: V2AutoPreferences | None = field(default=None, metadata=nested())
     fanRotateAngle: int | None = None
-    filterOpenState: int | None = None
-    PM1: int | None = None
-    PM10: int | None = None
+    filterOpenState: int | None = field(default=None, metadata=status())
+    PM1: int | None = field(default=None, metadata=measurement(unit='μg/m³'))
+    PM10: int | None = field(default=None, metadata=measurement(unit='μg/m³'))
     AQPercent: int | None = None
 
 
@@ -70,8 +92,14 @@ class PurifierVitalDetailsResult(InnerPurifierBaseResult):
 class V2AutoPreferences:
     """Vital 100S/200S Auto Preferences."""
 
-    autoPreferenceType: str
-    roomSize: int
+    autoPreferenceType: str = field(
+        metadata=setting(
+            options_from='auto_preferences', writable_from='auto_preferences'
+        )
+    )
+    roomSize: int = field(
+        metadata=setting(name='auto_room_size', writable_from='auto_preferences')
+    )
 
 
 @dataclass
@@ -79,26 +107,28 @@ class PurifierSproutResult(InnerPurifierBaseResult):
     """Sprout Purifier Result Model."""
 
     powerSwitch: int
-    workMode: str
-    manualSpeedLevel: int | None
-    fanSpeedLevel: int | None
-    PM1: int | None
-    PM25: int | None
-    PM10: int | None
-    screenState: int
-    childLockSwitch: int
-    screenSwitch: int
+    workMode: str = field(metadata=setting(name='mode', options_from='modes'))
+    manualSpeedLevel: int | None = field(
+        metadata=setting(name='fan_set_level', options_from='fan_levels')
+    )
+    fanSpeedLevel: int | None = field(metadata=status(name='fan_level'))
+    PM1: int | None = field(metadata=measurement(unit='μg/m³'))
+    PM25: int | None = field(metadata=measurement(unit='μg/m³'))
+    PM10: int | None = field(metadata=measurement(unit='μg/m³'))
+    screenState: int = field(metadata=status(ON_OFF, name='display_status'))
+    childLockSwitch: int = field(metadata=setting(name='child_lock'))
+    screenSwitch: int = field(metadata=setting(ON_OFF, name='display_set_status'))
     scheduleCount: int
     timerRemain: int
-    humidity: int | None
-    AQI: int | None
-    AQLevel: int | None
+    humidity: int | None = field(metadata=measurement(unit='%'))
+    AQI: int | None = field(metadata=measurement(source='aq_percent'))
+    AQLevel: int | None = field(metadata=_air_quality())
     temperature: int | None
-    VOC: int | None
-    CO2: int | None
+    VOC: int | None = field(metadata=measurement())
+    CO2: int | None = field(metadata=measurement(unit='ppm'))
     errorCode: int
-    nightlight: PurifierNightlight | None = None
-    autoPreference: V2AutoPreferences | None = None
+    nightlight: PurifierNightlight | None = field(default=None, metadata=nested())
+    autoPreference: V2AutoPreferences | None = field(default=None, metadata=nested())
 
 
 @dataclass
@@ -113,25 +143,41 @@ class PurifierVitalPetProResult(InnerPurifierBaseResult):
     """
 
     powerSwitch: int
-    workMode: str
-    manualSpeedLevel: int
-    fanSpeedLevel: int
-    AQLevel: int
-    PM25: int
-    filterLifePercent: int
-    screenState: int
-    screenSwitch: int
-    childLockSwitch: int
+    workMode: str = field(metadata=setting(name='mode', options_from='modes'))
+    manualSpeedLevel: int = field(
+        metadata=setting(name='fan_set_level', options_from='fan_levels')
+    )
+    fanSpeedLevel: int = field(metadata=status(name='fan_level'))
+    AQLevel: int = field(metadata=_air_quality())
+    PM25: int = field(metadata=measurement(unit='μg/m³'))
+    filterLifePercent: int = field(
+        metadata=measurement('filter_life', '%', diagnostic=True)
+    )
+    screenState: int = field(metadata=status(ON_OFF, name='display_status'))
+    screenSwitch: int = field(metadata=setting(ON_OFF, name='display_set_status'))
+    childLockSwitch: int = field(
+        metadata=setting(name='child_lock', writable_from='_can_set_child_lock')
+    )
     scheduleCount: int
     timerRemain: int
     errorCode: int
-    VOC: int | None = None
-    buzzerSwitch: int | None = None  # VeSync app Mute switch: 1 = muted, 0 = beep on
-    filterRemainDay: int | None = None
-    filterOpenState: int | None = None
+    VOC: int | None = field(default=None, metadata=measurement())
+    # VeSync app Mute switch: 1 = muted, 0 = beep on
+    buzzerSwitch: int | None = field(
+        default=None,
+        metadata=setting(
+            ON_OFF, name='buzzer_status', writable_feature=PurifierFeatures.BUZZER
+        ),
+    )
+    filterRemainDay: int | None = field(
+        default=None, metadata=measurement(unit='d', diagnostic=True)
+    )
+    filterOpenState: int | None = field(default=None, metadata=status())
     screenPreference: PurifierScreenPreference | None = None
     childLockPreference: PurifierChildLockPreference | None = None
-    autoCleanPreference: PurifierAutoCleanPreference | None = None
+    autoCleanPreference: PurifierAutoCleanPreference | None = field(
+        default=None, metadata=nested()
+    )
     errorCodes: list[int] | None = None
     odorLevel: int | None = None
     resetFilterDate: int | None = None
@@ -146,7 +192,11 @@ class PurifierElevaAutoPreference(ResponseBaseModel):
     Separate from `V2AutoPreferences` because the device reports no `roomSize`.
     """
 
-    autoPreferenceType: str
+    autoPreferenceType: str = field(
+        metadata=setting(
+            options_from='auto_preferences', writable_from='auto_preferences'
+        )
+    )
 
 
 @dataclass
@@ -183,34 +233,54 @@ class PurifierElevaResult(InnerPurifierBaseResult):
     """
 
     powerSwitch: int
-    filterLifePercent: int
-    workMode: str
-    manualSpeedLevel: int
-    fanSpeedLevel: int
-    AQLevel: int
-    PM25: int
-    screenState: int
-    childLockSwitch: int
-    screenSwitch: int
-    lightDetectionSwitch: int
-    environmentLightState: int
+    filterLifePercent: int = field(
+        metadata=measurement('filter_life', '%', diagnostic=True)
+    )
+    workMode: str = field(metadata=setting(name='mode', options_from='modes'))
+    manualSpeedLevel: int = field(
+        metadata=setting(name='fan_set_level', options_from='fan_levels')
+    )
+    fanSpeedLevel: int = field(metadata=status(name='fan_level'))
+    AQLevel: int = field(metadata=_air_quality())
+    PM25: int = field(metadata=measurement(unit='μg/m³'))
+    screenState: int = field(metadata=status(ON_OFF, name='display_status'))
+    childLockSwitch: int = field(metadata=setting(name='child_lock'))
+    screenSwitch: int = field(metadata=setting(ON_OFF, name='display_set_status'))
+    lightDetectionSwitch: int = field(
+        metadata=setting(ON_OFF, requires_feature=PurifierFeatures.LIGHT_DETECT)
+    )
+    environmentLightState: int = field(
+        metadata=status(
+            ON_OFF,
+            name='light_detection_status',
+            requires_feature=PurifierFeatures.LIGHT_DETECT,
+        )
+    )
     timerRemain: int
     scheduleCount: int
     errorCode: int
-    filterRemainDay: int | None = None
-    carbonFilterLifePercent: int | None = None
-    preFilterLifePercent: int | None = None
-    PM1: int | None = None
-    PM10: int | None = None
-    AQI: int | None = None
-    VOC: int | None = None
-    NO2: int | None = None
+    filterRemainDay: int | None = field(
+        default=None, metadata=measurement(unit='d', diagnostic=True)
+    )
+    carbonFilterLifePercent: int | None = field(
+        default=None, metadata=measurement('carbon_filter_life', '%', diagnostic=True)
+    )
+    preFilterLifePercent: int | None = field(
+        default=None, metadata=measurement('pre_filter_life', '%', diagnostic=True)
+    )
+    PM1: int | None = field(default=None, metadata=measurement(unit='μg/m³'))
+    PM10: int | None = field(default=None, metadata=measurement(unit='μg/m³'))
+    AQI: int | None = field(default=None, metadata=measurement(source='aq_percent'))
+    VOC: int | None = field(default=None, metadata=measurement())
+    NO2: int | None = field(default=None, metadata=measurement())
     aqiLightMode: int | None = None
     group: int | None = None
     standbyGuardSwitch: int | None = None
     manualGuardSwitch: int | None = None
     sleepGuardSwitch: int | None = None
-    autoPreference: PurifierElevaAutoPreference | None = None
+    autoPreference: PurifierElevaAutoPreference | None = field(
+        default=None, metadata=nested()
+    )
     quietPeriod: PurifierQuietPeriod | None = None
     errorCodes: list[int] | None = None
 
@@ -240,9 +310,17 @@ class PurifierAutoCleanPreference(ResponseBaseModel):
     times are in seconds.
     """
 
-    autoCleanState: int
-    autoCleanRemainTime: int | None = None
-    autoCleanTotalTime: int | None = None
+    autoCleanState: int = field(
+        metadata=setting(
+            name='auto_clean_status', writable_feature=PurifierFeatures.AUTO_CLEAN
+        )
+    )
+    autoCleanRemainTime: int | None = field(
+        default=None, metadata=status(name='auto_clean_remaining', unit='s')
+    )
+    autoCleanTotalTime: int | None = field(
+        default=None, metadata=status(name='auto_clean_total', unit='s')
+    )
     previousCleanTime: int | None = None
 
 
@@ -250,8 +328,8 @@ class PurifierAutoCleanPreference(ResponseBaseModel):
 class PurifierNightlight(ResponseBaseModel):
     """Purifier Nightlight Response Dict."""
 
-    nightLightSwitch: bool
-    brightness: int
+    nightLightSwitch: bool = field(metadata=status(ON_OFF, name='nightlight_status'))
+    brightness: int = field(metadata=status(name='nightlight_brightness'))
     colorTemperature: int
 
 
@@ -260,18 +338,31 @@ class PurifierCoreDetailsResult(InnerPurifierBaseResult):
     """Purifier inner Result Dict."""
 
     enabled: bool
-    filter_life: int
-    mode: str
+    filter_life: int = field(metadata=measurement(unit='%', diagnostic=True))
+    mode: str = field(metadata=setting(options_from='modes'))
     level: int
     device_error_code: int | None = None
-    levelNew: int | None = None
-    air_quality: int | None = None
+    levelNew: int | None = field(
+        default=None, metadata=setting(name='fan_set_level', options_from='fan_levels')
+    )
+    air_quality: int | None = field(default=None, metadata=_air_quality())
     display: bool | None = None
-    child_lock: bool | None = None
-    configuration: PurifierCoreDetailsConfig | None = None
+    child_lock: bool | None = field(default=None, metadata=setting())
+    configuration: PurifierCoreDetailsConfig | None = field(
+        default=None, metadata=nested()
+    )
     extension: dict | None = None
-    air_quality_value: int | None = None
-    night_light: str | None = None
+    air_quality_value: int | None = field(
+        default=None, metadata=measurement('pm25', 'μg/m³')
+    )
+    night_light: str | None = field(
+        default=None,
+        metadata=setting(
+            name='nightlight_status',
+            options_from='nightlight_modes',
+            writable_feature=PurifierFeatures.NIGHTLIGHT,
+        ),
+    )
     fan_rotate: str | None = None
 
 
@@ -345,17 +436,27 @@ class PurifierV2AutoPreferenceData(RequestBaseModel):
 class PurifierCoreDetailsConfig(ResponseBaseModel):
     """Config dict in Core purifier details response."""
 
-    display: bool
+    display: bool = field(metadata=setting(ON_OFF, name='display_set_status'))
     display_forever: bool
-    auto_preference: None | PurifierCoreAutoConfig = None
+    auto_preference: None | PurifierCoreAutoConfig = field(
+        default=None, metadata=nested()
+    )
 
 
 @dataclass
 class PurifierCoreAutoConfig(ResponseBaseModel):
     """Auto configuration Core dict in purifier details response."""
 
-    type: str
-    room_size: int
+    type: str = field(
+        metadata=setting(
+            name='auto_preference_type',
+            options_from='auto_preferences',
+            writable_from='auto_preferences',
+        )
+    )
+    room_size: int = field(
+        metadata=setting(name='auto_room_size', writable_from='auto_preferences')
+    )
 
 
 @dataclass
@@ -394,16 +495,20 @@ class RequestPurifier131Level(RequestBypassV1):
 class Purifier131Result(BypassV1Result):
     """Purifier 131 Details Response Dict."""
 
-    screenStatus: str
+    screenStatus: str = field(metadata=setting(ON_OFF, name='display_set_status'))
     activeTime: int
     levelNew: int
-    level: int | None
-    mode: str
-    airQuality: str
+    level: int | None = field(
+        metadata=setting(name='fan_set_level', options_from='fan_levels')
+    )
+    mode: str = field(metadata=setting(options_from='modes'))
+    airQuality: str = field(metadata=_air_quality())
     deviceName: str
     deviceStatus: str
     connectionStatus: str
-    filterLife: Purifier131Filter | None = None
+    filterLife: Purifier131Filter | None = field(
+        default=None, metadata=measurement('filter_life', '%', diagnostic=True)
+    )
 
 
 @dataclass
@@ -420,12 +525,12 @@ class PurifierRH131Result(BypassV2InnerResult):
     """Purifier RH131 Details Response Dict."""
 
     enabled: bool
-    filter_life: int
-    mode: str
-    level: int
-    air_quality: int
-    display: bool
-    child_lock: bool
+    filter_life: int = field(metadata=measurement(unit='%', diagnostic=True))
+    mode: str = field(metadata=setting(options_from='modes'))
+    level: int = field(metadata=setting(name='fan_set_level', options_from='fan_levels'))
+    air_quality: int = field(metadata=_air_quality())
+    display: bool = field(metadata=setting(ON_OFF, name='display_set_status'))
+    child_lock: bool = field(metadata=setting())
     buzzer: bool
     configuration: dict
     extension: PurifierRH131DetailsExtension | None = None

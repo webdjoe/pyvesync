@@ -26,10 +26,12 @@ See Also
 `call_json_fans` - Contains API responses
 """
 
+import json
 import logging
 from dataclasses import asdict
 import pyvesync.const as const
 from pyvesync.base_devices.fan_base import VeSyncFanBase
+from pyvesync.utils.helpers import Timer
 from base_test_cases import TestBase
 from utils import assert_test, parse_args
 from defaults import TestDefaults
@@ -108,6 +110,96 @@ class TestFans(TestBase):
         ],
     }
 
+    def test_zero_temperature(self):
+        fan = self.get_device("fans", "LPF-R423S")
+        details = dict(call_json_fans.FAN_DETAILS["LPF-R423S"], temperature=0)
+        self.mock_api.return_value = call_json_fans.build_bypass_v2_response(inner_result=details), 200
+        self.run_in_loop(fan.update)
+        assert fan.state.temperature is None
+        assert json.loads(fan.to_json())["temperature"] is None
+        readings = fan.state.readings
+        assert {key for key, r in readings.items() if r["kind"] == "measurement"} == {"temperature"}
+        temperature = readings["temperature"]
+        assert temperature["value"] == 0
+        assert "unit" not in temperature
+
+    def test_sleep_readings_follow_nested_status(self):
+        for entry in ("LTF-F422S", "LPF-R423S"):
+            fan = self.get_device("fans", entry)
+            details = dict(call_json_fans.FAN_DETAILS[entry])
+            for present in (True, False):
+                if not present:
+                    del details["sleepPreference"]
+                self.mock_api.return_value = call_json_fans.build_bypass_v2_response(inner_result=details), 200
+                self.run_in_loop(fan.update)
+                for key in ("sleep_preference_type", "sleep_oscillation_switch", "sleep_change_fan_level"):
+                    assert (key in fan.state.readings) is present
+                    if present:
+                        assert fan.state.readings[key]["value"] == getattr(fan.state, key)
+
+    def test_status_only_timer(self, monkeypatch):
+        fan = self.get_device("fans", "LPF-R423S")
+        details = dict(call_json_fans.FAN_DETAILS["LPF-R423S"], timerRemain=120)
+        now = 10000
+        monkeypatch.setattr("pyvesync.base_devices.vesyncbasedevice.time.monotonic", lambda: now)
+        self.mock_api.return_value = call_json_fans.build_bypass_v2_response(inner_result=details), 200
+        self.run_in_loop(fan.update)
+        assert fan.state.timer is None
+        now += 20
+        assert fan.state.readings["timer_remaining"]["value"] == 100
+        now += 99.5
+        assert fan.state.readings["timer_remaining"]["value"] == 1
+        now += 0.5
+        assert "timer_remaining" not in fan.state.readings
+        self.run_in_loop(fan.update)
+        fan.state.timer = Timer(60, "on")
+        assert fan.state.readings["timer_remaining"]["value"] == fan.state.timer.time_remaining
+        fan.state.timer = None
+        assert "timer_remaining" not in fan.state.readings
+        for remaining in (90, 0, 90, None):
+            if remaining is None:
+                del details["timerRemain"]
+            else:
+                details["timerRemain"] = remaining
+            self.mock_api.return_value = call_json_fans.build_bypass_v2_response(inner_result=details), 200
+            self.run_in_loop(fan.update)
+            assert ("timer_remaining" in fan.state.readings) is bool(remaining)
+            assert fan.state.timer is None
+
+    def test_timer_zero_hides_only_the_previous_timer(self):
+        fan = self.get_device("fans", "LTF-F422S")
+        details = dict(call_json_fans.FAN_DETAILS["LTF-F422S"])
+        for remaining in (120, 0, 180):
+            details["timerRemain"] = remaining
+            self.mock_api.return_value = call_json_fans.build_bypass_v2_response(inner_result=details), 200
+            self.run_in_loop(fan.update)
+            if remaining:
+                reading = fan.state.readings["timer_remaining"]
+                assert 0 < reading["value"] <= remaining
+                assert reading["unit"] == "s"
+            else:
+                assert fan.state.timer is not None
+                assert "timer_remaining" not in fan.state.readings
+
+    def test_fan_options_outside_manual_range(self):
+        fan = self.get_device("fans", "LTF-F422S")
+        details = dict(call_json_fans.FAN_DETAILS["LTF-F422S"], manualSpeedLevel=0)
+        self.mock_api.return_value = call_json_fans.build_bypass_v2_response(inner_result=details), 200
+        self.run_in_loop(fan.update)
+        level = fan.state.readings["fan_set_level"]
+        assert level["value"] == 0
+        assert level["options"] == list(fan.fan_levels)
+        assert 0 not in level["options"]
+
+    def test_serialization_skips_discovery_properties(self, monkeypatch):
+        state = self.get_device("fans", "LTF-F422S").state
+
+        def unexpected_access(self):
+            raise AssertionError("Serialization evaluated discovery")
+
+        monkeypatch.setattr(type(state), "readings", property(unexpected_access))
+        assert json.loads(state.to_json())["device_status"] == state.device_status
+
     def test_details(self, setup_entry, method):
         """Test the device details API request and response.
 
@@ -142,6 +234,19 @@ class TestFans(TestBase):
 
         # Parse mock_api args tuple from arg, kwargs to kwargs
         all_kwargs = parse_args(self.mock_api)
+
+        readings = fan_obj.state.readings
+        for key in ("display_status", "display_set_status", "mute_set_status"):
+            assert readings[key]["options"] == ["on", "off"]
+        assert readings["fan_level"]["kind"] == "status"
+        if setup_entry == "LPF-R423S":
+            # The pedestal fan reports fanSpeedLevel without manualSpeedLevel.
+            assert "fan_set_level" not in readings
+            assert readings["temperature"]["value"] == fan_obj.state.temperature
+            assert "unit" not in readings["temperature"]
+        else:
+            assert readings["fan_set_level"]["writable"]
+            assert "temperature" not in readings
 
         # Assert state is set correctly
         assert fan_obj.state.device_status == call_json_fans.FanDefaults.fan_status

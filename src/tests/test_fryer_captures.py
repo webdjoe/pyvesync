@@ -306,6 +306,26 @@ class TestFryerCaptures(TestBase):
         self.run_in_loop(fryer.update)
         assert fryer.state.current_temp == 108
 
+    def test_158_omitted_temperature(self):
+        fryer = self.get_device('air_fryers', 'CS158-AF')
+        state = fryer.state
+        self.mock_api.return_value = (_158_status(curentTemp=108), 200)
+        self.run_in_loop(fryer.update)
+        assert state.readings['current_temp']['value'] == 108
+        assert state.readings['current_temp']['unit'] == '°F'
+
+        self.mock_api.return_value = (_158_return_status(CS158_PULLOUT_BARE), 200)
+        self.run_in_loop(fryer.update)
+        assert state.current_temp == 108
+        assert 'current_temp' not in state.readings
+        assert state.readings['cook_set_temp']['value'] == 350
+        assert state.readings['cook_set_time']['value'] == 900
+
+        self.mock_api.return_value = (_158_status(currentTemp=0), 200)
+        self.run_in_loop(fryer.update)
+        assert state.readings['current_temp']['value'] == 0
+        assert state.readings['current_temp']['unit'] == '°F'
+
     def test_158_prefers_corrected_temp_key(self):
         fryer = self.get_device('air_fryers', 'CS158-AF')
         self.mock_api.return_value = (
@@ -1006,6 +1026,33 @@ class TestFryerCaptures(TestBase):
         assert fryer.state.cook_status == AirFryerCookStatus.STANDBY
         assert fryer.state.current_temp == 24
 
+    @pytest.mark.parametrize('entry,unit,legacy', [
+        ('CAF-P583S', 'f', 75), ('CAF-P583S-KEU', 'c', 24),
+    ])
+    @pytest.mark.parametrize('details', [
+        call_json_fryers.AIR_FRYER_STANDBY_DETAILS,
+        call_json_fryers.AIR_FRYER_COOKING_DETAILS,
+    ], ids=['standby', 'cooking'])
+    @pytest.mark.parametrize('bad_unit', [None, 'x', 'foo', 'missing'])
+    def test_p583_sensor_without_unit(self, entry, unit, legacy, details, bad_unit):
+        fryer = self.get_device('air_fryers', entry)
+        status = deepcopy(details['CAF-P583S'])
+        for reported in (unit, bad_unit, unit):
+            if reported == 'missing':
+                del status['tempUnit']
+            else:
+                status['tempUnit'] = reported
+            self.mock_api.return_value = build_bypass_v2_response(inner_result=status), 200
+            self.run_in_loop(fryer.update)
+            state = fryer.state
+            # Legacy parsing accepts any unit starting with f as Fahrenheit.
+            assert state.current_temp == (75 if reported == 'foo' else legacy)
+            assert state.readings['current_temp']['value'] == (legacy if reported == unit else 24)
+            assert state.readings['current_temp']['unit'] == ('°F' if reported == 'f' else '°C')
+            if status['stepArray'] and reported != unit:
+                assert state.readings['cook_set_temp']['value'] == status['stepArray'][0]['cookTemp']
+                assert 'unit' not in state.readings['cook_set_temp']
+
     def test_dc601s_standby_clears_current_temp(self):
         # DC601S standby capture reports currentTemp 0, which is not a reading.
         fryer = self.get_device('air_fryers', 'CAF-DC601S')
@@ -1059,6 +1106,8 @@ class TestFryerCaptures(TestBase):
         # Air Fryer.chls.har entry 316: readyStart false reports heating at once.
         assert preheat['readyStart'] is False
         assert fryer.state.preheat_set_time == 300
+        assert fryer.state.readings["preheat_set_time"]["value"] == 300
+        assert fryer.state.readings["preheat_set_time"]["unit"] == "s"
         assert fryer.state.cook_status == AirFryerCookStatus.HEATING
 
     def test_158_sub_minute_truncates(self):
