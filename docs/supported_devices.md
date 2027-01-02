@@ -46,6 +46,7 @@ The VeSync API supports a variety of devices. The following is a list of devices
       - [OasisMist 600S Humidifier][pyvesync.devices.vesynchumidifier.VeSyncHumid200300S] - LUH-O601S
       - [OasisMist 1000S Humidifier][pyvesync.devices.vesynchumidifier.VeSyncHumid1000S]
       - [Superior 6000S][pyvesync.devices.vesynchumidifier.VeSyncSuperior6000S] - 6L Smart Humidifier
+      - [Superior Studio Smart 450S][pyvesync.devices.vesynchumidifier.VeSyncSuperiorStudio450S] - 4.5L Evaporative Humidifier
       - [Sprout Humidifier][pyvesync.devices.vesynchumidifier.VeSyncSproutHumid]
 6. Fans
       - [42" Tower Fan][pyvesync.devices.vesyncfan.VeSyncTowerFan]
@@ -172,6 +173,7 @@ Health Protect includes turning the Quiet Period on and off. Only the Eleva
 | OasisMist 600S | | | ✔ | |
 | OasisMist 1000S (LUH-M101S-WEUR only) | ✔ | | | |
 | Superior 6000S | | | | ✔ |
+| Superior Studio 450S | | | | ✔ |
 | Sprout Humidifier | ✔ | | | ✔ |
 
 The models with an RGB night light set it with
